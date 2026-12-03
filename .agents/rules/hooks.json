@@ -1,0 +1,30 @@
+{
+  "infrapulse-guard-policy": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/agent_hooks/guard_policy.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "infrapulse-quick-lint": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/agent_hooks/quick_lint.py",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

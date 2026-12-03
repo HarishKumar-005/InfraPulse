@@ -126,6 +126,7 @@ The vision component returns findings for review. An authorised inspector record
 
 ---
 
+
 ## 6. Proof-of-concept scope
 
 The initial POC will prioritise one end-to-end work-package journey rather than attempting to implement every possible infrastructure workflow.

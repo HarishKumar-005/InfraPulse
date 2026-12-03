@@ -1,0 +1,20 @@
+export type RoleCode =
+  | 'PROJECT_ADMINISTRATOR'
+  | 'CONTRACTOR_SUPERVISOR'
+  | 'FIELD_ENGINEER'
+  | 'QUALITY_INSPECTOR'
+
+export type WorkZoneStatus = 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'
+
+export type WorkPackageStatus =
+  | 'DRAFT'
+  | 'REQUESTED'
+  | 'RESERVED'
+  | 'BLOCKED'
+  | 'READY_TO_START'
+  | 'IN_PROGRESS'
+  | 'EVIDENCE_PENDING'
+  | 'UNDER_INSPECTION'
+  | 'REWORK_REQUIRED'
+  | 'ACCEPTED'
+  | 'CANCELLED'

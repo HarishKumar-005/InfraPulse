@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python scripts/agent_hooks/guard_policy.py",
+            "command": "py -3.13 ../scripts/agent_hooks/guard_policy.py",
             "timeout": 10
           }
         ]
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python scripts/agent_hooks/quick_lint.py",
+            "command": "py -3.13 ../scripts/agent_hooks/quick_lint.py",
             "timeout": 30
           }
         ]

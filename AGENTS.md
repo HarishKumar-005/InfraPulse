@@ -102,9 +102,9 @@ Run from the indicated directory. Add the corresponding scripts/configuration ra
 
 **Backend (repository root):**
 ```bash
-python -m pytest backend/tests -q
-python -m ruff check backend
-python -m mypy backend/app
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+backend/.venv/Scripts/python.exe -m ruff check backend
+backend/.venv/Scripts/python.exe -m mypy backend/app
 ```
 
 **Frontend (`frontend/`):**

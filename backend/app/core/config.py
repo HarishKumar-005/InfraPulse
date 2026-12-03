@@ -1,0 +1,102 @@
+"""Application settings validated via Pydantic Settings."""
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed environment configuration matching docs/ARCHITECTURE.md section 12."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=True,
+    )
+
+    # Application
+    APP_ENV: Literal["development", "test", "staging", "production"] = "development"
+    APP_HOST: str = "0.0.0.0"
+    APP_PORT: int = 8000
+    APP_LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"]
+    )
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+    API_BASE_URL: str = "http://localhost:8000/api/v1"
+
+    # Database
+    DATABASE_URL: str = (
+        "postgresql+psycopg://infrapulse:local_dev_password@localhost:5432/infrapulse"
+    )
+
+    # Authentication
+    JWT_SECRET_KEY: str = "dev-only-insecure-secret-change-in-local-env-minimum-32-chars"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    ARGON2_TIME_COST: int = 3
+    ARGON2_MEMORY_COST: int = 65536
+
+    # SeaweedFS / S3
+    S3_ENDPOINT_URL: str = "http://localhost:8333"
+    S3_REGION: str = "us-east-1"
+    S3_BUCKET: str = "infrapulse-evidence"
+    S3_ACCESS_KEY_ID: str = "infrapulse-local-key"
+    S3_SECRET_ACCESS_KEY: str = "infrapulse-local-secret"
+    S3_PRESIGNED_URL_TTL_SECONDS: int = 300
+
+    # Upload limits
+    MAX_UPLOAD_BYTES: int = 10_485_760
+    ALLOWED_IMAGE_TYPES: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["image/jpeg", "image/png"]
+    )
+    MAX_IMAGE_WIDTH: int = 4096
+    MAX_IMAGE_HEIGHT: int = 4096
+    MAX_IMAGE_PIXELS: int = 16_777_216
+
+    # Vision (disabled by default until Phase 3 ONNX model verification)
+    VISION_ENABLED: bool = False
+    VISION_MODEL_PATH: str = "models/yolox_s_pothole.onnx"
+    VISION_MODEL_NAME: str = "yolox-s-pothole"
+    VISION_MODEL_VERSION: str = "unconfigured"
+    VISION_CONFIDENCE_THRESHOLD: float = 0.25
+    VISION_INPUT_WIDTH: int = 640
+    VISION_INPUT_HEIGHT: int = 640
+    VISION_TIMEOUT_SECONDS: int = 15
+    VISION_MAX_CONCURRENCY: int = 2
+    VISION_EXECUTION_PROVIDER: Literal["CPUExecutionProvider"] = "CPUExecutionProvider"
+
+    @field_validator("CORS_ORIGINS", "ALLOWED_IMAGE_TYPES", mode="before")
+    @classmethod
+    def _parse_csv_list(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("[") and stripped.endswith("]"):
+                import json
+
+                parsed = json.loads(stripped)
+                if isinstance(parsed, list):
+                    return [str(item).strip() for item in parsed if str(item).strip()]
+            return [item.strip() for item in stripped.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [str(item).strip() for item in value if str(item).strip()]
+        raise ValueError("Expected comma-separated string or list of strings.")
+
+    @field_validator("JWT_SECRET_KEY")
+    @classmethod
+    def _validate_jwt_secret(cls, value: str) -> str:
+        if len(value.strip()) < 16:
+            raise ValueError("JWT_SECRET_KEY must be at least 16 characters.")
+        return value
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached validated application settings."""
+    return Settings()

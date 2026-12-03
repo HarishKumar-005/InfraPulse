@@ -1,31 +1,47 @@
 # Frontend
 node_modules/
+frontend/node_modules/
 dist/
+frontend/dist/
+frontend/dist-ssr/
 
 # Python
 .venv/
+backend/.venv/
+backend/.venv-py314-backup*/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 
-# Environment variables
+# Environment variables & secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 
 # Logs
 *.log
 
-# Database and storage data
-data/
-storage/
+# Database, object storage & local data
+/data/
+/storage/
+postgres_data/
+seaweedfs_data/
 
-# AI model files
+# AI model binaries & datasets
+models/*.onnx
 *.onnx
 *.pt
 *.pth
+
+# Test artifacts & browser verification outputs
+test-results/
+playwright-report/
+coverage/
+*.screenshot.png
 
 # IDE
 .vscode/

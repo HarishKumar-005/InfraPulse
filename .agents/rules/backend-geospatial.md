@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "backend/**/*.py, alembic/**/*.py"
+globs: "backend/**/*.py, backend/migrations/**/*.py"
 description: "Load for FastAPI backend, SQLAlchemy/GeoAlchemy2 persistence, PostGIS geometry, reservation conflict logic, RBAC, audit transactions, and Alembic migration work."
 ---
 

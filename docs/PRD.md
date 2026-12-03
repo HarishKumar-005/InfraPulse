@@ -248,7 +248,7 @@ This is checklist coverage, not physical quality or AI confidence. Missing items
 
 Bucket is private. Never expose bucket credentials or permanent public object URLs.
 
-### 10.3 AI screening
+### 10.3 AI screening :
 
 - Sole MVP class: pothole.
 - Baseline: selected fine-tuned YOLOX-S model in ONNX format.

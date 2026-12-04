@@ -10,6 +10,7 @@ from app.api.v1.routers import (
     health,
     memberships,
     projects,
+    work_packages,
     work_zones,
 )
 
@@ -21,3 +22,4 @@ api_v1_router.include_router(contractors.router)
 api_v1_router.include_router(memberships.router)
 api_v1_router.include_router(work_zones.router)
 api_v1_router.include_router(activities.router)
+api_v1_router.include_router(work_packages.router)

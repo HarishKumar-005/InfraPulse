@@ -156,6 +156,7 @@ class ActivityCompatibilityService:
         activity_a_id: uuid.UUID,
         activity_b_id: uuid.UUID,
         require_active: bool = True,
+        require_active_b: bool | None = None,
     ) -> tuple[ActivityType, ActivityType, uuid.UUID, uuid.UUID]:
         act_a = self._require_valid_project_activity(
             session,
@@ -163,6 +164,7 @@ class ActivityCompatibilityService:
             activity_id=activity_a_id,
             require_active=require_active,
         )
+        effective_require_b = require_active if require_active_b is None else require_active_b
         act_b = (
             act_a
             if activity_b_id == activity_a_id
@@ -170,7 +172,7 @@ class ActivityCompatibilityService:
                 session,
                 project_id=project_id,
                 activity_id=activity_b_id,
-                require_active=require_active,
+                require_active=effective_require_b,
             )
         )
         canonical_a_id, canonical_b_id = canonicalize_activity_pair(act_a.id, act_b.id)
@@ -215,6 +217,7 @@ class ActivityCompatibilityService:
         project_id: uuid.UUID,
         activity_a_id: uuid.UUID,
         activity_b_id: uuid.UUID,
+        require_active_existing: bool = True,
     ) -> CompatibilityResolutionResult:
         """Resolve project-specific compatibility for a pair; fail closed when unconfigured."""
         self._require_project(session, project_id)
@@ -224,6 +227,7 @@ class ActivityCompatibilityService:
             activity_a_id=activity_a_id,
             activity_b_id=activity_b_id,
             require_active=True,
+            require_active_b=require_active_existing,
         )
         rule_row = self._activity_repo.get_compatibility_rule(
             session,

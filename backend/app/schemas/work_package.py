@@ -1,0 +1,177 @@
+"""Pydantic DTOs for work-request submission, work packages, and reservation conflicts."""
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from pydantic import (
+    AfterValidator,
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+WorkPackageStatus = Literal[
+    "DRAFT",
+    "REQUESTED",
+    "RESERVED",
+    "BLOCKED",
+    "READY_TO_START",
+    "IN_PROGRESS",
+    "EVIDENCE_PENDING",
+    "UNDER_INSPECTION",
+    "REWORK_REQUIRED",
+    "ACCEPTED",
+    "CANCELLED",
+]
+
+ReservationStatus = Literal["CONFIRMED", "CANCELLED"]
+ConflictOutcome = Literal["CLEAR", "BLOCKED"]
+ConflictReasonCode = Literal["ACTIVITY_INCOMPATIBILITY", "ACTIVITY_RULE_UNCONFIGURED"]
+
+
+def _require_timezone_aware_utc(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Timestamp must include a timezone offset or trailing 'Z' (UTC).")
+    return value.astimezone(UTC)
+
+
+UtcDatetime = Annotated[datetime, AfterValidator(_require_timezone_aware_utc)]
+
+
+class WorkPackageCreateRequest(BaseModel):
+    """Payload submitted by a CONTRACTOR_SUPERVISOR to request a work reservation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(
+        min_length=1,
+        max_length=200,
+        validation_alias=AliasChoices("title", "package_title"),
+    )
+    description: str | None = Field(default=None, max_length=2000)
+    work_zone_id: uuid.UUID
+    activity_type_id: uuid.UUID
+    planned_start_at: UtcDatetime
+    planned_end_at: UtcDatetime
+
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Work-package title must not be blank.")
+        return stripped
+
+    @field_validator("description")
+    @classmethod
+    def _clean_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped if stripped else None
+
+    @model_validator(mode="after")
+    def _validate_window(self) -> WorkPackageCreateRequest:
+        if self.planned_start_at >= self.planned_end_at:
+            raise ValueError("planned_start_at must be strictly earlier than planned_end_at.")
+        return self
+
+
+class WorkPackageRead(BaseModel):
+    """Authorised view of a persisted WorkPackage."""
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    contractor_id: uuid.UUID
+    contractor_name: str
+    work_zone_id: uuid.UUID
+    work_zone_name: str
+    activity_type_id: uuid.UUID
+    activity_code: str
+    activity_name: str
+    assigned_engineer_id: uuid.UUID | None
+    title: str
+    description: str | None
+    status: WorkPackageStatus
+    planned_start_at: datetime
+    planned_end_at: datetime
+    created_by: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkPackageListResponse(BaseModel):
+    """Paginated list of authorised work packages within a project."""
+
+    items: list[WorkPackageRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ReservationRead(BaseModel):
+    """Confirmed or cancelled reservation allocation for a project work package."""
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    work_package_id: uuid.UUID
+    work_zone_id: uuid.UUID
+    work_zone_name: str
+    activity_type_id: uuid.UUID
+    activity_code: str
+    activity_name: str
+    start_at: datetime
+    end_at: datetime
+    status: ReservationStatus
+    cancellation_reason: str | None
+    created_by: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReservationListResponse(BaseModel):
+    """Paginated list of reservations scoped to an authorised project."""
+
+    items: list[ReservationRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ReservationConflictDetail(BaseModel):
+    """Actionable details for a single competing CONFIRMED reservation blocking a request."""
+
+    reservation_id: uuid.UUID
+    work_package_id: uuid.UUID
+    work_package_title: str
+    work_zone_id: uuid.UUID
+    work_zone_name: str
+    activity_type_id: uuid.UUID
+    activity_code: str
+    activity_name: str
+    start_at: datetime
+    end_at: datetime
+    reason_code: ConflictReasonCode
+    compatibility_rule: Literal["INCOMPATIBLE"] | None
+    message: str
+
+
+class ConflictCheckSummary(BaseModel):
+    """Aggregate 3D spatial/time/activity conflict evaluation outcome."""
+
+    outcome: ConflictOutcome
+    reason_code: ConflictReasonCode | None
+    conflicts: list[ReservationConflictDetail]
+
+
+class WorkPackageSubmissionResponse(BaseModel):
+    """Atomic result of submitting a work request through the Day 9 conflict engine."""
+
+    work_package: WorkPackageRead
+    reservation: ReservationRead | None
+    conflict_check: ConflictCheckSummary

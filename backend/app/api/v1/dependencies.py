@@ -20,6 +20,7 @@ from app.services.authorization_service import AuthorizationService
 from app.services.contractor_service import ContractorService
 from app.services.membership_service import MembershipService
 from app.services.project_service import ProjectService
+from app.services.work_request_service import WorkRequestService
 from app.services.work_zone_service import WorkZoneService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -71,6 +72,11 @@ def get_work_zone_service() -> WorkZoneService:
 def get_activity_compatibility_service() -> ActivityCompatibilityService:
     """Provide ActivityCompatibilityService instance."""
     return ActivityCompatibilityService()
+
+
+def get_work_request_service() -> WorkRequestService:
+    """Provide WorkRequestService instance."""
+    return WorkRequestService()
 
 
 def get_request_id(request: Request) -> str | None:

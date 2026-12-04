@@ -17,7 +17,20 @@ from app.models.work_package import WorkPackage
 class ProjectRepository:
     """Database persistence operations for Project entities."""
 
-    def get_by_id(self, session: Session, project_id: uuid.UUID) -> Project | None:
+    def get_by_id(
+        self,
+        session: Session,
+        project_id: uuid.UUID,
+        *,
+        for_share: bool = False,
+    ) -> Project | None:
+        if for_share:
+            stmt = (
+                select(Project)
+                .where(Project.id == project_id)
+                .with_for_update(read=True)
+            )
+            return session.scalar(stmt)
         return session.get(Project, project_id)
 
     def get_by_name_ci(self, session: Session, name: str) -> Project | None:

@@ -2,29 +2,28 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { AuthProvider } from '../features/auth/AuthContext'
 import { AppRoutes } from './App'
 
-describe('InfraPulse Phase 1 / Week 1 / Day 1 App Shell', () => {
-  it('renders survey workspace landmarks, UTC window, and fixture zone context', () => {
+describe('InfraPulse Phase 1 / Week 1 / Day 4 Routing & Auth Guard', () => {
+  it('redirects unauthenticated visitors from protected routes to the login page', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
 
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <AppRoutes />
-        </MemoryRouter>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
       </QueryClientProvider>,
     )
 
-    expect(screen.getByRole('navigation', { name: /primary/i })).toBeInTheDocument()
-    expect(screen.getByRole('main')).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: /work-zone coordination canvas/i }),
+      screen.getByRole('heading', { name: /sign in to infrapulse/i }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/UTC WINDOW:/i)).toBeInTheDocument()
-    expect(screen.getByText('ZONE-NQ04-012')).toBeInTheDocument()
-    expect(screen.getByText('PROJECT_ADMINISTRATOR')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /register|sign up/i })).not.toBeInTheDocument()
   })
 })

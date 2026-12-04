@@ -3,7 +3,21 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1.routers import health
+from app.api.v1.routers import (
+    activities,
+    auth,
+    contractors,
+    health,
+    memberships,
+    projects,
+    work_zones,
+)
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(health.router)
+api_v1_router.include_router(auth.router)
+api_v1_router.include_router(projects.router)
+api_v1_router.include_router(contractors.router)
+api_v1_router.include_router(memberships.router)
+api_v1_router.include_router(work_zones.router)
+api_v1_router.include_router(activities.router)

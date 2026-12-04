@@ -1,0 +1,502 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ApiError } from '../../services/apiClient'
+import { projectApi } from '../../services/projectApi'
+import type { ProjectDetailResponse } from '../../types/project'
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+interface EditProjectFormProps {
+  project: ProjectDetailResponse
+  onSaved: (updated: ProjectDetailResponse) => void
+  onRequestArchive: () => void
+}
+
+function EditProjectForm({
+  project,
+  onSaved,
+  onRequestArchive,
+}: EditProjectFormProps) {
+  const [name, setName] = useState(project.name)
+  const [description, setDescription] = useState(project.description ?? '')
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      projectApi.update(project.id, {
+        name: name.trim(),
+        description: description.trim() ? description.trim() : null,
+      }),
+    onSuccess: (updated) => {
+      setNameError(null)
+      setFormError(null)
+      onSaved(updated)
+    },
+    onError: (err: unknown) => {
+      setFormError(
+        err instanceof ApiError ? err.message : 'Unable to update project metadata.',
+      )
+    },
+  })
+
+  function validateName(val: string): string | null {
+    const trimmed = val.trim()
+    if (!trimmed) {
+      return 'Project name is required.'
+    }
+    if (trimmed.length > 200) {
+      return 'Project name must be at most 200 characters.'
+    }
+    return null
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError(null)
+    const err = validateName(name)
+    setNameError(err)
+    if (err) {
+      nameRef.current?.focus()
+      return
+    }
+    updateMutation.mutate()
+  }
+
+  return (
+    <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-200 pb-3">
+        <div>
+          <h2 id="edit-project-heading" className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+            Project Administration
+          </h2>
+          <p className="text-[13px] text-graphite-700">
+            Update permitted project metadata or initiate safe archival.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onRequestArchive}
+          className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-4 text-[13px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100"
+        >
+          Archive project
+        </button>
+      </div>
+
+      {formError && (
+        <div
+          role="alert"
+          className="mt-4 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+        >
+          {formError}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        aria-labelledby="edit-project-heading"
+        className="mt-4 space-y-4"
+      >
+        <div>
+          <label
+            htmlFor="project-name-input"
+            className="block text-[12px] font-semibold text-graphite-700"
+          >
+            Project name <span aria-hidden="true">*</span>
+          </label>
+          <input
+            ref={nameRef}
+            id="project-name-input"
+            name="name"
+            type="text"
+            maxLength={200}
+            required
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              if (nameError) setNameError(null)
+            }}
+            onBlur={() => {
+              if (name) setNameError(validateName(name))
+            }}
+            aria-invalid={nameError ? 'true' : 'false'}
+            aria-describedby={nameError ? 'project-name-error' : undefined}
+            className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+          />
+          {nameError && (
+            <p id="project-name-error" className="mt-1 text-[12px] text-hazard-crimson-700">
+              {nameError}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label
+            htmlFor="project-description-input"
+            className="block text-[12px] font-semibold text-graphite-700"
+          >
+            Description
+          </label>
+          <textarea
+            id="project-description-input"
+            name="description"
+            rows={3}
+            maxLength={2000}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="mt-1 block w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={updateMutation.isPending}
+          className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 py-2 text-[14px] font-semibold text-drafting-0 hover:opacity-95 disabled:opacity-60"
+        >
+          {updateMutation.isPending ? 'Saving changes...' : 'Save project details'}
+        </button>
+      </form>
+    </div>
+  )
+}
+
+export function ProjectDetailPage() {
+  const { projectId = '' } = useParams<{ projectId: string }>()
+  const isValidProjectUuid = UUID_PATTERN.test(projectId)
+  const queryClient = useQueryClient()
+
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false)
+  const archiveDialogRef = useRef<HTMLDialogElement>(null)
+
+  const projectQuery = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => projectApi.get(projectId),
+    enabled: isValidProjectUuid,
+  })
+
+  useEffect(() => {
+    const dialog = archiveDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (archiveConfirmOpen) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal()
+        } else {
+          dialog.setAttribute('open', '')
+        }
+      }
+    } else if (dialog.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close('')
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+  }, [archiveConfirmOpen])
+
+  const archiveMutation = useMutation({
+    mutationFn: () => projectApi.archive(projectId),
+    onSuccess: (updated) => {
+      setArchiveConfirmOpen(false)
+      setActionError(null)
+      setStatusMessage(`Archived project '${updated.name}'.`)
+      queryClient.setQueryData(['project', projectId], updated)
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
+    onError: (err: unknown) => {
+      setArchiveConfirmOpen(false)
+      setStatusMessage(null)
+      setActionError(
+        err instanceof ApiError ? err.message : 'Unable to archive project.',
+      )
+    },
+  })
+
+  if (!isValidProjectUuid) {
+    return (
+      <section aria-labelledby="project-invalid-heading" className="p-4 lg:p-6">
+        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+          <h1 id="project-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
+            Valid Project UUID Required
+          </h1>
+          <Link
+            to="/projects"
+            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+          >
+            Return to projects
+          </Link>
+        </div>
+      </section>
+    )
+  }
+
+  if (projectQuery.isPending) {
+    return (
+      <section aria-label="Loading project" className="p-4 lg:p-6">
+        <div
+          role="status"
+          className="rounded-[4px] border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
+        >
+          Loading project details...
+        </div>
+      </section>
+    )
+  }
+
+  if (projectQuery.isError) {
+    const err = projectQuery.error
+    const statusCode = err instanceof ApiError ? err.status : 0
+    return (
+      <section aria-labelledby="project-error-heading" className="p-4 lg:p-6">
+        <div
+          role="alert"
+          className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+        >
+          <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
+            {statusCode === 403
+              ? 'HTTP 403 · Forbidden'
+              : statusCode === 404
+                ? 'HTTP 404 · Not Found'
+                : 'Error Loading Project'}
+          </p>
+          <h1 id="project-error-heading" className="mt-1 text-[20px] font-semibold text-graphite-900">
+            {statusCode === 403 ? 'Project Access Denied' : 'Project Unavailable'}
+          </h1>
+          <p className="mt-2 text-[14px] text-graphite-700">
+            {err instanceof ApiError ? err.message : 'Unable to load project.'}
+          </p>
+          <Link
+            to="/projects"
+            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+          >
+            Return to projects
+          </Link>
+        </div>
+      </section>
+    )
+  }
+
+  const project = projectQuery.data
+  const canManageProject = project.my_permissions.includes('project:manage')
+  const canManageMemberships = project.my_permissions.includes('membership:read')
+  const canReadContractors = project.my_permissions.includes('contractor:read')
+  const canReadWorkZones = project.my_permissions.includes('work_zone:read')
+
+  return (
+    <section
+      aria-labelledby="project-detail-heading"
+      className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 lg:p-6"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
+              Project Overview
+            </span>
+            {project.status === 'ACTIVE' ? (
+              <span className="inline-block rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                ACTIVE
+              </span>
+            ) : (
+              <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-500">
+                ARCHIVED
+              </span>
+            )}
+          </div>
+          <h1
+            id="project-detail-heading"
+            className="mt-1 text-[26px] leading-[34px] font-semibold text-graphite-900"
+          >
+            {project.name}
+          </h1>
+          <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
+            PROJECT ID: {project.id}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/projects"
+            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
+          >
+            All projects
+          </Link>
+          {canReadWorkZones && (
+            <Link
+              to={`/projects/${project.id}/work-zones`}
+              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95"
+            >
+              Work zones map
+            </Link>
+          )}
+          {canReadContractors && (
+            <Link
+              to={`/projects/${project.id}/contractors`}
+              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 text-[13px] font-semibold text-survey-blue-700 hover:opacity-95"
+            >
+              Contractor roster
+            </Link>
+          )}
+          {canManageMemberships && (
+            <Link
+              to={`/projects/${project.id}/members`}
+              className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
+            >
+              Manage memberships
+            </Link>
+          )}
+        </div>
+      </header>
+
+      {statusMessage && (
+        <div
+          role="status"
+          className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+        >
+          {statusMessage}
+        </div>
+      )}
+
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+        >
+          {actionError}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-5">
+          <h2 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+            Programme Metadata &amp; Scope
+          </h2>
+
+          <p className="mt-2 text-[14px] text-graphite-700">
+            {project.description || 'No project description recorded.'}
+          </p>
+
+          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[13px] sm:grid-cols-2">
+            <div>
+              <dt className="text-[12px] font-semibold text-graphite-700">Your Project Role</dt>
+              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">{project.my_role_code}</dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-semibold text-graphite-700">Active Contractors</dt>
+              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
+                {project.active_contractor_count}
+              </dd>
+            </div>
+            {project.active_member_count !== null && (
+              <div>
+                <dt className="text-[12px] font-semibold text-graphite-700">Active Members</dt>
+                <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
+                  {project.active_member_count}
+                </dd>
+              </div>
+            )}
+            {project.my_contractor_id && (
+              <div>
+                <dt className="text-[12px] font-semibold text-graphite-700">Bound Contractor ID</dt>
+                <dd className="mt-0.5 break-all tabular-nums-mono text-[12px] text-graphite-900">
+                  {project.my_contractor_id}
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-[12px] font-semibold text-graphite-700">Created (UTC)</dt>
+              <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
+                {project.created_at}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[12px] font-semibold text-graphite-700">Updated (UTC)</dt>
+              <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
+                {project.updated_at}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {canManageProject && project.status === 'ACTIVE' && (
+          <EditProjectForm
+            key={`${project.id}-${project.updated_at}`}
+            project={project}
+            onSaved={(updated) => {
+              queryClient.setQueryData(['project', projectId], updated)
+              void queryClient.invalidateQueries({ queryKey: ['projects'] })
+              setStatusMessage(`Updated metadata for project '${updated.name}'.`)
+            }}
+            onRequestArchive={() => setArchiveConfirmOpen(true)}
+          />
+        )}
+
+        {project.status === 'ARCHIVED' && (
+          <div className="rounded-[6px] border border-line-300 bg-survey-50 p-5">
+            <h2 className="text-[16px] font-semibold text-graphite-900">
+              Archived Read-Only State
+            </h2>
+            <p className="mt-2 text-[14px] text-graphite-700">
+              This project is archived. Historical memberships, contractor associations, and
+              operational audit records remain readable while configuration mutations are locked.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <dialog
+        ref={archiveDialogRef}
+        aria-labelledby="archive-project-dialog-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          setArchiveConfirmOpen(false)
+        }}
+        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+      >
+        {archiveConfirmOpen && (
+          <div>
+            <h1
+              id="archive-project-dialog-title"
+              className="text-[20px] leading-[28px] font-semibold text-graphite-900"
+            >
+              Archive Project?
+            </h1>
+            <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
+              Archiving <strong>{project.name}</strong> transitions the project to read-only
+              status while preserving all historical memberships, contractor associations, work
+              records, and audit events. Archiving succeeds only when no open work packages or
+              confirmed reservations remain.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setArchiveConfirmOpen(false)}
+                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={archiveMutation.isPending}
+                onClick={() => archiveMutation.mutate()}
+                className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+              >
+                {archiveMutation.isPending ? 'Archiving...' : 'Confirm archive'}
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
+    </section>
+  )
+}

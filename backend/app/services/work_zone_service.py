@@ -1,0 +1,421 @@
+"""Geospatial work-zone validation, lifecycle state machine, and audit service."""
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from typing import Any
+
+from fastapi import status
+from sqlalchemy.orm import Session
+
+from app.api.v1.error_handlers import AppError
+from app.core.permissions import ProjectAuthContext
+from app.db.base import utc_now
+from app.db.locks import LOCK_NAMESPACE_WORK_ZONE, acquire_project_advisory_lock
+from app.models.project import Project
+from app.models.work_zone import WorkZone
+from app.repositories.audit_repository import AuditRepository
+from app.repositories.project_repository import ProjectRepository
+from app.repositories.work_zone_repository import (
+    GeometryValidationError,
+    ValidatedPostgisGeometry,
+    WorkZoneRepository,
+)
+from app.schemas.work_zone import (
+    GeoJsonPolygonGeometry,
+    NormalizedMultiPolygonGeoJson,
+    WorkZoneCreateRequest,
+    WorkZoneFeature,
+    WorkZoneFeatureCollection,
+    WorkZoneProperties,
+    WorkZoneStatus,
+    WorkZoneStatusTransitionRequest,
+    WorkZoneUpdateRequest,
+    parse_bbox_query,
+)
+
+ALLOWED_WORK_ZONE_TRANSITIONS: dict[str, frozenset[str]] = {
+    "DRAFT": frozenset({"ACTIVE", "ARCHIVED"}),
+    "ACTIVE": frozenset({"SUSPENDED", "ARCHIVED"}),
+    "SUSPENDED": frozenset({"ACTIVE", "ARCHIVED"}),
+    "ARCHIVED": frozenset(),
+}
+
+STATUS_AUDIT_ACTION: dict[str, str] = {
+    "ACTIVE": "WORK_ZONE_ACTIVATED",
+    "SUSPENDED": "WORK_ZONE_SUSPENDED",
+    "ARCHIVED": "WORK_ZONE_ARCHIVED",
+}
+
+
+class WorkZoneService:
+    """Coordinates PostGIS geometry validation, work-zone CRUD, transitions, and auditing."""
+
+    def __init__(
+        self,
+        *,
+        zone_repo: WorkZoneRepository | None = None,
+        project_repo: ProjectRepository | None = None,
+        audit_repo: AuditRepository | None = None,
+    ) -> None:
+        self._zone_repo = zone_repo or WorkZoneRepository()
+        self._project_repo = project_repo or ProjectRepository()
+        self._audit_repo = audit_repo or AuditRepository()
+
+    @staticmethod
+    def _geometry_sha256(normalized_geojson: dict[str, Any]) -> str:
+        canonical = json.dumps(normalized_geojson, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _coerce_status(raw: str) -> WorkZoneStatus:
+        if raw == "ACTIVE":
+            return "ACTIVE"
+        if raw == "SUSPENDED":
+            return "SUSPENDED"
+        if raw == "ARCHIVED":
+            return "ARCHIVED"
+        return "DRAFT"
+
+    @classmethod
+    def to_feature(cls, zone: WorkZone, geojson_dict: dict[str, Any]) -> WorkZoneFeature:
+        return WorkZoneFeature(
+            id=zone.id,
+            geometry=NormalizedMultiPolygonGeoJson.model_validate(geojson_dict),
+            properties=WorkZoneProperties(
+                id=zone.id,
+                project_id=zone.project_id,
+                name=zone.name,
+                status=cls._coerce_status(zone.status),
+                suspension_reason=zone.suspension_reason,
+                created_by=zone.created_by,
+                created_at=zone.created_at,
+                updated_at=zone.updated_at,
+            ),
+        )
+
+    def _require_writable_project(self, session: Session, project_id: uuid.UUID) -> Project:
+        project = self._project_repo.get_by_id(session, project_id)
+        if project is None:
+            raise AppError(
+                code="PROJECT_NOT_FOUND",
+                message="Project was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if project.status == "ARCHIVED":
+            raise AppError(
+                code="PROJECT_ARCHIVED",
+                message="Archived projects are read-only; work zones cannot be modified.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        return project
+
+    def _validate_geometry(
+        self,
+        session: Session,
+        geometry_input: GeoJsonPolygonGeometry,
+    ) -> ValidatedPostgisGeometry:
+        try:
+            return self._zone_repo.validate_and_normalize_geometry(
+                session,
+                geojson_dict=geometry_input.model_dump(),
+            )
+        except GeometryValidationError as exc:
+            raise AppError(
+                code="INVALID_GEOMETRY",
+                message=str(exc),
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            ) from exc
+
+    def list_work_zones(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        status_filter: WorkZoneStatus | None = None,
+        raw_bbox: str | None = None,
+    ) -> WorkZoneFeatureCollection:
+        bbox: tuple[float, float, float, float] | None = None
+        if raw_bbox is not None and raw_bbox.strip():
+            try:
+                bbox = parse_bbox_query(raw_bbox)
+            except ValueError as exc:
+                raise AppError(
+                    code="INVALID_BBOX",
+                    message=str(exc),
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                ) from exc
+
+        rows = self._zone_repo.list_for_project(
+            session,
+            project_id=auth.project_id,
+            status_filter=status_filter,
+            bbox=bbox,
+        )
+        return WorkZoneFeatureCollection(
+            features=[self.to_feature(zone, geo) for zone, geo in rows]
+        )
+
+    def get_work_zone(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        zone_id: uuid.UUID,
+    ) -> WorkZoneFeature:
+        row = self._zone_repo.get_by_id_in_project(
+            session,
+            zone_id=zone_id,
+            project_id=auth.project_id,
+        )
+        if row is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        zone, geo = row
+        return self.to_feature(zone, geo)
+
+    def create_work_zone(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        payload: WorkZoneCreateRequest,
+        request_id: str | None = None,
+    ) -> WorkZoneFeature:
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_WORK_ZONE,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+        validated = self._validate_geometry(session, payload.geometry)
+
+        zone = self._zone_repo.create(
+            session,
+            project_id=auth.project_id,
+            name=payload.name,
+            geometry=validated.wkb_element,
+            created_by=auth.user_id,
+        )
+
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action="WORK_ZONE_CREATED",
+            entity_type="work_zone",
+            entity_id=str(zone.id),
+            request_id=request_id,
+            details={
+                "name": zone.name,
+                "status": "DRAFT",
+                "srid": 4326,
+                "geometry_type": "MULTIPOLYGON",
+                "geometry_sha256": self._geometry_sha256(validated.normalized_geojson),
+            },
+        )
+        session.commit()
+        reloaded = self._zone_repo.get_by_id_in_project(
+            session, zone_id=zone.id, project_id=auth.project_id
+        )
+        assert reloaded is not None
+        return self.to_feature(reloaded[0], reloaded[1])
+
+    def update_work_zone(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        zone_id: uuid.UUID,
+        payload: WorkZoneUpdateRequest,
+        request_id: str | None = None,
+    ) -> WorkZoneFeature:
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_WORK_ZONE,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+
+        existing = self._zone_repo.get_by_id_in_project(
+            session,
+            zone_id=zone_id,
+            project_id=auth.project_id,
+            for_update=True,
+        )
+        if existing is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        zone, current_geojson = existing
+        if zone.status != "DRAFT":
+            raise AppError(
+                code="WORK_ZONE_NOT_EDITABLE",
+                message=(
+                    f"Work zone is in '{zone.status}' state; only DRAFT work zones "
+                    "can have metadata or geometry modified."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        before_details: dict[str, Any] = {
+            "name": zone.name,
+            "geometry_sha256": self._geometry_sha256(current_geojson),
+        }
+        updated_fields: list[str] = []
+
+        if "name" in payload.model_fields_set and payload.name is not None:
+            zone.name = payload.name
+            updated_fields.append("name")
+
+        after_geojson = current_geojson
+        if "geometry" in payload.model_fields_set:
+            if payload.geometry is None:
+                raise AppError(
+                    code="INVALID_GEOMETRY",
+                    message="Work-zone geometry cannot be set to null.",
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+            validated = self._validate_geometry(session, payload.geometry)
+            zone.geometry = validated.wkb_element
+            after_geojson = validated.normalized_geojson
+            updated_fields.append("geometry")
+
+        zone.updated_at = utc_now()
+        session.flush()
+
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action="WORK_ZONE_UPDATED",
+            entity_type="work_zone",
+            entity_id=str(zone.id),
+            request_id=request_id,
+            details={
+                "updated_fields": updated_fields,
+                "before": before_details,
+                "after": {
+                    "name": zone.name,
+                    "geometry_sha256": self._geometry_sha256(after_geojson),
+                },
+            },
+        )
+        session.commit()
+        reloaded = self._zone_repo.get_by_id_in_project(
+            session, zone_id=zone.id, project_id=auth.project_id
+        )
+        assert reloaded is not None
+        return self.to_feature(reloaded[0], reloaded[1])
+
+    def transition_work_zone_status(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        zone_id: uuid.UUID,
+        payload: WorkZoneStatusTransitionRequest,
+        request_id: str | None = None,
+    ) -> WorkZoneFeature:
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_WORK_ZONE,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+
+        existing = self._zone_repo.get_by_id_in_project(
+            session,
+            zone_id=zone_id,
+            project_id=auth.project_id,
+            for_update=True,
+        )
+        if existing is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        zone, current_geojson = existing
+        current_status = zone.status
+        target_status = payload.status
+
+        allowed_targets = ALLOWED_WORK_ZONE_TRANSITIONS.get(current_status, frozenset())
+        if target_status not in allowed_targets:
+            raise AppError(
+                code="INVALID_WORK_ZONE_TRANSITION",
+                message=(
+                    f"Cannot transition work zone from '{current_status}' "
+                    f"to '{target_status}'."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        if target_status == "ARCHIVED":
+            wp_count, res_count = self._zone_repo.count_blocking_work_for_archive(
+                session, zone_id=zone.id
+            )
+            if wp_count > 0 or res_count > 0:
+                raise AppError(
+                    code="WORK_ZONE_HAS_ACTIVE_WORK",
+                    message=(
+                        "Cannot archive work zone while in-progress work packages or "
+                        "confirmed reservations remain open."
+                    ),
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+
+        previous_reason = zone.suspension_reason
+        zone.status = target_status
+        if target_status == "SUSPENDED":
+            zone.suspension_reason = payload.suspension_reason
+        elif target_status == "ACTIVE":
+            zone.suspension_reason = None
+        zone.updated_at = utc_now()
+        session.flush()
+
+        audit_action = STATUS_AUDIT_ACTION[target_status]
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action=audit_action,
+            entity_type="work_zone",
+            entity_id=str(zone.id),
+            request_id=request_id,
+            details={
+                "name": zone.name,
+                "before": {
+                    "status": current_status,
+                    "suspension_reason": previous_reason,
+                },
+                "after": {
+                    "status": target_status,
+                    "suspension_reason": zone.suspension_reason,
+                },
+                "geometry_sha256": self._geometry_sha256(current_geojson),
+            },
+        )
+        session.commit()
+        reloaded = self._zone_repo.get_by_id_in_project(
+            session, zone_id=zone.id, project_id=auth.project_id
+        )
+        assert reloaded is not None
+        return self.to_feature(reloaded[0], reloaded[1])

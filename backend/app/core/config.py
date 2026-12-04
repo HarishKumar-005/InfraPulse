@@ -4,8 +4,15 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+PLACEHOLDER_JWT_PREFIXES = (
+    "replace_with_",
+    "local_only_replace_with_",
+    "dev-only-insecure-secret",
+    "changeme",
+)
 
 
 class Settings(BaseSettings):
@@ -35,11 +42,19 @@ class Settings(BaseSettings):
     )
 
     # Authentication
-    JWT_SECRET_KEY: str = "dev-only-insecure-secret-change-in-local-env-minimum-32-chars"
-    JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
-    ARGON2_TIME_COST: int = 3
-    ARGON2_MEMORY_COST: int = 65536
+    JWT_SECRET_KEY: str = "test-only-ephemeral-secret-not-for-production-use-32c"
+    JWT_ALGORITHM: Literal["HS256"] = "HS256"
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(
+        default=30,
+        ge=1,
+        le=1440,
+        validation_alias=AliasChoices(
+            "JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
+            "ACCESS_TOKEN_EXPIRE_MINUTES",
+        ),
+    )
+    ARGON2_TIME_COST: int = Field(default=3, ge=1)
+    ARGON2_MEMORY_COST: int = Field(default=65536, ge=8192)
 
     # SeaweedFS / S3
     S3_ENDPOINT_URL: str = "http://localhost:8333"
@@ -70,6 +85,11 @@ class Settings(BaseSettings):
     VISION_MAX_CONCURRENCY: int = 2
     VISION_EXECUTION_PROVIDER: Literal["CPUExecutionProvider"] = "CPUExecutionProvider"
 
+    @property
+    def ACCESS_TOKEN_EXPIRE_MINUTES(self) -> int:
+        """Backward-compatible alias for JWT_ACCESS_TOKEN_EXPIRE_MINUTES."""
+        return self.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+
     @field_validator("CORS_ORIGINS", "ALLOWED_IMAGE_TYPES", mode="before")
     @classmethod
     def _parse_csv_list(cls, value: object) -> list[str]:
@@ -91,9 +111,20 @@ class Settings(BaseSettings):
     @field_validator("JWT_SECRET_KEY")
     @classmethod
     def _validate_jwt_secret(cls, value: str) -> str:
-        if len(value.strip()) < 16:
-            raise ValueError("JWT_SECRET_KEY must be at least 16 characters.")
-        return value
+        stripped = value.strip()
+        if len(stripped) < 32:
+            raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
+        return stripped
+
+    def model_post_init(self, __context: object) -> None:
+        if self.APP_ENV in ("staging", "production"):
+            lowered = self.JWT_SECRET_KEY.lower()
+            if any(lowered.startswith(prefix) for prefix in PLACEHOLDER_JWT_PREFIXES) or (
+                lowered == "test-only-ephemeral-secret-not-for-production-use-32c"
+            ):
+                raise ValueError(
+                    "JWT_SECRET_KEY must not use a sample or default secret outside test/dev."
+                )
 
 
 @lru_cache(maxsize=1)

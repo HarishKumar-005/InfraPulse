@@ -21,7 +21,7 @@ Source of truth: `@docs/PRD.md`, `@docs/ARCHITECTURE.md`, and `@AGENTS.md`. The 
 1. Inspect `git status --short`, `git diff`, and `git diff --cached`. Preserve unrelated user changes.
 2. Inspect SQLAlchemy models under `backend/app/models/`, DB setup under `backend/app/db/`, current files in `backend/migrations/`, and the repository's Alembic configuration.
 3. Confirm the configured Alembic `script_location` resolves to `backend/migrations/` when invoked from the backend working directory.
-4. Confirm PostGIS is enabled in the target database and note the current revision (`alembic current`, `alembic heads`, `alembic history`).
+4. Confirm PostGIS is enabled in the target database and note the current revision (`backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini current`, `heads`, `check`).
 5. Read `references/spatial-index-patterns.md` before implementing geometry columns, indexes or spatial predicates.
 6. State the exact phase/week, proposed model/schema delta, expected data impact, affected migrations and test plan. Wait for owner approval before destructive or broad schema changes.
 
@@ -89,15 +89,16 @@ After applying, verify with SQL:
 
 ## 5. Upgrade/downgrade round-trip
 
-Run the round-trip **only against a disposable migration-test database with no user data**. A downgrade may remove the new schema and its data. Do not run this against a shared development database, demo database or production database.
+Run the round-trip **only against a disposable database (`infrapulse_migration_test`) with no user data**. Never downgrade the shared `infrapulse` development database, demo database, or production database.
 
-From `backend/`, use the repository's configured Alembic environment:
+From repository root using the repository's configured Alembic config (`-c backend/alembic.ini`):
 
-```bash
-alembic upgrade head
-alembic downgrade -1
-alembic upgrade head
-alembic current
+```powershell
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini upgrade head
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini downgrade -1
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini upgrade head
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini current
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini check
 ```
 
 If the actual Alembic config requires `-c <config-path>`, use the discovered config path and explain it in the report. Do not create or guess an `alembic.ini` file to satisfy these commands. Capture output and confirm the final revision is the expected head.
@@ -106,11 +107,11 @@ If the actual Alembic config requires `-c <config-path>`, use the discovered con
 
 Run focused spatial tests first, then the full backend suite:
 
-```bash
-python -m pytest backend/tests -q -k "spatial or geometry or reservation"
-python -m pytest backend/tests -q
-python -m ruff check backend
-python -m mypy backend/app
+```powershell
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q -k "spatial or geometry or reservation"
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+backend/.venv/Scripts/python.exe -m ruff check backend
+backend/.venv/Scripts/python.exe -m mypy backend/app
 ```
 
 The focused selection may match no tests in an early bootstrap repository; report that explicitly and run the full suite. Never change or weaken assertions to obtain a pass.

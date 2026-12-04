@@ -1,64 +1,26 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import type { RoleCode } from '../../types/domain'
+import { useAuth } from '../../hooks/useAuth'
 
 interface NavDestination {
   to: string
   label: string
   shortCode: string
-  roles: readonly RoleCode[]
 }
 
 const NAV_DESTINATIONS: readonly NavDestination[] = [
-  {
-    to: '/',
-    label: 'Work-Zone Map',
-    shortCode: 'MAP',
-    roles: [
-      'PROJECT_ADMINISTRATOR',
-      'CONTRACTOR_SUPERVISOR',
-      'FIELD_ENGINEER',
-      'QUALITY_INSPECTOR',
-    ],
-  },
-  {
-    to: '/projects',
-    label: 'Projects & Contractors',
-    shortCode: 'PRJ',
-    roles: ['PROJECT_ADMINISTRATOR'],
-  },
-  {
-    to: '/packages',
-    label: 'Work Packages',
-    shortCode: 'PKG',
-    roles: [
-      'PROJECT_ADMINISTRATOR',
-      'CONTRACTOR_SUPERVISOR',
-      'FIELD_ENGINEER',
-      'QUALITY_INSPECTOR',
-    ],
-  },
-  {
-    to: '/inspections',
-    label: 'QA Inspections',
-    shortCode: 'QA',
-    roles: ['QUALITY_INSPECTOR'],
-  },
+  { to: '/', label: 'Work-Zone Map', shortCode: 'MAP' },
+  { to: '/projects', label: 'Projects', shortCode: 'PRJ' },
+  { to: '/profile', label: 'Operator Profile', shortCode: 'ACC' },
 ]
 
 interface AppShellProps {
-  activeRole?: RoleCode
   children: React.ReactNode
 }
 
-export function AppShell({
-  activeRole = 'PROJECT_ADMINISTRATOR',
-  children,
-}: AppShellProps) {
+export function AppShell({ children }: AppShellProps) {
+  const { user, logout } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(true)
-  const visibleDestinations = NAV_DESTINATIONS.filter((item) =>
-    item.roles.includes(activeRole),
-  )
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-paper-100 text-graphite-900">
@@ -71,7 +33,7 @@ export function AppShell({
 
       {/* Top utility bar (56px desktop height per DESIGN.md) */}
       <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-line-300 bg-paper-100 px-4 py-2">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="inline-flex h-7 items-center rounded-[2px] border border-line-300 bg-drafting-0 px-2 text-[12px] font-semibold tracking-wide text-graphite-900">
             INFRAPULSE
           </span>
@@ -84,9 +46,23 @@ export function AppShell({
           <div className="rounded-[2px] border border-line-300 bg-survey-50 px-2 py-1 text-[11px] text-graphite-700 tabular-nums-mono">
             UTC WINDOW: 2026-12-07T03:30:00Z – 07:30:00Z
           </div>
-          <span className="rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2 py-1 text-[11px] font-semibold text-survey-blue-700 tabular-nums-mono">
-            {activeRole}
-          </span>
+          {user && (
+            <>
+              <NavLink
+                to="/profile"
+                className="inline-flex min-h-11 items-center rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2.5 text-[12px] font-semibold text-survey-blue-700 lg:min-h-8"
+              >
+                {user.display_name}
+              </NavLink>
+              <button
+                type="button"
+                onClick={() => void logout('Signed out of InfraPulse.')}
+                className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+              >
+                Sign out
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setDrawerOpen((prev) => !prev)}
@@ -99,13 +75,13 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col lg:flex-row min-h-0">
-        {/* Slim role-aware navigation rail (68px desktop, compact bar below 1024px) */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {/* Slim navigation rail (68px desktop, compact bar below 1024px) */}
         <nav
           aria-label="Primary"
           className="flex shrink-0 flex-row gap-1 border-b border-line-300 bg-paper-100 p-2 lg:w-[68px] lg:flex-col lg:items-center lg:border-r lg:border-b-0"
         >
-          {visibleDestinations.map((dest) => (
+          {NAV_DESTINATIONS.map((dest) => (
             <NavLink
               key={dest.to}
               to={dest.to}
@@ -125,11 +101,11 @@ export function AppShell({
           ))}
         </nav>
 
-        {/* Full-bleed primary map workspace */}
+        {/* Full-bleed primary workspace */}
         <main
           id="main-workspace"
           tabIndex={-1}
-          className="relative flex flex-1 flex-col min-w-0 min-h-[360px] bg-survey-50"
+          className="relative flex min-h-[360px] min-w-0 flex-1 flex-col bg-survey-50"
         >
           {children}
         </main>
@@ -166,11 +142,11 @@ export function AppShell({
               </div>
               <div className="col-span-2">
                 <dt className="text-[12px] font-semibold text-graphite-700">
-                  Foundation Readiness
+                  Authentication Status
                 </dt>
                 <dd className="mt-1 rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[13px] text-graphite-700">
-                  Phase 1 / Week 1 / Day 1 shell ready. Leaflet map and Geoman polygon
-                  persistence connect in Day 7.
+                  Authenticated operator session active. Role-scoped RBAC and project workflows
+                  follow in Day 5+.
                 </dd>
               </div>
             </dl>

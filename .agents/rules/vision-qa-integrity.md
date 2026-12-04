@@ -7,7 +7,7 @@ description: "Load when implementing evidence uploads, SeaweedFS S3 storage, ima
 
 ## Scope and phase context
 
-Follow `@docs/PRD.md` and `@docs/ARCHITECTURE.md`. Phase 3 / Week 3 implements secure evidence upload, SeaweedFS storage, checklist completeness, YOLOX-S ONNX CPU screening, human inspection, rework and audit. Phase 4 / Week 4 verifies integration and failure paths. Do not expand the MVP beyond single-class pothole screening.
+Follow `@AGENTS.md`, `@.agents/rules/backend-standards.md`, `@docs/PRD.md`, and `@docs/ARCHITECTURE.md`. Phase 3 / Week 3 implements secure evidence upload, SeaweedFS storage, checklist completeness, YOLOX-S ONNX CPU screening, human inspection, rework and audit; Phase 4 / Week 4 verifies integration and failure paths. Keep the MVP strictly scoped to single-class pothole screening.
 
 ## Binary storage boundary
 

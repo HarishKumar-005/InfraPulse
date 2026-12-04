@@ -1,132 +1,86 @@
 # InfraPulse — Agent Operating Instructions
 
-## 1. Project identity
+## 1. Identity & Architecture
 
-InfraPulse is a geospatial infrastructure work-zone coordination and evidence-linked quality-assurance platform for multi-contractor projects. The MVP workflow covers road cutting, underground utility installation, road restoration, photographic evidence, AI-assisted pothole screening, and authorised human inspection.
+InfraPulse is a geospatial infrastructure work-zone coordination and evidence-linked QA platform for multi-contractor projects (`ROAD_CUTTING` → `UNDERGROUND_CABLE_INSTALLATION` → `ROAD_RESTORATION`, evidence, advisory AI pothole screening, Quality Inspector decision).
 
-Architecture: a **three-layer modular monolith**:
-1. Presentation: React + TypeScript + Vite.
-2. Business services: Python 3.13 + FastAPI, organised into bounded modules.
-3. Data/infrastructure: PostgreSQL + PostGIS and SeaweedFS S3-compatible object storage, orchestrated locally with Docker Compose.
+Three-layer modular monolith:
+1. **Presentation:** React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query, Leaflet, React Leaflet, Leaflet-Geoman Free (`frontend/`).
+2. **Business Services:** Python 3.13, FastAPI, Pydantic v2 (`backend/app/`).
+3. **Data & Infrastructure:** PostgreSQL 17 + PostGIS, SQLAlchemy 2, GeoAlchemy2, Psycopg 3, Alembic (`backend/migrations/`), SeaweedFS S3 (Boto3), OpenCV + YOLOX-S ONNX (`CPUExecutionProvider` only), Docker Compose.
 
-Read these sources before making decisions:
-- @docs/PRD.md
-- @docs/ARCHITECTURE.md
-- @DESIGN.md
+Read `@docs/PRD.md`, `@docs/ARCHITECTURE.md`, and `@DESIGN.md` before decisions. Where early illustrative doc summaries differ from implemented code (e.g., actual `/api/v1` routers or the 18-table schema), inspect the live models/routers as source of truth. Never invent absent file contents.
 
-PRD governs product behaviour and acceptance criteria. ARCHITECTURE governs technical boundaries and contracts. DESIGN.md governs visual language and interaction patterns. If a referenced file is absent, report that fact; do not invent its contents.
+## 2. Git, Environment & Tooling Discipline
 
-## 2. Pinned technology baseline
+- **Branch & Git safety:** Work directly on `main`. Never create, switch, rename, or delete branches; never reset, clean, stash, or overwrite user work; never commit or push unless explicitly requested.
+- **Secrets & `.env`:** Never read, print, expose, or edit `.env`, credentials, JWTs, password hashes, or private evidence URLs/bytes. Use `.env.example` only. Preserved Antigravity `PreToolUse` hooks block `.env`, `seaweedfs` path tokens, and destructive commands.
+- **Runtime commands:** Run Python strictly via `backend/.venv/Scripts/python.exe` (never bare system `python`). Run CLI provisioning commands from `backend/` (or `PYTHONPATH=backend`) via `backend/.venv/Scripts/python.exe -m app.cli ...`.
+- **DB connectivity & hygiene:** `resolve_database_url()` in `backend/app/db/session.py` maps Docker host `db` to `localhost` and `.env` credentials on host execution. Never leave fake/test projects, users, or domain rows in the `infrapulse` dev database; isolate tests with rolled-back transactions or explicit `finally` cleanup.
+- **Containers:** Never run `docker compose down -v` or drop tables/volumes without explicit owner approval.
 
-- Frontend: React, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Leaflet, React Leaflet, Leaflet-Geoman Free.
-- Backend: Python 3.13, FastAPI, Pydantic.
-- Persistence: PostgreSQL + PostGIS, SQLAlchemy, GeoAlchemy2, Psycopg 3, Alembic.
-- Evidence storage: SeaweedFS S3 API through Boto3.
-- Vision: OpenCV + selected YOLOX-S pothole detector exported to ONNX; ONNX Runtime CPU execution only.
-- Local services: Docker Compose.
-- Quality: Pytest, HTTPX, Ruff, Mypy, Vitest, React Testing Library.
+## 3. MVP Scope & Exclusions
 
-Do not add microservices, Redis, Celery, RabbitMQ, Kubernetes, paid hosted model APIs, GPU dependencies, or a second database for the MVP.
+In scope: project/contractor administration, work-zone polygons, work packages, symmetric activity compatibility, 3D spatial/time/activity conflict checks, task dependencies/readiness, evidence checklist/upload, private SeaweedFS storage, CPU-only pothole screening, human inspection, and append-only audit logs.
 
-## 3. Non-negotiable domain invariants
+Out of scope (never add): microservices, Kubernetes, Redis, Celery, RabbitMQ, second DB, payments/invoicing, live GPS/worker tracking, native mobile apps, autonomous AI approvals, multi-class defect models, paid hosted AI APIs, GPU-only inference, chatbot, blockchain, or predictive scheduling. Never claim project accuracy from external model-card metrics.
 
-1. **Backend-authoritative RBAC:** enforce authentication, role permissions, project membership and resource ownership on every protected API operation. UI visibility is not authorisation. Roles: Project Administrator, Contractor Supervisor, Field Engineer, Quality Inspector.
-2. **Geometry validity:** accept only valid, non-empty polygonal work-zone geometry in SRID 4326. Validate on the backend; persist with PostGIS and maintain a GiST spatial index.
-3. **Three-dimensional reservation conflict:** evaluate (a) spatial intersection, including boundary contact, (b) overlapping UTC intervals, and (c) configured activity incompatibility. A conflict exists only when all three dimensions match. Use half-open `[start, end)` intervals; equal end/start boundaries do not overlap.
-4. **Concurrency safety:** reservation preview is advisory. Revalidate during creation inside a transaction. Every reservation writer uses the same project-scoped transaction advisory-lock convention.
-5. **Dependencies:** a dependent package may be planned/reserved, but cannot become READY_TO_START or begin execution until all mandatory predecessors are ACCEPTED. Rework keeps downstream packages blocked.
-6. **Binary separation:** image bytes live in private SeaweedFS. PostgreSQL stores object keys, metadata, checksums and relationships—not image blobs.
-7. **AI/human separation:** AI findings and human inspection decisions are separate records and permissions. AI is advisory and never accepts work.
-8. **Inference failure is not clean:** FAILED, PENDING or unavailable inference must never be represented as “no defect detected.”
-9. **Audit immutability:** audit events are append-only from application workflows. Do not update/delete historical events. Record actor, action, entity, UTC timestamp and structured details.
-10. **UTC:** persist timezone-aware UTC timestamps; convert to local time only for display. Never compare naive timestamps.
-11. **State transitions:** validate zone, work-package, evidence and inspection transitions in backend services.
-12. **Human acceptance:** only an authorised Quality Inspector can record ACCEPTED or REWORK_REQUIRED.
+## 4. Non-Negotiable Domain Invariants
 
-## 4. MVP scope and exclusions
+1. **Backend RBAC:** Enforce auth, active membership, role, and contractor/engineer scope in PostgreSQL on every protected endpoint (`PROJECT_ADMINISTRATOR`, `CONTRACTOR_SUPERVISOR`, `FIELD_ENGINEER`, `QUALITY_INSPECTOR`). Never trust JWT role/project claims or UI gating.
+2. **Geometry:** Persist only valid, non-empty `MultiPolygon` in SRID 4326 with PostGIS GiST indexes; validate on backend.
+3. **3D Conflict Predicate:** Conflict holds iff (a) `ST_Intersects` (boundary contact counts), (b) half-open UTC interval overlap (`existing_start < requested_end AND requested_start < existing_end`), and (c) `activity_compatibility.rule = 'INCOMPATIBLE'`. Missing rules fail closed as `ACTIVITY_RULE_UNCONFIGURED`.
+4. **Concurrency & Locking:** Conflict preview endpoints are advisory; revalidate inside a transaction under project-scoped `pg_advisory_xact_lock` (`backend/app/db/locks.py`).
+5. **Dependencies:** Dependent packages may be planned/reserved, but cannot become `READY_TO_START` or `IN_PROGRESS` until every mandatory predecessor is `ACCEPTED`.
+6. **Storage Separation:** Raw images stay in private SeaweedFS (`infrapulse-evidence`); PostgreSQL stores object keys, metadata, and SHA-256 only.
+7. **AI / Human Separation:** `ai_findings` (advisory only) and `human_decisions` (`QUALITY_INSPECTOR` only) are strictly separate.
+8. **Inference Failure != Clean:** `FAILED`, `PENDING`, or disabled vision must never render or resolve as "no defect detected" or QA acceptance.
+9. **Append-Only Audit & UTC:** `audit_events` is insert-only with timezone-aware UTC timestamps (`occurred_at`), actor, role, entity, `request_id`, and safe details. Never compare naive timestamps.
+10. **Backend State Machines:** Enforce project, zone, work-package, evidence, and inspection transitions server-side.
 
-MVP includes project/contractor administration, work-zone drawing, work packages, configurable activity compatibility, spatial/time conflict checking, dependency enforcement, evidence requirements and upload, private object storage, checklist completeness, CPU pothole screening, human inspection, audit history and dashboards.
+## 5. Migration & Test Integrity
 
-Explicitly out of scope:
-- Microservices, Kubernetes, service mesh, distributed event infrastructure.
-- Payments, invoicing or automatic payment release.
-- Live GPS tracking or continuous worker tracking.
-- Native Android/iOS applications.
-- Autonomous AI approvals or AI-generated inspection decisions.
-- Chatbot, blockchain, predictive scheduling or multiple defect classes.
-- Paid cloud dependencies or GPU-only inference.
+- **Alembic:** Never edit previously applied revisions. Run from repo root with `-c backend/alembic.ini`. Inspect generated SQL, preserve `spatial_ref_sys`, keep dev DB forward-only, and run downgrade/upgrade round-trips only on disposable `infrapulse_migration_test`.
+- **Tests:** Never weaken, skip, delete, or loosen tests or assertions to achieve a green run. Cover negative permissions, failure paths, transitions, and concurrency.
 
-The only MVP AI class is pothole. The selected YOLOX-S ONNX model is a baseline; verify the actual model file and evaluate it on held-out data. Never claim project accuracy from a model-card metric.
+## 6. Phases & Standard Daily Workflow
 
-## 5. Phase plan — preserve week numbers
+Always state both phase and week:
+- **Phase 1 — Week 1 (Foundation):** Repo, Compose, PostGIS, SeaweedFS, schema, auth/RBAC, projects/contractors, work-zone map.
+- **Phase 2 — Week 2 (Coordination Engine):** Activities/compatibility, work packages, 3D reservation conflicts, locks, dependencies/readiness, conflict UI.
+- **Phase 3 — Week 3 (Evidence & Inspection):** Execution states, upload validation, SeaweedFS, checklist, ONNX CPU screening, inspector decisions, rework, audit.
+- **Phase 4 — Week 4 (Integration & Release):** Integration, error recovery, security audit, full tests, UI polish, demo seed, benchmarks, release rehearsal.
 
-The user will request implementation prompts by **Phase 1–4**. Always state both phase and week in plans, task names, documentation and progress reports.
+Never silently move features across phases or advance automatically across multiple days. Follow this 4-step workflow for each daily task:
+1. **Reconnaissance & Planning:** Inspect actual code/models/routers/DB state using `@file` references; state Phase/Week, goal, files to change, and verification plan; **stop for approval before broad edits**.
+2. **Implementation:** Deliver only the approved day's vertical slice; avoid unrelated refactors; add targeted tests for every new invariant/permission/failure path.
+3. **Verification:** Run applicable quality gates; inspect `git diff` for regressions or weakened assertions.
+4. **Closeout:** Invoke `@day-closeout`; report actual results without inventing checks, list blockers/limitations, and recommend the next task without starting it.
 
-- **Phase 1 — Week 1: Foundation.** Repository/environment; Docker Compose; PostgreSQL/PostGIS; SeaweedFS; schema/migrations; authentication/RBAC; project/contractor setup; map and persisted work-zone polygons.
-- **Phase 2 — Week 2: Coordination engine.** Activity catalogue/compatibility; work-package requests; geometry/time/activity conflict engine; transactional concurrency protection; dependencies/readiness; explainable conflict results and map overlays.
-- **Phase 3 — Week 3: Evidence and inspection.** Execution states; secure image upload; SeaweedFS; evidence checklist/completeness; ONNX CPU model verification/evaluation/inference; inspector decisions; rework loop and audit.
-- **Phase 4 — Week 4: Integration and release.** End-to-end integration; error handling/retries; security/permission review; automated tests; responsive UI polish; seed demo data; measured performance; setup/architecture documentation; rehearsal and release.
+### Daily Prompt Contract (Keep Prompts Lean)
+Future daily prompts need only: (1) Day & task objective, (2) `@file` references, (3) exact business rules, (4) acceptance criteria, and (5) task-specific checks. Standing rules, personas, repeated PRD summaries, and standard closeout checklists belong here and in `.agents/`, not in daily prompts.
 
-Do not silently move features between phases. Explain dependencies and ask approval if a phase change is necessary.
-
-## 6. Engineering workflow
-
-For every task:
-1. Inspect repository, relevant files, branch and tests before editing.
-2. Read applicable PRD and architecture sections. Read DESIGN.md before UI work.
-3. State phase/week, goal, assumptions, files likely to change, implementation and verification plans.
-4. For substantial features, present the plan and wait for approval before broad edits.
-5. Implement the smallest complete vertical slice; reuse established patterns.
-6. Add/update tests for every business rule, transition, permission and failure path.
-7. Run relevant tests and quality checks; report exact commands and actual outcomes.
-8. Review diffs for unrelated changes, security regressions, weakened assertions and undocumented schema changes.
-9. Update documentation when contracts or behaviour change.
-
-Never claim a command, test, browser check or feature succeeded unless it actually ran and succeeded.
-
-## 7. Change control and safety
-
-- Never silently change architecture, schema, API contracts, role matrix, state machine, conflict semantics, storage contract or AI decision boundary.
-- Explain migration/compatibility implications before schema changes. Obtain approval before destructive or irreversible migrations.
-- Ask before deleting data, dropping tables/volumes, resetting environments, force-pushing, overwriting user work or running destructive commands.
-- Never expose secrets, tokens, private image URLs or credentials in logs, screenshots, commits or docs.
-- Keep secrets in local environment files. Commit only safe `.env.example` values.
-- Validate uploads by extension allowlist, MIME/content, file signature, actual decode, size and dimensions. Generate object keys; never trust filenames as paths.
-- Use parameterised queries/ORM expressions. Never build SQL from untrusted strings.
-- Never weaken, delete, skip or loosen tests/assertions merely to get a green run. Fix implementation or explain a legitimate requirement change.
-- Keep inference CPU-only and bounded. Do not execute unverified model files or scripts.
-
-## 8. Verification commands
-
-Run from the indicated directory. Add the corresponding scripts/configuration rather than silently changing these commands.
+## 7. Canonical Quality Gates
 
 **Backend (repository root):**
-```bash
+```powershell
 backend/.venv/Scripts/python.exe -m pytest backend/tests -q
 backend/.venv/Scripts/python.exe -m ruff check backend
 backend/.venv/Scripts/python.exe -m mypy backend/app
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini check
 ```
 
 **Frontend (`frontend/`):**
-```bash
+```powershell
 npm run typecheck
+npm run lint
 npm test -- --run
+npm run build
 ```
 
-**Infrastructure (repository root):**
-```bash
-docker compose config
-docker compose up -d --build
-docker compose ps
-docker compose down
-```
+**Infrastructure & Browser (repository root):**
+`docker compose config`, `docker compose up -d --build`, `docker compose ps`. Use Antigravity `/browser` for live UI walkthroughs when UI changes are in scope.
 
-Do not run `docker compose down -v` without explicit approval; it removes persisted volumes.
+## 8. Definition of Done & Truthful Reporting
 
-**Browser verification:** use Antigravity's `/browser` workflow for a real browser walkthrough when relevant. Verify the running application, capture observed failures, and do not substitute source inspection for browser testing. `/browser` is an Antigravity workflow command, not a shell command.
-
-## 9. Definition of done
-
-A task is done only when acceptance criteria are met, relevant tests pass, permission/failure paths are handled, unrelated changes are absent, and documentation is updated where needed. Report phase/week, changes, files, exact tests and outcomes, limitations, and decisions requiring owner approval.
-
-Prefer clear maintainable code over clever abstractions. Keep the four-week POC focused on one complete road-infrastructure workflow.
+Report only commands, checks, counts, symbols, and file outputs directly observed after the final edit. Distinguish `PASS`, `FAIL`, and `NOT RUN`. A task is done only when acceptance criteria, permission/failure coverage, clean diffs, and relevant documentation updates pass without unapproved regressions.

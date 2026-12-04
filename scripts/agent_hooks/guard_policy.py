@@ -149,13 +149,13 @@ def main() -> int:
         reason = f"guard policy could not parse Antigravity tool input: {exc}"
         print(reason, file=sys.stderr)
         emit("deny", reason)
-        return 2
+        return 0
 
     violation = check_tool_call(payload)
     if violation:
         print(f"InfraPulse guard policy: {violation}", file=sys.stderr)
         emit("deny", violation)
-        return 2
+        return 0
 
     emit("allow", "InfraPulse file-access and destructive-command checks passed.")
     return 0

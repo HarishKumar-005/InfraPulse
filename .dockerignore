@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+!.env.example
+backend/.venv
+backend/.venv-py314-backup*
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+frontend/node_modules
+frontend/dist
+models/*.onnx
+postgres_data
+seaweedfs_data
+test-results
+playwright-report

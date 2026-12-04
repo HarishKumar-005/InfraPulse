@@ -5,7 +5,7 @@ description: "Invoke with @release-audit before merging a feature, completing a 
 
 # InfraPulse Pre-Merge & Milestone Release Audit
 
-Run this checklist before merge, milestone sign-off or release. Read `@AGENTS.md`, `@docs/PRD.md`, `@docs/ARCHITECTURE.md` and `@DESIGN.md` first. State the current phase and week: Phase 1 / Week 1 Foundation; Phase 2 / Week 2 Coordination Engine; Phase 3 / Week 3 Evidence and Inspection; Phase 4 / Week 4 Integration and Release.
+Run this checklist before merge, milestone sign-off or release. Read `@AGENTS.md`, `@.agents/rules/backend-standards.md`, `@docs/PRD.md`, `@docs/ARCHITECTURE.md` and `@DESIGN.md` first. State the current phase and week (Phase 1–4 / Week 1–4).
 
 Do not mark a checklist item complete without inspecting the implementation or running the relevant verification. Report **PASS**, **FAIL**, **NOT RUN** or **NOT APPLICABLE** for each item, with evidence (file, test, command output or browser observation). Never conceal an unresolved failure.
 
@@ -89,20 +89,23 @@ Do not mark a checklist item complete without inspecting the implementation or r
 
 ## 8. API, tests and runtime checks
 
-Run and record actual outcomes:
-```bash
-python -m pytest backend/tests -q
-python -m ruff check backend
-python -m mypy backend/app
+Run and record actual outcomes from repository root:
+```powershell
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+backend/.venv/Scripts/python.exe -m ruff check backend
+backend/.venv/Scripts/python.exe -m mypy backend/app
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini check
 docker compose config
 docker compose up -d --build
 docker compose ps
 ```
 
 From `frontend/`:
-```bash
+```powershell
 npm run typecheck
+npm run lint
 npm test -- --run
+npm run build
 ```
 
 - [ ] API error envelope matches `{"error":{"code","message","details","request_id"}}`.

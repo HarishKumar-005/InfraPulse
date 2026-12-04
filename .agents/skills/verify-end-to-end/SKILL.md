@@ -40,21 +40,21 @@ Verify:
 - `db` is healthy and accepts a connection.
 - PostGIS extension is installed and enabled. Use the configured DB container environment without printing credentials; run `SELECT PostGIS_Full_Version();` through `docker compose exec -T db` using in-container `POSTGRES_USER` and `POSTGRES_DB`.
 - Alembic revision is at the expected `head`; do not run destructive downgrade/volume removal as part of routine E2E.
-- `seaweedfs` master/volume/filer/S3 gateway processes are ready according to the actual Compose health checks or project readiness checks.
-- Backend starts with required environment and can connect to PostGIS and SeaweedFS.
-- Frontend is served using the actual configured port/command.
+- `seaweedfs` master/volume/filer/S3 gateway processes are ready according to Compose health checks (`docker compose ps`; note `guard_policy.py` blocks explicit `seaweedfs` tokens in `run_command`).
+- Backend starts with required environment and can connect to PostGIS and SeaweedFS; `GET /health` and `GET /api/v1/health` return HTTP `200`.
+- Frontend is served on port `5173`.
 - Persistent volumes remain intact. Never use `docker compose down -v`.
 
-Do not assume a `/health`, `/ready`, `/metrics`, or SeaweedFS HTTP endpoint unless it is actually implemented/configured. Use the service's documented health check, available logs and end-to-end API/storage tests.
+Do not assume `/ready`, `/metrics`, or additional health endpoints unless verified in source code.
 
 ## 3. Backend static checks and tests
 
 From repository root, run exactly:
 
-```bash
-python -m ruff check backend
-python -m mypy backend/app
-python -m pytest backend/tests -q
+```powershell
+backend/.venv/Scripts/python.exe -m ruff check backend
+backend/.venv/Scripts/python.exe -m mypy backend/app
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
 ```
 
 Review the full output and exit code for each command. Do not stop after the first failure; capture all results where safe.
@@ -96,9 +96,11 @@ Do not display access keys, passwords, presigned URLs or evidence bytes in the r
 
 From `frontend/`, run:
 
-```bash
+```powershell
 npm run typecheck
+npm run lint
 npm test -- --run
+npm run build
 ```
 
 Verify:

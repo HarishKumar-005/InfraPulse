@@ -8,16 +8,7 @@ description: "Load for React/TypeScript UI, styling, maps, Leaflet-Geoman intera
 
 ## Mandatory design source
 
-Before any UI, CSS, component, layout, map styling or interaction edit, read `@DESIGN.md` in full. Also follow `@docs/PRD.md` for role/state behaviour and `@docs/ARCHITECTURE.md` for API/data contracts. Do not substitute a generic SaaS dashboard pattern for the InfraPulse design system.
-
-## Phase mapping
-
-- **Phase 1 — Week 1:** application shell, role-aware navigation, project workspace, map and work-zone drawing.
-- **Phase 2 — Week 2:** reservation request, conflict card/map overlay, dependency readiness and impact view.
-- **Phase 3 — Week 3:** execution workspace, evidence checklist/upload, AI advisory/failure panel, human inspection ledger.
-- **Phase 4 — Week 4:** complete integration, responsive polish, accessibility and `/browser` verification.
-
-Always state both phase and week in implementation plans.
+Before any UI, CSS, component, layout, map styling or interaction edit, read `@DESIGN.md` in full. Also follow `@AGENTS.md`, `@docs/PRD.md`, and `@docs/ARCHITECTURE.md` for role/state behaviour and API contracts. Do not substitute a generic SaaS dashboard pattern for the InfraPulse design system. Always state both phase and week in implementation plans.
 
 ## Role-aware UI and backend authority
 
@@ -63,12 +54,13 @@ Use exact roles: `PROJECT_ADMINISTRATOR`, `CONTRACTOR_SUPERVISOR`, `FIELD_ENGINE
 
 ## Verification
 
-Run:
-```bash
+Run from `frontend/`:
+```powershell
 npm run typecheck
+npm run lint
 npm test -- --run
+npm run build
 ```
-from `frontend/`.
 
 Use Antigravity `/browser` to verify the actual running application at:
 - Desktop: **1440px** viewport width.

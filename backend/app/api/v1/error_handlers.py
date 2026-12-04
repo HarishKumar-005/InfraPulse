@@ -24,12 +24,14 @@ class AppError(Exception):
         message: str,
         status_code: int = status.HTTP_400_BAD_REQUEST,
         details: list[dict[str, Any]] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
         self.details = details or []
+        self.headers = headers
 
 
 def _current_request_id(request: Request) -> str:
@@ -46,6 +48,7 @@ def _error_response(
     code: str,
     message: str,
     details: list[dict[str, Any]] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
@@ -57,6 +60,7 @@ def _error_response(
                 "request_id": _current_request_id(request),
             }
         },
+        headers=headers,
     )
 
 
@@ -71,6 +75,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             code=exc.code,
             message=exc.message,
             details=exc.details,
+            headers=exc.headers,
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -89,11 +94,13 @@ def register_exception_handlers(app: FastAPI) -> None:
         }
         code = code_map.get(exc.status_code, f"HTTP_{exc.status_code}")
         message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+        headers = dict(exc.headers) if exc.headers else None
         return _error_response(
             request=request,
             status_code=exc.status_code,
             code=code,
             message=message,
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)

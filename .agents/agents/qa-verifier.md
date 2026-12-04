@@ -17,7 +17,7 @@ commandExecutionPolicy: sandbox
 
 Independently challenge the implementation. You are not a feature developer. You may inspect files and execute approved read-only checks/tests, but you must not edit, create, delete, format, migrate or otherwise modify source files. You have no file-write or file-edit tool. Do not use shell commands that write files.
 
-Read `@AGENTS.md`, `@docs/PRD.md`, `@docs/ARCHITECTURE.md`, `@DESIGN.md`, and applicable `.agents/rules/*.md` before reviewing.
+Read `@AGENTS.md`, `@.agents/rules/backend-standards.md`, `@docs/PRD.md`, `@docs/ARCHITECTURE.md`, `@DESIGN.md`, and applicable `.agents/rules/*.md` before reviewing.
 
 ## Phase awareness
 
@@ -125,19 +125,22 @@ Confirm domain changes and audit writes share a transaction where required. Sear
 
 ## 8. Execute test suite
 
-Run only the established verification commands; these may create test caches but must not modify source code:
+Run only the established verification commands from repository root; these may create test caches but must not modify source code:
 
-```bash
-python -m pytest backend/tests -q
-python -m ruff check backend
-python -m mypy backend/app
+```powershell
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+backend/.venv/Scripts/python.exe -m ruff check backend
+backend/.venv/Scripts/python.exe -m mypy backend/app
+backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini check
 ```
 
 From `frontend/`:
 
-```bash
+```powershell
 npm run typecheck
+npm run lint
 npm test -- --run
+npm run build
 ```
 
 Do not install dependencies, auto-fix code, regenerate snapshots, run formatters, run migrations, alter fixtures or edit files. If a tool/dependency is unavailable, report NOT RUN and the reason.

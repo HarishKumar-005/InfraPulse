@@ -1,13 +1,28 @@
-"""Shared FastAPI dependencies for API v1."""
+"""Shared FastAPI dependencies for API v1 authentication and project RBAC."""
 from __future__ import annotations
 
-from collections.abc import Generator
+import uuid
+from collections.abc import Callable, Generator
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Depends, Path, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.api.v1.error_handlers import AppError
 from app.core.config import Settings, get_settings
+from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.db.session import get_db
+from app.models.user import User
+from app.services.activity_compatibility_service import ActivityCompatibilityService
+from app.services.auth_service import BEARER_CHALLENGE_HEADER, AuthService
+from app.services.authorization_service import AuthorizationService
+from app.services.contractor_service import ContractorService
+from app.services.membership_service import MembershipService
+from app.services.project_service import ProjectService
+from app.services.work_zone_service import WorkZoneService
+
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -21,3 +36,157 @@ def get_app_settings(request: Request) -> Settings:
 def get_db_session() -> Generator[Session]:
     """Provide request-scoped database session dependency."""
     yield from get_db()
+
+
+def get_auth_service() -> AuthService:
+    """Provide AuthService instance."""
+    return AuthService()
+
+
+def get_authorization_service() -> AuthorizationService:
+    """Provide AuthorizationService instance."""
+    return AuthorizationService()
+
+
+def get_membership_service() -> MembershipService:
+    """Provide MembershipService instance."""
+    return MembershipService()
+
+
+def get_project_service() -> ProjectService:
+    """Provide ProjectService instance."""
+    return ProjectService()
+
+
+def get_contractor_service() -> ContractorService:
+    """Provide ContractorService instance."""
+    return ContractorService()
+
+
+def get_work_zone_service() -> WorkZoneService:
+    """Provide WorkZoneService instance."""
+    return WorkZoneService()
+
+
+def get_activity_compatibility_service() -> ActivityCompatibilityService:
+    """Provide ActivityCompatibilityService instance."""
+    return ActivityCompatibilityService()
+
+
+def get_request_id(request: Request) -> str | None:
+    """Extract correlation request ID attached by middleware."""
+    rid = getattr(request.state, "request_id", None)
+    return rid if isinstance(rid, str) and rid else None
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+) -> User:
+    """Resolve and validate the currently authenticated active user."""
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials.strip()
+    ):
+        raise AppError(
+            code="UNAUTHENTICATED",
+            message="Authentication credentials were not provided.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers=BEARER_CHALLENGE_HEADER,
+        )
+
+    return auth_service.authenticate_token(
+        db,
+        token=credentials.credentials,
+        settings=settings,
+    )
+
+
+def get_project_membership(
+    project_id: Annotated[uuid.UUID, Path()],
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db_session)],
+    authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
+) -> ProjectAuthContext:
+    """Resolve active PostgreSQL project membership for the current user."""
+    return authz_service.resolve_project_context(
+        db,
+        user=current_user,
+        project_id=project_id,
+    )
+
+
+def require_project_roles(
+    *allowed_roles: RoleCode,
+) -> Callable[..., ProjectAuthContext]:
+    """Dependency factory enforcing one of the specified project roles."""
+    if not allowed_roles:
+        raise ValueError("require_project_roles requires at least one RoleCode.")
+
+    def _dependency(
+        project_id: Annotated[uuid.UUID, Path()],
+        current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db_session)],
+        authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ) -> ProjectAuthContext:
+        return authz_service.resolve_project_context(
+            db,
+            user=current_user,
+            project_id=project_id,
+            required_roles=allowed_roles,
+        )
+
+    return _dependency
+
+
+def require_project_permission(
+    permission: Permission,
+) -> Callable[..., ProjectAuthContext]:
+    """Dependency factory enforcing a capability from the centralized permission matrix."""
+
+    def _dependency(
+        project_id: Annotated[uuid.UUID, Path()],
+        current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db_session)],
+        authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ) -> ProjectAuthContext:
+        return authz_service.resolve_project_context(
+            db,
+            user=current_user,
+            project_id=project_id,
+            required_permission=permission,
+        )
+
+    return _dependency
+
+
+def require_contractor_scope(
+    permission: Permission | None = None,
+) -> Callable[..., ProjectAuthContext]:
+    """Dependency factory verifying contractor-scoped callers match optional contractor_id."""
+
+    def _dependency(
+        project_id: Annotated[uuid.UUID, Path()],
+        current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db_session)],
+        authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
+        contractor_id: Annotated[uuid.UUID | None, Query()] = None,
+    ) -> ProjectAuthContext:
+        ctx = authz_service.resolve_project_context(
+            db,
+            user=current_user,
+            project_id=project_id,
+            required_permission=permission,
+        )
+        if ctx.is_contractor_scoped and contractor_id is not None:
+            authz_service.enforce_contractor_scope(
+                ctx,
+                resource_project_id=project_id,
+                resource_contractor_id=contractor_id,
+            )
+        return ctx
+
+    return _dependency

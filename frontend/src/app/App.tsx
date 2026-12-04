@@ -1,6 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
+import { AuthProvider } from '../features/auth/AuthContext'
+import { LoginPage } from '../features/auth/LoginPage'
+import { ProfilePage } from '../features/auth/ProfilePage'
+import { ProjectContractorsPage } from '../features/contractors/ProjectContractorsPage'
+import { MembershipsPage } from '../features/memberships/MembershipsPage'
+import { ProjectDetailPage } from '../features/projects/ProjectDetailPage'
+import { ProjectsListPage } from '../features/projects/ProjectsListPage'
+import { WorkZonesPage } from '../features/work-zones/WorkZonesPage'
+import { ProtectedRoute } from '../routes/ProtectedRoute'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,23 +64,42 @@ function MapWorkspacePlaceholder() {
   )
 }
 
-export function AppRoutes() {
+function ProtectedShellLayout() {
   return (
     <AppShell>
-      <Routes>
-        <Route path="/" element={<MapWorkspacePlaceholder />} />
-        <Route path="*" element={<MapWorkspacePlaceholder />} />
-      </Routes>
+      <Outlet />
     </AppShell>
+  )
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedShellLayout />}>
+          <Route path="/" element={<MapWorkspacePlaceholder />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/projects" element={<ProjectsListPage />} />
+          <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+          <Route path="/projects/:projectId/contractors" element={<ProjectContractorsPage />} />
+          <Route path="/projects/:projectId/members" element={<MembershipsPage />} />
+          <Route path="/projects/:projectId/work-zones" element={<WorkZonesPage />} />
+          <Route path="*" element={<MapWorkspacePlaceholder />} />
+        </Route>
+      </Route>
+    </Routes>
   )
 }
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthProvider>
     </QueryClientProvider>
   )
 }

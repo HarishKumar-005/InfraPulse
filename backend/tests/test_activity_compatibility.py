@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -1042,6 +1042,10 @@ def test_concurrent_reverse_pair_upserts_produce_single_canonical_row(
                     delete(ActivityCompatibility).where(
                         ActivityCompatibility.project_id == created_project_id
                     )
+                )
+                cleanup_session.info["allow_test_audit_cleanup"] = True
+                cleanup_session.execute(
+                    text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'")
                 )
                 cleanup_session.execute(
                     delete(AuditEvent).where(AuditEvent.project_id == created_project_id)

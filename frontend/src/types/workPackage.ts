@@ -1,3 +1,4 @@
+import type { WorkPackageReadinessSummary } from './dependency'
 import type { WorkPackageStatus } from './domain'
 
 export type ReservationStatus = 'CONFIRMED' | 'CANCELLED'
@@ -96,4 +97,230 @@ export interface WorkPackageSubmissionResponse {
   work_package: WorkPackageRead
   reservation: ReservationRead | null
   conflict_check: ConflictCheckSummary
+}
+
+export interface ReservationCheckRequest {
+  work_zone_id: string
+  activity_type_id: string
+  planned_start_at: string
+  planned_end_at: string
+}
+
+export interface ReservationCheckResponse {
+  outcome: ConflictOutcome
+  reason_code: ConflictReasonCode | null
+  conflicts: ReservationConflictDetail[]
+  is_advisory: boolean
+}
+
+export interface ReservationCancelRequest {
+  reason: string
+}
+
+export interface ReservationCancelResponse {
+  reservation_id: string
+  reservation_status: ReservationStatus
+  work_package_id: string
+  work_package_status: WorkPackageStatus
+  mutation_status: 'CANCELLED' | 'ALREADY_CANCELLED'
+  cancellation_reason: string | null
+}
+
+export interface WorkPackageTransitionResponse {
+  work_package_id: string
+  previous_status: WorkPackageStatus
+  status: WorkPackageStatus
+  transitioned_at: string
+  mutation_status: 'STARTED' | 'SUBMITTED_FOR_EVIDENCE' | 'UNCHANGED'
+}
+
+export type EvidenceMediaType = 'image/jpeg' | 'image/png'
+export type EvidenceSubmissionStatus = 'DRAFT' | 'SUBMITTED' | 'SUPERSEDED'
+export type EvidenceItemStatus = 'STORED' | 'REJECTED' | 'SUPERSEDED'
+
+export interface EvidenceItemRead {
+  id: string
+  submission_id: string
+  work_package_id: string
+  requirement_id: string
+  object_key: string
+  original_filename: string
+  content_type: EvidenceMediaType
+  size_bytes: number
+  sha256: string
+  width: number
+  height: number
+  uploaded_by: string
+  uploaded_at: string
+  status: EvidenceItemStatus
+}
+
+export interface EvidenceChecklistItemRead {
+  requirement_id: string
+  code: string
+  label: string
+  is_required: boolean
+  display_order: number
+  evidence_count: number
+  is_satisfied: boolean
+  evidence_items: EvidenceItemRead[]
+}
+
+export interface WorkPackageEvidenceChecklistResponse {
+  work_package_id: string
+  project_id: string
+  work_package_status: WorkPackageStatus
+  activity_type_id: string
+  activity_code: string
+  activity_name: string
+  active_submission_id: string | null
+  active_submission_number: number | null
+  active_submission_status: EvidenceSubmissionStatus | null
+  supersedes_submission_id?: string | null
+  is_checklist_configured: boolean
+  mandatory_total: number
+  mandatory_satisfied: number
+  completeness_percent: number
+  is_complete: boolean
+  missing_requirement_ids: string[]
+  items: EvidenceChecklistItemRead[]
+}
+
+export interface EvidenceUploadResponse {
+  evidence: EvidenceItemRead
+  checklist: WorkPackageEvidenceChecklistResponse
+}
+
+export interface WorkPackageInspectionSubmissionResponse {
+  work_package_id: string
+  previous_status: WorkPackageStatus
+  status: WorkPackageStatus
+  transitioned_at: string
+  mutation_status: 'SUBMITTED_FOR_INSPECTION' | 'UNCHANGED'
+  submission_id: string | null
+  submission_number: number | null
+  completeness_percent: number
+}
+
+export type HumanDecisionOutcome = 'ACCEPTED' | 'REWORK_REQUIRED'
+
+export interface HumanDecisionRequest {
+  decision: HumanDecisionOutcome
+  comments?: string | null
+  rework_reasons?: string[] | null
+}
+
+export interface HumanDecisionRead {
+  id: string
+  work_package_id: string
+  submission_id: string | null
+  inspector_id: string
+  inspector_name: string
+  decision: HumanDecisionOutcome
+  comments: string | null
+  rework_reasons: string[]
+  evidence_ids: string[]
+  decided_at: string
+}
+
+export interface WorkPackageInspectionDecisionResponse {
+  work_package_id: string
+  previous_status: WorkPackageStatus
+  status: WorkPackageStatus
+  transitioned_at: string
+  mutation_status: 'DECISION_RECORDED' | 'UNCHANGED'
+  human_decision: HumanDecisionRead
+  downstream_readiness_updated: WorkPackageReadinessSummary[]
+}
+
+export interface WorkPackageInspectionDecisionHistoryResponse {
+  work_package_id: string
+  project_id: string
+  work_package_status: WorkPackageStatus
+  latest_decision: HumanDecisionRead | null
+  decisions: HumanDecisionRead[]
+}
+
+export interface ReopenForReworkRequest {
+  reviewed_rework_reasons?: boolean
+  notes?: string | null
+}
+
+export interface WorkPackageReopenResponse {
+  work_package_id: string
+  previous_status: WorkPackageStatus
+  status: WorkPackageStatus
+  transitioned_at: string
+  mutation_status: 'REOPENED_FOR_REWORK' | 'UNCHANGED'
+  previous_submission_id: string
+  previous_submission_number: number
+  previous_submission_status: EvidenceSubmissionStatus
+  new_submission_id: string
+  new_submission_number: number
+  new_submission_status: EvidenceSubmissionStatus
+  supersedes_submission_id: string
+  rework_decision_id: string
+  checklist: WorkPackageEvidenceChecklistResponse
+}
+
+export interface EvidenceCycleItemRead extends EvidenceItemRead {
+  requirement_code: string
+  requirement_label: string
+  is_required: boolean
+}
+
+export interface EvidenceSubmissionCycleRead {
+  submission_id: string
+  submission_number: number
+  status: EvidenceSubmissionStatus
+  supersedes_submission_id: string | null
+  submitted_by: string
+  submitted_at: string
+  evidence_items: EvidenceCycleItemRead[]
+  human_decision: HumanDecisionRead | null
+}
+
+export interface WorkPackageSubmissionHistoryResponse {
+  work_package_id: string
+  project_id: string
+  work_package_status: WorkPackageStatus
+  active_submission_id: string | null
+  submissions: EvidenceSubmissionCycleRead[]
+}
+
+export type InspectionTimelineRecordKind =
+  | 'WORK_PACKAGE_OPERATION'
+  | 'EVIDENCE_SUBMISSION'
+  | 'AUDIT_EVENT'
+  | 'HUMAN_DECISION'
+
+export interface InspectionTimelineEntryRead {
+  entry_id: string
+  record_kind: InspectionTimelineRecordKind
+  stage_code: string
+  title: string
+  description: string
+  occurred_at: string
+  actor_user_id: string | null
+  actor_display_name: string | null
+  actor_role_code: string | null
+  submission_id: string | null
+  submission_number: number | null
+  supersedes_submission_id: string | null
+  human_decision_id: string | null
+  evidence_id: string | null
+  audit_event_id: string | null
+  previous_status: string | null
+  new_status: string | null
+  reason: string | null
+  comments: string | null
+}
+
+export interface WorkPackageInspectionTimelineResponse {
+  work_package_id: string
+  project_id: string
+  work_package_status: WorkPackageStatus
+  active_submission_id: string | null
+  total_cycles: number
+  timeline: InspectionTimelineEntryRead[]
 }

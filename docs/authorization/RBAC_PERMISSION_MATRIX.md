@@ -98,7 +98,11 @@ Access tokens **do not** store authoritative project roles or contractor IDs. De
 - **Update (`PATCH /api/v1/projects/{project_id}/memberships/{membership_id}`):** Changes role, contractor link, or active status under project advisory lock -> emits `PROJECT_MEMBERSHIP_ROLE_CHANGED`, `PROJECT_MEMBERSHIP_CONTRACTOR_CHANGED`, `PROJECT_MEMBERSHIP_DEACTIVATED`, and/or `PROJECT_MEMBERSHIP_REACTIVATED`.
 - **Soft-Deactivate (`DELETE /api/v1/projects/{project_id}/memberships/{membership_id}`):** Marks `is_active = false`, sets `deactivated_at` (UTC) and `deactivated_by_user_id`; never physically deletes membership or audit history.
 
-All audit rows write append-only to `audit_events` in the same database transaction with `actor_user_id`, `actor_role_code`, `project_id`, `entity_id`, `request_id`, UTC timestamp, and safe before/after snapshots (never passwords, hashes, or tokens).
+All audit rows write append-only to `audit_events` in the same database transaction with `actor_user_id`, `actor_role_code`, `project_id`, `entity_id`, `request_id`, UTC timestamp (`occurred_at`), and validated/sanitized `details_json` (never passwords, hashes, tokens, signed URLs, raw bytes, or internal `object_key` paths; enforced by `backend/app/core/audit_sanitizer.py`, SQLAlchemy ORM/session guards, and PostgreSQL triggers `trg_audit_events_immutable` + `trg_audit_events_no_truncate`).
+
+### Audit Trail & Inspection Timeline Read Access (Day 18)
+- **`GET /api/v1/projects/{project_id}/audit-events`:** Strictly restricted to roles holding `audit:read` (`PROJECT_ADMINISTRATOR` and `QUALITY_INSPECTOR`). `CONTRACTOR_SUPERVISOR` and `FIELD_ENGINEER` receive `403 PERMISSION_DENIED`. Enforces project scoping, `UtcDatetime` boundary validation (`422` on naive timestamps or `start_date > end_date`), deterministic `(occurred_at DESC, id DESC)` pagination, and read-time sanitization of `details`.
+- **`GET /api/v1/projects/{project_id}/work-packages/{work_package_id}/inspection-timeline`:** Uses existing `evidence:read` permission plus `_authorize_work_package` (contractor and assigned-engineer isolation; `404` across projects) and returns only execution/evidence/inspection events belonging strictly to that work package, never leaking project-wide administrative audit records or internal storage keys.
 
 ---
 

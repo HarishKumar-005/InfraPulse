@@ -13,6 +13,7 @@ from app.db.session import get_session_factory
 from app.services.auth_service import AuthService
 from app.services.membership_service import MembershipService
 from app.services.project_service import ProjectService
+from app.storage.seaweedfs_s3 import SeaweedFSStorageClient, StorageError
 
 
 def _run_create_user() -> int:
@@ -98,6 +99,18 @@ def _run_assign_project_role(
         f"user={membership.user_email} role={membership.role_code.value} "
         f"contractor_id={membership.contractor_id}"
     )
+    return 0
+
+
+def _run_init_storage() -> int:
+    settings = get_settings()
+    storage = SeaweedFSStorageClient(settings)
+    try:
+        storage.ensure_bucket_exists()
+    except StorageError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Verified private evidence bucket '{storage.bucket_name}'.")
     return 0
 
 
@@ -187,6 +200,10 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="UUID of an active contractor (required for contractor-scoped roles only).",
     )
+    subparsers.add_parser(
+        "init-storage",
+        help="Ensure the private SeaweedFS evidence bucket exists.",
+    )
     return parser
 
 
@@ -208,6 +225,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             role_raw=args.role,
             contractor_id_raw=args.contractor_id,
         )
+    if args.command == "init-storage":
+        return _run_init_storage()
     return 1
 
 

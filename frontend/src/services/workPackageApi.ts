@@ -1,12 +1,27 @@
-import { apiRequest } from './apiClient'
+import { apiRequest, apiRequestBlob } from './apiClient'
 import type { WorkPackageStatus } from '../types/domain'
 import type {
+  EvidenceUploadResponse,
+  HumanDecisionRequest,
+  ReopenForReworkRequest,
+  ReservationCancelRequest,
+  ReservationCancelResponse,
+  ReservationCheckRequest,
+  ReservationCheckResponse,
   ReservationListResponse,
   ReservationStatus,
   WorkPackageCreateRequest,
+  WorkPackageEvidenceChecklistResponse,
+  WorkPackageInspectionDecisionHistoryResponse,
+  WorkPackageInspectionDecisionResponse,
+  WorkPackageInspectionSubmissionResponse,
+  WorkPackageInspectionTimelineResponse,
   WorkPackageListResponse,
   WorkPackageRead,
+  WorkPackageReopenResponse,
+  WorkPackageSubmissionHistoryResponse,
   WorkPackageSubmissionResponse,
+  WorkPackageTransitionResponse,
 } from '../types/workPackage'
 
 export interface ListWorkPackagesParams {
@@ -23,6 +38,33 @@ export interface ListReservationsParams {
 }
 
 export const workPackageApi = {
+  checkAvailability(
+    projectId: string,
+    payload: ReservationCheckRequest,
+  ): Promise<ReservationCheckResponse> {
+    return apiRequest<ReservationCheckResponse>(
+      `/projects/${encodeURIComponent(projectId)}/reservations/check`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  cancelReservation(
+    projectId: string,
+    reservationId: string,
+    payload: ReservationCancelRequest,
+  ): Promise<ReservationCancelResponse> {
+    return apiRequest<ReservationCancelResponse>(
+      `/projects/${encodeURIComponent(projectId)}/reservations/${encodeURIComponent(reservationId)}/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
   submitRequest(
     projectId: string,
     payload: WorkPackageCreateRequest,
@@ -61,6 +103,129 @@ export const workPackageApi = {
     return apiRequest<WorkPackageRead>(
       `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}`,
       { method: 'GET' },
+    )
+  },
+
+  startWorkPackage(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageTransitionResponse> {
+    return apiRequest<WorkPackageTransitionResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/start`,
+      { method: 'POST' },
+    )
+  },
+
+  submitWorkPackageForEvidence(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageTransitionResponse> {
+    return apiRequest<WorkPackageTransitionResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/submit-for-evidence`,
+      { method: 'POST' },
+    )
+  },
+
+  getEvidenceChecklist(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageEvidenceChecklistResponse> {
+    return apiRequest<WorkPackageEvidenceChecklistResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/evidence/checklist`,
+      { method: 'GET' },
+    )
+  },
+
+  uploadEvidence(
+    projectId: string,
+    workPackageId: string,
+    requirementId: string,
+    file: File,
+  ): Promise<EvidenceUploadResponse> {
+    const formData = new FormData()
+    formData.append('requirement_id', requirementId)
+    formData.append('file', file)
+    return apiRequest<EvidenceUploadResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/evidence`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    )
+  },
+
+  downloadEvidenceContent(projectId: string, evidenceId: string): Promise<Blob> {
+    return apiRequestBlob(
+      `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/content`,
+      { method: 'GET' },
+    )
+  },
+
+  submitWorkPackageForInspection(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageInspectionSubmissionResponse> {
+    return apiRequest<WorkPackageInspectionSubmissionResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/submit-for-inspection`,
+      { method: 'POST' },
+    )
+  },
+
+  getInspectionDecisions(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageInspectionDecisionHistoryResponse> {
+    return apiRequest<WorkPackageInspectionDecisionHistoryResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/inspection-decisions`,
+      { method: 'GET' },
+    )
+  },
+
+  recordInspectionDecision(
+    projectId: string,
+    workPackageId: string,
+    payload: HumanDecisionRequest,
+  ): Promise<WorkPackageInspectionDecisionResponse> {
+    return apiRequest<WorkPackageInspectionDecisionResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/inspection-decision`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  getSubmissionHistory(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageSubmissionHistoryResponse> {
+    return apiRequest<WorkPackageSubmissionHistoryResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/evidence/history`,
+      { method: 'GET' },
+    )
+  },
+
+  getInspectionTimeline(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageInspectionTimelineResponse> {
+    return apiRequest<WorkPackageInspectionTimelineResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/inspection-timeline`,
+      { method: 'GET' },
+    )
+  },
+
+  reopenWorkPackageForRework(
+    projectId: string,
+    workPackageId: string,
+    payload: ReopenForReworkRequest = { reviewed_rework_reasons: true },
+  ): Promise<WorkPackageReopenResponse> {
+    return apiRequest<WorkPackageReopenResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/reopen-for-rework`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
     )
   },
 

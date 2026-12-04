@@ -51,6 +51,7 @@ class WorkPackageRepository:
         *,
         work_package_id: uuid.UUID,
         project_id: uuid.UUID,
+        for_update: bool = False,
     ) -> WorkPackage | None:
         stmt = (
             select(WorkPackage)
@@ -64,6 +65,8 @@ class WorkPackageRepository:
                 WorkPackage.project_id == project_id,
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update(of=WorkPackage)
         return session.scalar(stmt)
 
     def list_for_project(

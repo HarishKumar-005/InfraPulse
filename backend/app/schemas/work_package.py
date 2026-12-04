@@ -175,3 +175,66 @@ class WorkPackageSubmissionResponse(BaseModel):
     work_package: WorkPackageRead
     reservation: ReservationRead | None
     conflict_check: ConflictCheckSummary
+
+
+class ReservationCheckRequest(BaseModel):
+    """Advisory conflict preview request without creating persistent records."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    work_zone_id: uuid.UUID
+    activity_type_id: uuid.UUID
+    planned_start_at: UtcDatetime
+    planned_end_at: UtcDatetime
+
+    @model_validator(mode="after")
+    def _validate_window(self) -> ReservationCheckRequest:
+        if self.planned_start_at >= self.planned_end_at:
+            raise ValueError("planned_start_at must be strictly earlier than planned_end_at.")
+        return self
+
+
+class ReservationCheckResponse(BaseModel):
+    """Non-persistent advisory preview outcome using live Day 9 conflict semantics."""
+
+    outcome: ConflictOutcome
+    reason_code: ConflictReasonCode | None
+    conflicts: list[ReservationConflictDetail]
+    is_advisory: bool = True
+
+
+class ReservationCancelRequest(BaseModel):
+    """Explicit command payload to cancel an eligible confirmed reservation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Cancellation reason must not be blank.")
+        return stripped
+
+
+class ReservationCancelResponse(BaseModel):
+    """Atomic result of explicit reservation cancellation (or idempotent repeat)."""
+
+    reservation_id: uuid.UUID
+    reservation_status: ReservationStatus
+    work_package_id: uuid.UUID
+    work_package_status: WorkPackageStatus
+    mutation_status: Literal["CANCELLED", "ALREADY_CANCELLED"]
+    cancellation_reason: str | None = None
+
+
+class WorkPackageTransitionResponse(BaseModel):
+    """Server-authoritative outcome of an execution lifecycle command."""
+
+    work_package_id: uuid.UUID
+    previous_status: WorkPackageStatus
+    status: WorkPackageStatus
+    transitioned_at: datetime
+    mutation_status: Literal["STARTED", "SUBMITTED_FOR_EVIDENCE", "UNCHANGED"]

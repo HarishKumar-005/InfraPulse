@@ -1,0 +1,233 @@
+"""Evidence checklist, upload, integrity-checked retrieval, and inspection gate endpoints."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Depends, File, Form, Path, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session
+
+from app.api.v1.dependencies import (
+    get_app_settings,
+    get_db_session,
+    get_evidence_service,
+    get_request_id,
+    require_project_permission,
+    require_project_roles,
+)
+from app.api.v1.error_handlers import AppError
+from app.core.config import Settings
+from app.core.permissions import Permission, ProjectAuthContext, RoleCode
+from app.schemas.evidence import (
+    EvidenceUploadResponse,
+    ReopenForReworkRequest,
+    WorkPackageEvidenceChecklistResponse,
+    WorkPackageInspectionSubmissionResponse,
+    WorkPackageInspectionTimelineResponse,
+    WorkPackageReopenResponse,
+    WorkPackageSubmissionHistoryResponse,
+)
+from app.services.evidence_service import EvidenceService
+from app.storage.image_processor import ImageValidationError, read_upload_bounded
+
+router = APIRouter(
+    prefix="/projects/{project_id}",
+    tags=["evidence"],
+)
+
+
+@router.get(
+    "/work-packages/{work_package_id}/evidence/checklist",
+    response_model=WorkPackageEvidenceChecklistResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Retrieve activity evidence requirements and server-calculated checklist state",
+)
+def get_work_package_evidence_checklist(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.EVIDENCE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+) -> WorkPackageEvidenceChecklistResponse:
+    return service.get_checklist(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+    )
+
+
+@router.post(
+    "/work-packages/{work_package_id}/evidence",
+    response_model=EvidenceUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload and normalize photo evidence to private SeaweedFS storage (assigned FE only)",
+)
+async def upload_work_package_evidence(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.FIELD_ENGINEER)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+    requirement_id: Annotated[uuid.UUID, Form(...)],
+    file: Annotated[UploadFile, File(...)],
+) -> EvidenceUploadResponse:
+    try:
+        raw_bytes = await read_upload_bounded(
+            file,
+            max_bytes=settings.MAX_UPLOAD_BYTES,
+        )
+    except ImageValidationError as exc:
+        raise AppError(
+            code=exc.code,
+            message=exc.message,
+            status_code=exc.status_code,
+        ) from exc
+    finally:
+        await file.close()
+
+    return await run_in_threadpool(
+        service.upload_evidence,
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        requirement_id=requirement_id,
+        raw_bytes=raw_bytes,
+        declared_content_type=file.content_type,
+        raw_filename=file.filename,
+        settings=settings,
+        request_id=request_id,
+    )
+
+
+@router.get(
+    "/evidence/{evidence_id}/content",
+    status_code=status.HTTP_200_OK,
+    summary="Fetch normalised evidence image after RBAC and SHA-256 integrity check",
+)
+def download_evidence_content(
+    evidence_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.EVIDENCE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+) -> Response:
+    raw_bytes, media_type, safe_filename, sha256_hex = service.download_evidence_content(
+        db,
+        auth=auth,
+        evidence_id=evidence_id,
+    )
+    header_filename = safe_filename.replace('"', "").replace("\r", "").replace("\n", "")
+    return Response(
+        content=raw_bytes,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'inline; filename="{header_filename}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "ETag": f'"{sha256_hex}"',
+        },
+    )
+
+
+@router.post(
+    "/work-packages/{work_package_id}/submit-for-inspection",
+    response_model=WorkPackageInspectionSubmissionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Verify complete mandatory evidence checklist and transition to UNDER_INSPECTION",
+)
+def submit_work_package_for_inspection(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.FIELD_ENGINEER)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> WorkPackageInspectionSubmissionResponse:
+    return service.submit_for_inspection(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        request_id=request_id,
+    )
+
+
+@router.get(
+    "/work-packages/{work_package_id}/evidence/history",
+    response_model=WorkPackageSubmissionHistoryResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List chronological evidence submission cycles and linked human decisions",
+)
+def list_work_package_submission_history(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.EVIDENCE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+) -> WorkPackageSubmissionHistoryResponse:
+    return service.get_submission_history(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+    )
+
+
+@router.get(
+    "/work-packages/{work_package_id}/inspection-timeline",
+    response_model=WorkPackageInspectionTimelineResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List chronological persisted inspection timeline entries for one work package",
+)
+def get_work_package_inspection_timeline(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.EVIDENCE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+) -> WorkPackageInspectionTimelineResponse:
+    return service.get_inspection_timeline(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+    )
+
+
+@router.post(
+    "/work-packages/{work_package_id}/reopen-for-rework",
+    response_model=WorkPackageReopenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Supersede REWORK_REQUIRED submission and start fresh DRAFT cycle (assigned FE only)",
+)
+def reopen_work_package_for_rework(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.FIELD_ENGINEER)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+    payload: Annotated[ReopenForReworkRequest | None, Body()] = None,
+) -> WorkPackageReopenResponse:
+    return service.reopen_for_rework(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        payload=payload,
+        request_id=request_id,
+    )

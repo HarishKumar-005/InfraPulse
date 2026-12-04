@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 from geoalchemy2 import WKBElement
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.reservation import Reservation
@@ -77,16 +77,79 @@ class ReservationRepository:
         session.flush()
         return reservation
 
+    def has_confirmed_reservation(
+        self,
+        session: Session,
+        *,
+        work_package_id: uuid.UUID,
+    ) -> bool:
+        """Return True when the work package holds at least one CONFIRMED reservation."""
+        stmt = (
+            select(Reservation.id)
+            .where(
+                Reservation.work_package_id == work_package_id,
+                Reservation.status == "CONFIRMED",
+            )
+            .limit(1)
+        )
+        return session.scalar(stmt) is not None
+
+    def get_confirmed_for_work_package(
+        self,
+        session: Session,
+        *,
+        work_package_id: uuid.UUID,
+        project_id: uuid.UUID,
+        for_update: bool = False,
+    ) -> Reservation | None:
+        """Fetch an active CONFIRMED reservation for a project work package."""
+        stmt = (
+            select(Reservation)
+            .where(
+                Reservation.project_id == project_id,
+                Reservation.work_package_id == work_package_id,
+                Reservation.status == "CONFIRMED",
+            )
+            .order_by(Reservation.created_at.desc(), Reservation.id.desc())
+            .limit(1)
+        )
+        if for_update:
+            stmt = stmt.with_for_update(of=Reservation)
+        return session.scalar(stmt)
+
+    def get_latest_status_for_work_package(
+        self,
+        session: Session,
+        *,
+        work_package_id: uuid.UUID,
+    ) -> str | None:
+        """Return 'CONFIRMED' if any active reservation exists, else latest 'CANCELLED' or None."""
+        priority = case((Reservation.status == "CONFIRMED", 0), else_=1)
+        stmt = (
+            select(Reservation.status)
+            .where(Reservation.work_package_id == work_package_id)
+            .order_by(
+                priority.asc(),
+                Reservation.updated_at.desc(),
+                Reservation.created_at.desc(),
+                Reservation.id.desc(),
+            )
+            .limit(1)
+        )
+        return session.scalar(stmt)
+
     def get_by_id_in_project(
         self,
         session: Session,
         *,
         reservation_id: uuid.UUID,
         project_id: uuid.UUID,
+        for_update: bool = False,
     ) -> Reservation | None:
         stmt = (
             select(Reservation)
             .options(
+                joinedload(Reservation.work_package),
                 joinedload(Reservation.work_zone),
                 joinedload(Reservation.activity_type),
             )
@@ -95,6 +158,8 @@ class ReservationRepository:
                 Reservation.project_id == project_id,
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update(of=Reservation)
         return session.scalar(stmt)
 
     def list_for_project(

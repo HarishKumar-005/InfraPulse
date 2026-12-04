@@ -155,4 +155,402 @@ describe('workPackageApi', () => {
       code: 'WORK_ZONE_NOT_ACTIVE',
     })
   })
+
+  it('calls startWorkPackage and submitWorkPackageForEvidence endpoints cleanly', async () => {
+    configureApiAuth(() => 'test-jwt', () => {})
+    const startRes = {
+      work_package_id: 'wp-1',
+      previous_status: 'READY_TO_START',
+      status: 'IN_PROGRESS',
+      transitioned_at: '2026-12-05T09:00:00Z',
+      mutation_status: 'STARTED',
+    }
+    const submitRes = {
+      work_package_id: 'wp-1',
+      previous_status: 'IN_PROGRESS',
+      status: 'EVIDENCE_PENDING',
+      transitioned_at: '2026-12-05T17:00:00Z',
+      mutation_status: 'SUBMITTED_FOR_EVIDENCE',
+    }
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(startRes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(submitRes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'WORK_PACKAGE_NOT_READY',
+              message: 'Blocked by prerequisites.',
+              details: [
+                {
+                  code: 'PREDECESSOR_NOT_ACCEPTED',
+                  message: 'WP-PRED [IN_PROGRESS]',
+                  work_package_id: 'wp-pred',
+                  title: 'WP-PRED',
+                  status: 'IN_PROGRESS',
+                },
+              ],
+              request_id: 'req-2',
+            },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+
+    expect(await workPackageApi.startWorkPackage('proj-1', 'wp-1')).toEqual(startRes)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/start$/,
+    )
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('POST')
+
+    expect(await workPackageApi.submitWorkPackageForEvidence('proj-1', 'wp-1')).toEqual(submitRes)
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/submit-for-evidence$/,
+    )
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
+
+    await expect(workPackageApi.startWorkPackage('proj-1', 'wp-blocked')).rejects.toMatchObject({
+      status: 409,
+      code: 'WORK_PACKAGE_NOT_READY',
+    })
+  })
+
+  it('handles evidence checklist, FormData upload without JSON Content-Type, blob download, and inspection submission', async () => {
+    configureApiAuth(() => 'ev-jwt', () => {})
+
+    const checklistPayload = {
+      work_package_id: 'wp-1',
+      project_id: 'proj-1',
+      work_package_status: 'EVIDENCE_PENDING' as const,
+      activity_type_id: 'act-1',
+      activity_code: 'ROAD_RESTORATION',
+      activity_name: 'Road Restoration',
+      active_submission_id: 'sub-1',
+      active_submission_number: 1,
+      active_submission_status: 'DRAFT' as const,
+      is_checklist_configured: true,
+      mandatory_total: 1,
+      mandatory_satisfied: 0,
+      completeness_percent: 0,
+      is_complete: false,
+      missing_requirement_ids: ['req-1'],
+      items: [],
+    }
+    const uploadResponse = {
+      evidence: {
+        id: 'ev-1',
+        submission_id: 'sub-1',
+        work_package_id: 'wp-1',
+        requirement_id: 'req-1',
+        object_key: 'projects/proj-1/work-packages/wp-1/submissions/sub-1/evidence/ev-1/original.jpg',
+        original_filename: 'before.jpg',
+        content_type: 'image/jpeg' as const,
+        size_bytes: 1024,
+        sha256: 'a'.repeat(64),
+        width: 800,
+        height: 600,
+        uploaded_by: 'user-1',
+        uploaded_at: '2026-12-04T12:00:00Z',
+        status: 'STORED' as const,
+      },
+      checklist: {
+        ...checklistPayload,
+        mandatory_satisfied: 1,
+        completeness_percent: 100,
+        is_complete: true,
+        missing_requirement_ids: [],
+      },
+    }
+    const inspectSubmitResponse = {
+      work_package_id: 'wp-1',
+      previous_status: 'EVIDENCE_PENDING' as const,
+      status: 'UNDER_INSPECTION' as const,
+      transitioned_at: '2026-12-04T12:05:00Z',
+      mutation_status: 'SUBMITTED_FOR_INSPECTION' as const,
+      submission_id: 'sub-1',
+      submission_number: 1,
+      completeness_percent: 100,
+    }
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(checklistPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(uploadResponse), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([0xff, 0xd8, 0xff]), {
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'EVIDENCE_CHECKSUM_MISMATCH',
+              message: 'Checksum mismatch.',
+              details: [],
+              request_id: 'req-csum',
+            },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(inspectSubmitResponse), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    expect(await workPackageApi.getEvidenceChecklist('proj-1', 'wp-1')).toEqual(checklistPayload)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/evidence\/checklist$/,
+    )
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'before.jpg', {
+      type: 'image/jpeg',
+    })
+    expect(await workPackageApi.uploadEvidence('proj-1', 'wp-1', 'req-1', file)).toEqual(
+      uploadResponse,
+    )
+    const uploadInit = fetchMock.mock.calls[1][1]
+    expect(uploadInit?.method).toBe('POST')
+    expect(uploadInit?.body).toBeInstanceOf(FormData)
+    const uploadHeaders = uploadInit?.headers as Headers
+    expect(uploadHeaders.get('Authorization')).toBe('Bearer ev-jwt')
+    expect(uploadHeaders.has('Content-Type')).toBe(false)
+
+    const blob = await workPackageApi.downloadEvidenceContent('proj-1', 'ev-1')
+    expect(blob).toBeInstanceOf(Blob)
+    expect(blob.size).toBe(3)
+
+    await expect(workPackageApi.downloadEvidenceContent('proj-1', 'ev-bad')).rejects.toMatchObject({
+      status: 409,
+      code: 'EVIDENCE_CHECKSUM_MISMATCH',
+    })
+
+    expect(await workPackageApi.submitWorkPackageForInspection('proj-1', 'wp-1')).toEqual(
+      inspectSubmitResponse,
+    )
+  })
+
+  it('fetches inspection decision ledger and posts authoritative Quality Inspector decision', async () => {
+    configureApiAuth(() => 'qi-jwt', () => {})
+
+    const decisionRecord = {
+      id: 'dec-1',
+      work_package_id: 'wp-1',
+      submission_id: 'sub-1',
+      inspector_id: 'qi-1',
+      inspector_name: 'Elena Vance',
+      decision: 'ACCEPTED' as const,
+      comments: 'Surface verified on site.',
+      rework_reasons: [],
+      evidence_ids: ['ev-1'],
+      decided_at: '2026-12-04T13:00:00Z',
+    }
+    const historyRes = {
+      work_package_id: 'wp-1',
+      project_id: 'proj-1',
+      work_package_status: 'ACCEPTED' as const,
+      latest_decision: decisionRecord,
+      decisions: [decisionRecord],
+    }
+    const recordRes = {
+      work_package_id: 'wp-1',
+      previous_status: 'UNDER_INSPECTION' as const,
+      status: 'ACCEPTED' as const,
+      transitioned_at: '2026-12-04T13:00:00Z',
+      mutation_status: 'DECISION_RECORDED' as const,
+      human_decision: decisionRecord,
+      downstream_readiness_updated: [],
+    }
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(historyRes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(recordRes), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'INVALID_WORK_PACKAGE_TRANSITION',
+              message: 'Already decided.',
+              details: [],
+              request_id: 'req-dup',
+            },
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+
+    expect(await workPackageApi.getInspectionDecisions('proj-1', 'wp-1')).toEqual(historyRes)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/inspection-decisions$/,
+    )
+
+    expect(
+      await workPackageApi.recordInspectionDecision('proj-1', 'wp-1', {
+        decision: 'ACCEPTED',
+        comments: 'Surface verified on site.',
+      }),
+    ).toEqual(recordRes)
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/inspection-decision$/,
+    )
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
+
+    await expect(
+      workPackageApi.recordInspectionDecision('proj-1', 'wp-1', {
+        decision: 'REWORK_REQUIRED',
+        rework_reasons: ['Late defect'],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'INVALID_WORK_PACKAGE_TRANSITION',
+    })
+  })
+
+  it('fetches chronological submission history and reopens REWORK_REQUIRED for fresh cycle', async () => {
+    configureApiAuth(() => 'fe-jwt', () => {})
+
+    const historyPayload = {
+      work_package_id: 'wp-1',
+      project_id: 'proj-1',
+      work_package_status: 'REWORK_REQUIRED' as const,
+      active_submission_id: 'sub-1',
+      submissions: [
+        {
+          submission_id: 'sub-1',
+          submission_number: 1,
+          status: 'SUBMITTED' as const,
+          supersedes_submission_id: null,
+          submitted_by: 'fe-1',
+          submitted_at: '2026-12-04T12:00:00Z',
+          evidence_items: [],
+          human_decision: null,
+        },
+      ],
+    }
+    const reopenPayload = {
+      work_package_id: 'wp-1',
+      previous_status: 'REWORK_REQUIRED' as const,
+      status: 'EVIDENCE_PENDING' as const,
+      transitioned_at: '2026-12-04T14:00:00Z',
+      mutation_status: 'REOPENED_FOR_REWORK' as const,
+      previous_submission_id: 'sub-1',
+      previous_submission_number: 1,
+      previous_submission_status: 'SUPERSEDED' as const,
+      new_submission_id: 'sub-2',
+      new_submission_number: 2,
+      new_submission_status: 'DRAFT' as const,
+      supersedes_submission_id: 'sub-1',
+      rework_decision_id: 'dec-1',
+      checklist: {
+        work_package_id: 'wp-1',
+        project_id: 'proj-1',
+        work_package_status: 'EVIDENCE_PENDING' as const,
+        activity_type_id: 'act-1',
+        activity_code: 'ROAD_RESTORATION',
+        activity_name: 'Road Restoration',
+        active_submission_id: 'sub-2',
+        active_submission_number: 2,
+        active_submission_status: 'DRAFT' as const,
+        supersedes_submission_id: 'sub-1',
+        is_checklist_configured: true,
+        mandatory_total: 3,
+        mandatory_satisfied: 0,
+        completeness_percent: 0,
+        is_complete: false,
+        missing_requirement_ids: ['r1', 'r2', 'r3'],
+        items: [],
+      },
+    }
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(historyPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(reopenPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    expect(await workPackageApi.getSubmissionHistory('proj-1', 'wp-1')).toEqual(historyPayload)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/evidence\/history$/,
+    )
+
+    expect(
+      await workPackageApi.reopenWorkPackageForRework('proj-1', 'wp-1', {
+        reviewed_rework_reasons: true,
+        notes: 'Fixed curb joint',
+      }),
+    ).toEqual(reopenPayload)
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/reopen-for-rework$/,
+    )
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
+  })
+
+  it('requests work-package chronological inspection timeline cleanly', async () => {
+    configureApiAuth(() => 'test-jwt', () => {})
+    const timelinePayload = {
+      work_package_id: 'wp-1',
+      project_id: 'proj-1',
+      work_package_status: 'ACCEPTED',
+      active_submission_id: 'sub-2',
+      total_cycles: 2,
+      timeline: [],
+    }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(timelinePayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    expect(await workPackageApi.getInspectionTimeline('proj-1', 'wp-1')).toEqual(timelinePayload)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/inspection-timeline$/,
+    )
+  })
 })

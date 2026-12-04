@@ -15,13 +15,19 @@ from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.db.session import get_db
 from app.models.user import User
 from app.services.activity_compatibility_service import ActivityCompatibilityService
+from app.services.audit_service import AuditService
 from app.services.auth_service import BEARER_CHALLENGE_HEADER, AuthService
 from app.services.authorization_service import AuthorizationService
 from app.services.contractor_service import ContractorService
+from app.services.dependency_service import DependencyService
+from app.services.evidence_service import EvidenceService
+from app.services.human_inspection_service import HumanInspectionService
 from app.services.membership_service import MembershipService
 from app.services.project_service import ProjectService
+from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
 from app.services.work_zone_service import WorkZoneService
+from app.storage.seaweedfs_s3 import EvidenceObjectStorage, SeaweedFSStorageClient
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -77,6 +83,40 @@ def get_activity_compatibility_service() -> ActivityCompatibilityService:
 def get_work_request_service() -> WorkRequestService:
     """Provide WorkRequestService instance."""
     return WorkRequestService()
+
+
+def get_work_execution_service() -> WorkExecutionService:
+    """Provide WorkExecutionService instance."""
+    return WorkExecutionService()
+
+
+def get_evidence_storage(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> EvidenceObjectStorage:
+    """Provide private SeaweedFS S3 object storage client."""
+    return SeaweedFSStorageClient(settings)
+
+
+def get_evidence_service(
+    storage: Annotated[EvidenceObjectStorage, Depends(get_evidence_storage)],
+) -> EvidenceService:
+    """Provide EvidenceService wired to configured private object storage."""
+    return EvidenceService(storage=storage)
+
+
+def get_dependency_service() -> DependencyService:
+    """Provide DependencyService instance."""
+    return DependencyService()
+
+
+def get_human_inspection_service() -> HumanInspectionService:
+    """Provide HumanInspectionService instance."""
+    return HumanInspectionService()
+
+
+def get_audit_service() -> AuditService:
+    """Provide AuditService instance."""
+    return AuditService()
 
 
 def get_request_id(request: Request) -> str | None:

@@ -20,7 +20,7 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const { user, logout } = useAuth()
-  const [drawerOpen, setDrawerOpen] = useState(true)
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   return (
     <div className="flex min-h-dvh w-full flex-col bg-paper-100 text-graphite-900">
@@ -75,7 +75,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
         {/* Slim navigation rail (68px desktop, compact bar below 1024px) */}
         <nav
           aria-label="Primary"

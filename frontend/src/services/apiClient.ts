@@ -1,4 +1,4 @@
-import type { ApiErrorEnvelope } from '../types/auth'
+import type { ApiErrorDetail, ApiErrorEnvelope } from '../types/auth'
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
@@ -7,12 +7,14 @@ const API_BASE_URL = (
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
+  readonly details: ApiErrorDetail[]
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details: ApiErrorDetail[] = []) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -34,7 +36,7 @@ export async function apiRequest<T>(
   const { skipAuth = false, ignoreUnauthorized = false, headers, ...rest } = options
   const mergedHeaders = new Headers(headers)
 
-  if (!mergedHeaders.has('Content-Type') && rest.body !== undefined) {
+  if (!mergedHeaders.has('Content-Type') && rest.body !== undefined && !(rest.body instanceof FormData)) {
     mergedHeaders.set('Content-Type', 'application/json')
   }
 
@@ -67,8 +69,52 @@ export async function apiRequest<T>(
     const envelope = payload as Partial<ApiErrorEnvelope> | null
     const code = envelope?.error?.code || `HTTP_${response.status}`
     const message = envelope?.error?.message || `Request failed with status ${response.status}.`
-    throw new ApiError(response.status, code, message)
+    const details = Array.isArray(envelope?.error?.details) ? envelope.error.details : []
+    throw new ApiError(response.status, code, message, details)
   }
 
   return payload as T
+}
+
+export async function apiRequestBlob(
+  path: string,
+  options: RequestInit & { skipAuth?: boolean; ignoreUnauthorized?: boolean } = {},
+): Promise<Blob> {
+  const { skipAuth = false, ignoreUnauthorized = false, headers, ...rest } = options
+  const mergedHeaders = new Headers(headers)
+
+  if (!skipAuth) {
+    const token = tokenGetter()
+    if (token) {
+      mergedHeaders.set('Authorization', `Bearer ${token}`)
+    }
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...rest,
+      headers: mergedHeaders,
+    })
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the InfraPulse API server.')
+  }
+
+  if (response.status === 401 && !skipAuth && !ignoreUnauthorized) {
+    unauthorizedHandler?.()
+  }
+
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') || ''
+    const payload: unknown = contentType.includes('application/json')
+      ? await response.json()
+      : null
+    const envelope = payload as Partial<ApiErrorEnvelope> | null
+    const code = envelope?.error?.code || `HTTP_${response.status}`
+    const message = envelope?.error?.message || `Request failed with status ${response.status}.`
+    const details = Array.isArray(envelope?.error?.details) ? envelope.error.details : []
+    throw new ApiError(response.status, code, message, details)
+  }
+
+  return await response.blob()
 }

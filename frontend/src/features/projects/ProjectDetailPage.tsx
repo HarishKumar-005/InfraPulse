@@ -290,6 +290,10 @@ export function ProjectDetailPage() {
   const canManageMemberships = project.my_permissions.includes('membership:read')
   const canReadContractors = project.my_permissions.includes('contractor:read')
   const canReadWorkZones = project.my_permissions.includes('work_zone:read')
+  const canReadAudit = project.my_permissions.includes('audit:read')
+  const canReadCoordination =
+    project.my_permissions.includes('work_package:read') ||
+    project.my_permissions.includes('reservation:read')
 
   return (
     <section
@@ -330,10 +334,18 @@ export function ProjectDetailPage() {
           >
             All projects
           </Link>
+          {canReadCoordination && (
+            <Link
+              to={`/projects/${project.id}/coordination`}
+              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95"
+            >
+              Coordination workspace
+            </Link>
+          )}
           {canReadWorkZones && (
             <Link
               to={`/projects/${project.id}/work-zones`}
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95"
+              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 text-[13px] font-semibold text-survey-blue-700 hover:opacity-95"
             >
               Work zones map
             </Link>
@@ -352,6 +364,14 @@ export function ProjectDetailPage() {
               className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
             >
               Manage memberships
+            </Link>
+          )}
+          {canReadAudit && (
+            <Link
+              to={`/projects/${project.id}/audit`}
+              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 text-[13px] font-semibold text-survey-blue-700 hover:opacity-95"
+            >
+              Audit trail
             </Link>
           )}
         </div>

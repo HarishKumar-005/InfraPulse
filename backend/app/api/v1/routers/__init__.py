@@ -5,9 +5,13 @@ from fastapi import APIRouter
 
 from app.api.v1.routers import (
     activities,
+    audit,
     auth,
     contractors,
+    dependencies,
+    evidence,
     health,
+    inspection,
     memberships,
     projects,
     work_packages,
@@ -23,3 +27,7 @@ api_v1_router.include_router(memberships.router)
 api_v1_router.include_router(work_zones.router)
 api_v1_router.include_router(activities.router)
 api_v1_router.include_router(work_packages.router)
+api_v1_router.include_router(dependencies.router)
+api_v1_router.include_router(evidence.router)
+api_v1_router.include_router(inspection.router)
+api_v1_router.include_router(audit.router)

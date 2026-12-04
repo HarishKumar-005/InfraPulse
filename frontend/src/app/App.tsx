@@ -5,6 +5,8 @@ import { AuthProvider } from '../features/auth/AuthContext'
 import { LoginPage } from '../features/auth/LoginPage'
 import { ProfilePage } from '../features/auth/ProfilePage'
 import { ProjectContractorsPage } from '../features/contractors/ProjectContractorsPage'
+import { AuditTrailPage } from '../features/audit/AuditTrailPage'
+import { CoordinationPage } from '../features/coordination/CoordinationPage'
 import { MembershipsPage } from '../features/memberships/MembershipsPage'
 import { ProjectDetailPage } from '../features/projects/ProjectDetailPage'
 import { ProjectsListPage } from '../features/projects/ProjectsListPage'
@@ -85,6 +87,8 @@ export function AppRoutes() {
           <Route path="/projects/:projectId/contractors" element={<ProjectContractorsPage />} />
           <Route path="/projects/:projectId/members" element={<MembershipsPage />} />
           <Route path="/projects/:projectId/work-zones" element={<WorkZonesPage />} />
+          <Route path="/projects/:projectId/coordination" element={<CoordinationPage />} />
+          <Route path="/projects/:projectId/audit" element={<AuditTrailPage />} />
           <Route path="*" element={<MapWorkspacePlaceholder />} />
         </Route>
       </Route>

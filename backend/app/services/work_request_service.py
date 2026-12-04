@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from fastapi import status
@@ -10,13 +11,21 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.error_handlers import AppError
 from app.core.permissions import ProjectAuthContext, RoleCode
-from app.db.locks import LOCK_NAMESPACE_RESERVATION, acquire_project_advisory_lock
+from app.db.base import utc_now
+from app.db.locks import (
+    LOCK_NAMESPACE_DEPENDENCY,
+    LOCK_NAMESPACE_RESERVATION,
+    acquire_project_advisory_lock,
+)
+from app.models.activity_type import ActivityType
 from app.models.project import Project
 from app.models.reservation import Reservation
 from app.models.work_package import WorkPackage
+from app.models.work_zone import WorkZone
 from app.repositories.activity_repository import ActivityRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.contractor_repository import ContractorRepository
+from app.repositories.dependency_repository import DependencyRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.reservation_repository import ReservationRepository
@@ -25,6 +34,10 @@ from app.repositories.work_zone_repository import WorkZoneRepository
 from app.schemas.work_package import (
     ConflictCheckSummary,
     ConflictReasonCode,
+    ReservationCancelRequest,
+    ReservationCancelResponse,
+    ReservationCheckRequest,
+    ReservationCheckResponse,
     ReservationConflictDetail,
     ReservationListResponse,
     ReservationRead,
@@ -37,6 +50,27 @@ from app.schemas.work_package import (
 )
 from app.services.activity_compatibility_service import ActivityCompatibilityService
 from app.services.authorization_service import AuthorizationService
+from app.services.dependency_service import DependencyService
+
+_NON_CANCELLABLE_PACKAGE_STATUSES: frozenset[str] = frozenset(
+    {
+        "IN_PROGRESS",
+        "EVIDENCE_PENDING",
+        "UNDER_INSPECTION",
+        "REWORK_REQUIRED",
+        "ACCEPTED",
+    }
+)
+_ELIGIBLE_CANCEL_PACKAGE_STATUSES: frozenset[str] = frozenset(
+    {
+        "DRAFT",
+        "REQUESTED",
+        "RESERVED",
+        "BLOCKED",
+        "READY_TO_START",
+        "CANCELLED",
+    }
+)
 
 _VALID_WORK_PACKAGE_STATUSES: frozenset[str] = frozenset(
     {
@@ -70,6 +104,7 @@ class WorkRequestService:
         pc_repo: ProjectContractorRepository | None = None,
         audit_repo: AuditRepository | None = None,
         compatibility_service: ActivityCompatibilityService | None = None,
+        dependency_service: DependencyService | None = None,
         authz_service: AuthorizationService | None = None,
     ) -> None:
         self._work_package_repo = work_package_repo or WorkPackageRepository()
@@ -86,6 +121,14 @@ class WorkRequestService:
             audit_repo=self._audit_repo,
         )
         self._authz_service = authz_service or AuthorizationService()
+        self._dependency_service = dependency_service or DependencyService(
+            dep_repo=DependencyRepository(),
+            work_package_repo=self._work_package_repo,
+            reservation_repo=self._reservation_repo,
+            project_repo=self._project_repo,
+            audit_repo=self._audit_repo,
+            authz_service=self._authz_service,
+        )
 
     @staticmethod
     def _coerce_wp_status(raw: str) -> WorkPackageStatus:
@@ -192,30 +235,29 @@ class WorkRequestService:
             )
         return auth.contractor_id
 
-    def submit_work_request(
+    def _evaluate_reservation_conflicts(
         self,
         session: Session,
         *,
-        auth: ProjectAuthContext,
-        payload: WorkPackageCreateRequest,
-        request_id: str | None = None,
-    ) -> WorkPackageSubmissionResponse:
-        """Evaluate 3D reservation conflicts under project advisory lock and persist atomically."""
-        acquire_project_advisory_lock(
-            session,
-            namespace=LOCK_NAMESPACE_RESERVATION,
-            project_id=auth.project_id,
-        )
-        session.expire_all()
-
-        self._require_writable_project(session, auth.project_id)
-        contractor_id = self._require_active_supervisor_contractor(session, auth=auth)
-
+        project_id: uuid.UUID,
+        work_zone_id: uuid.UUID,
+        activity_type_id: uuid.UUID,
+        planned_start_at: datetime,
+        planned_end_at: datetime,
+        for_update_zone: bool,
+    ) -> tuple[
+        WorkZone,
+        bytes,
+        ActivityType,
+        list[ReservationConflictDetail],
+        ConflictReasonCode | None,
+    ]:
+        """Validate zone/activity and evaluate Day 9 3D conflicts without mutating state."""
         zone_result = self._work_zone_repo.get_by_id_in_project(
             session,
-            zone_id=payload.work_zone_id,
-            project_id=auth.project_id,
-            for_update=True,
+            zone_id=work_zone_id,
+            project_id=project_id,
+            for_update=for_update_zone,
         )
         if zone_result is None:
             raise AppError(
@@ -236,8 +278,8 @@ class WorkRequestService:
 
         activity = self._activity_repo.get_activity_in_project_scope(
             session,
-            activity_id=payload.activity_type_id,
-            project_id=auth.project_id,
+            activity_id=activity_type_id,
+            project_id=project_id,
         )
         if activity is None:
             raise AppError(
@@ -256,17 +298,17 @@ class WorkRequestService:
         query_geom = WKBElement(raw_geom_bytes, srid=4326)
         overlapping = self._reservation_repo.list_overlapping_confirmed_for_geometry(
             session,
-            project_id=auth.project_id,
+            project_id=project_id,
             requested_geometry=query_geom,
-            requested_start_at=payload.planned_start_at,
-            requested_end_at=payload.planned_end_at,
+            requested_start_at=planned_start_at,
+            requested_end_at=planned_end_at,
         )
 
         conflicts: list[ReservationConflictDetail] = []
         for existing in overlapping:
             resolution = self._compatibility_service.resolve_compatibility(
                 session,
-                project_id=auth.project_id,
+                project_id=project_id,
                 activity_a_id=activity.id,
                 activity_b_id=existing.activity_type_id,
                 require_active_existing=False,
@@ -311,6 +353,91 @@ class WorkRequestService:
                     message=message,
                 )
             )
+
+        primary_reason: ConflictReasonCode | None = None
+        if conflicts:
+            primary_reason = (
+                "ACTIVITY_INCOMPATIBILITY"
+                if any(c.reason_code == "ACTIVITY_INCOMPATIBILITY" for c in conflicts)
+                else "ACTIVITY_RULE_UNCONFIGURED"
+            )
+        return zone, raw_geom_bytes, activity, conflicts, primary_reason
+
+    def check_reservation_availability(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        payload: ReservationCheckRequest,
+    ) -> ReservationCheckResponse:
+        """Non-persistent advisory conflict preview sharing the Day 9 predicate.
+
+        Uses project reservation advisory lock for a consistent snapshot, creates zero
+        records or audit logs, and rolls back before returning. Subsequent submissions
+        always re-run authoritative conflict checks under write locks.
+        """
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_RESERVATION,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+        self._require_active_supervisor_contractor(session, auth=auth)
+
+        _, _, _, conflicts, primary_reason = self._evaluate_reservation_conflicts(
+            session,
+            project_id=auth.project_id,
+            work_zone_id=payload.work_zone_id,
+            activity_type_id=payload.activity_type_id,
+            planned_start_at=payload.planned_start_at,
+            planned_end_at=payload.planned_end_at,
+            for_update_zone=False,
+        )
+        session.rollback()
+        return ReservationCheckResponse(
+            outcome="BLOCKED" if conflicts else "CLEAR",
+            reason_code=primary_reason,
+            conflicts=conflicts,
+            is_advisory=True,
+        )
+
+    def submit_work_request(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        payload: WorkPackageCreateRequest,
+        request_id: str | None = None,
+    ) -> WorkPackageSubmissionResponse:
+        """Evaluate 3D reservation conflicts under project advisory lock and persist atomically."""
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_RESERVATION,
+            project_id=auth.project_id,
+        )
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_DEPENDENCY,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+        contractor_id = self._require_active_supervisor_contractor(session, auth=auth)
+
+        zone, raw_geom_bytes, activity, conflicts, primary_reason = (
+            self._evaluate_reservation_conflicts(
+                session,
+                project_id=auth.project_id,
+                work_zone_id=payload.work_zone_id,
+                activity_type_id=payload.activity_type_id,
+                planned_start_at=payload.planned_start_at,
+                planned_end_at=payload.planned_end_at,
+                for_update_zone=True,
+            )
+        )
 
         if not conflicts:
             work_package = self._work_package_repo.create(
@@ -378,6 +505,14 @@ class WorkRequestService:
                     "end_at": payload.planned_end_at.isoformat(),
                 },
             )
+            self._dependency_service.evaluate_work_package_readiness(
+                session,
+                work_package=work_package,
+                actor_user_id=auth.user_id,
+                actor_role_code=auth.role_code.value,
+                request_id=request_id,
+                trigger="WORK_REQUEST_SUBMISSION",
+            )
             session.commit()
 
             loaded_wp = self._work_package_repo.get_by_id_in_project(
@@ -402,11 +537,7 @@ class WorkRequestService:
                 ),
             )
 
-        primary_reason: ConflictReasonCode = (
-            "ACTIVITY_INCOMPATIBILITY"
-            if any(c.reason_code == "ACTIVITY_INCOMPATIBILITY" for c in conflicts)
-            else "ACTIVITY_RULE_UNCONFIGURED"
-        )
+        assert primary_reason is not None
         work_package = self._work_package_repo.create(
             session,
             project_id=auth.project_id,
@@ -578,4 +709,135 @@ class WorkRequestService:
             total=total,
             limit=limit,
             offset=offset,
+        )
+
+    def cancel_reservation(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        reservation_id: uuid.UUID,
+        payload: ReservationCancelRequest,
+        request_id: str | None = None,
+    ) -> ReservationCancelResponse:
+        """Atomically cancel an eligible CONFIRMED reservation and its WorkPackage."""
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_RESERVATION,
+            project_id=auth.project_id,
+        )
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_DEPENDENCY,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+        if auth.role_code == RoleCode.CONTRACTOR_SUPERVISOR:
+            self._require_active_supervisor_contractor(session, auth=auth)
+        elif auth.role_code != RoleCode.PROJECT_ADMINISTRATOR:
+            raise AppError(
+                code="INSUFFICIENT_PROJECT_ROLE",
+                message=(
+                    "Only PROJECT_ADMINISTRATOR or owning CONTRACTOR_SUPERVISOR "
+                    "users may cancel reservations."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        reservation = self._reservation_repo.get_by_id_in_project(
+            session,
+            reservation_id=reservation_id,
+            project_id=auth.project_id,
+            for_update=True,
+        )
+        if reservation is None:
+            raise AppError(
+                code="RESERVATION_NOT_FOUND",
+                message="Reservation was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=reservation.work_package_id,
+            project_id=auth.project_id,
+            for_update=True,
+        )
+        if wp is None:
+            raise AppError(
+                code="WORK_PACKAGE_NOT_FOUND",
+                message="Associated work package was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        if auth.role_code == RoleCode.CONTRACTOR_SUPERVISOR:
+            self._authz_service.enforce_contractor_scope(
+                auth,
+                resource_project_id=wp.project_id,
+                resource_contractor_id=wp.contractor_id,
+            )
+
+        if reservation.status == "CANCELLED":
+            return ReservationCancelResponse(
+                reservation_id=reservation.id,
+                reservation_status="CANCELLED",
+                work_package_id=wp.id,
+                work_package_status=self._coerce_wp_status(wp.status),
+                mutation_status="ALREADY_CANCELLED",
+                cancellation_reason=reservation.cancellation_reason,
+            )
+
+        if (
+            wp.status in _NON_CANCELLABLE_PACKAGE_STATUSES
+            or wp.status not in _ELIGIBLE_CANCEL_PACKAGE_STATUSES
+        ):
+            raise AppError(
+                code="RESERVATION_CANCELLATION_NOT_ALLOWED",
+                message=(
+                    f"Cannot cancel reservation because work package '{wp.title}' "
+                    f"is already in '{wp.status}' state."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        now = utc_now()
+        previous_wp_status = wp.status
+        reservation.status = "CANCELLED"
+        reservation.cancellation_reason = payload.reason
+        reservation.updated_at = now
+        wp.status = "CANCELLED"
+        wp.updated_at = now
+        session.flush()
+
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action="RESERVATION_CANCELLED",
+            entity_type="reservation",
+            entity_id=str(reservation.id),
+            request_id=request_id,
+            details={
+                "reservation_id": str(reservation.id),
+                "work_package_id": str(wp.id),
+                "contractor_id": str(wp.contractor_id),
+                "work_zone_id": str(reservation.work_zone_id),
+                "previous_work_package_status": previous_wp_status,
+                "new_work_package_status": "CANCELLED",
+                "reason": payload.reason,
+                "cancelled_at": now.isoformat(),
+            },
+        )
+        session.commit()
+
+        return ReservationCancelResponse(
+            reservation_id=reservation.id,
+            reservation_status="CANCELLED",
+            work_package_id=wp.id,
+            work_package_status="CANCELLED",
+            mutation_status="CANCELLED",
+            cancellation_reason=reservation.cancellation_reason,
         )

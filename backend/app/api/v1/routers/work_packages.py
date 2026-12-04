@@ -10,12 +10,17 @@ from sqlalchemy.orm import Session
 from app.api.v1.dependencies import (
     get_db_session,
     get_request_id,
+    get_work_execution_service,
     get_work_request_service,
     require_project_permission,
     require_project_roles,
 )
 from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.schemas.work_package import (
+    ReservationCancelRequest,
+    ReservationCancelResponse,
+    ReservationCheckRequest,
+    ReservationCheckResponse,
     ReservationListResponse,
     ReservationStatus,
     WorkPackageCreateRequest,
@@ -23,13 +28,68 @@ from app.schemas.work_package import (
     WorkPackageRead,
     WorkPackageStatus,
     WorkPackageSubmissionResponse,
+    WorkPackageTransitionResponse,
 )
+from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
 
 router = APIRouter(
     prefix="/projects/{project_id}",
     tags=["work-packages", "reservations"],
 )
+
+
+@router.post(
+    "/reservations/check",
+    response_model=ReservationCheckResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Advisory 3D reservation conflict preview without persisting records",
+)
+def check_reservation_availability(
+    payload: ReservationCheckRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.CONTRACTOR_SUPERVISOR)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkRequestService, Depends(get_work_request_service)],
+) -> ReservationCheckResponse:
+    return service.check_reservation_availability(
+        db,
+        auth=auth,
+        payload=payload,
+    )
+
+
+@router.post(
+    "/reservations/{reservation_id}/cancel",
+    response_model=ReservationCancelResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Cancel an eligible confirmed reservation and its work package atomically",
+)
+def cancel_reservation(
+    reservation_id: uuid.UUID,
+    payload: ReservationCancelRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(
+            require_project_roles(
+                RoleCode.PROJECT_ADMINISTRATOR,
+                RoleCode.CONTRACTOR_SUPERVISOR,
+            )
+        ),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkRequestService, Depends(get_work_request_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> ReservationCancelResponse:
+    return service.cancel_reservation(
+        db,
+        auth=auth,
+        reservation_id=reservation_id,
+        payload=payload,
+        request_id=request_id,
+    )
 
 
 @router.post(
@@ -101,6 +161,54 @@ def get_work_package(
         db,
         auth=auth,
         work_package_id=work_package_id,
+    )
+
+
+@router.post(
+    "/work-packages/{work_package_id}/start",
+    response_model=WorkPackageTransitionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Start execution on an authorised READY_TO_START work package (assigned FE only)",
+)
+def start_work_package(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.FIELD_ENGINEER)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkExecutionService, Depends(get_work_execution_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> WorkPackageTransitionResponse:
+    return service.start_work_package(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        request_id=request_id,
+    )
+
+
+@router.post(
+    "/work-packages/{work_package_id}/submit-for-evidence",
+    response_model=WorkPackageTransitionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Mark IN_PROGRESS work completed and transition to EVIDENCE_PENDING (assigned FE only)",
+)
+def submit_work_package_for_evidence(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.FIELD_ENGINEER)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkExecutionService, Depends(get_work_execution_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> WorkPackageTransitionResponse:
+    return service.submit_for_evidence(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        request_id=request_id,
     )
 
 

@@ -25,7 +25,17 @@
 }
 
 @layer base {
-  html,
+  html {
+    min-height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-paper-100);
+    color: var(--color-graphite-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
   body,
   #root {
     min-height: 100dvh;
@@ -35,8 +45,8 @@
     background-color: var(--color-paper-100);
     color: var(--color-graphite-900);
     font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -84,55 +94,76 @@ dialog::backdrop {
   background: rgb(41 50 58 / 0.45);
 }
 
-.membership-table-wrapper {
+.membership-table-wrapper,
+.responsive-table-wrapper {
   overflow: auto;
+  width: 100%;
   max-inline-size: 100%;
   max-block-size: min(560px, 75vh);
   container-type: inline-size;
 }
 
-.membership-table {
+.membership-table,
+.responsive-data-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
 }
 
-.membership-table thead th {
+.membership-table th,
+.membership-table td,
+.responsive-data-table th,
+.responsive-data-table td {
+  overflow-wrap: anywhere;
+}
+
+.membership-table thead th,
+.responsive-data-table thead th {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
   background-color: var(--color-survey-50);
 }
 
-@container (width < 640px) {
+@container (width < 720px) {
   .membership-table,
   .membership-table thead,
   .membership-table tbody,
   .membership-table tr,
   .membership-table th,
-  .membership-table td {
+  .membership-table td,
+  .responsive-data-table,
+  .responsive-data-table thead,
+  .responsive-data-table tbody,
+  .responsive-data-table tr,
+  .responsive-data-table th,
+  .responsive-data-table td {
     display: block;
   }
 
-  .membership-table thead {
+  .membership-table thead,
+  .responsive-data-table thead {
     display: none;
   }
 
-  .membership-table tbody tr {
+  .membership-table tbody tr,
+  .responsive-data-table tbody tr {
     margin-block-end: 0.75rem;
     border: 1px solid var(--color-line-300);
     border-radius: 4px;
     background-color: var(--color-drafting-0);
   }
 
-  .membership-table tbody th {
+  .membership-table tbody th,
+  .responsive-data-table tbody th {
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
     background-color: var(--color-survey-50);
   }
 
-  .membership-table tbody td[data-label]::before {
+  .membership-table tbody td[data-label]::before,
+  .responsive-data-table tbody td[data-label]::before {
     content: attr(data-label) ": ";
     font-weight: 600;
     color: var(--color-graphite-700);

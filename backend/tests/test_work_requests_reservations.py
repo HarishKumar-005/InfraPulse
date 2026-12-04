@@ -445,7 +445,7 @@ def test_work_request_validation_and_confirmed_snapshot(
     )
     assert r_ok.status_code == 201
     body = r_ok.json()
-    assert body["work_package"]["status"] == "RESERVED"
+    assert body["work_package"]["status"] == "READY_TO_START"
     assert body["work_package"]["title"] == "WP-NQ04-CUT-001"
     assert body["work_package"]["contractor_id"] == str(contractor.id)
     assert body["work_package"]["planned_start_at"].startswith("2026-12-05T09:00:00")
@@ -472,7 +472,11 @@ def test_work_request_validation_and_confirmed_snapshot(
             .order_by(AuditEvent.occurred_at.asc())
         )
     )
-    assert [a.action for a in audits] == ["WORK_PACKAGE_REQUESTED", "RESERVATION_CONFIRMED"]
+    assert [a.action for a in audits] == [
+        "WORK_PACKAGE_REQUESTED",
+        "RESERVATION_CONFIRMED",
+        "WORK_PACKAGE_READY_TO_START",
+    ]
     assert audits[0].request_id == f"req-ok-{tag}"
     assert "coordinates" not in json.dumps(audits[1].details_json)
 
@@ -792,7 +796,7 @@ def test_conflict_engine_all_three_dimensions_boundaries_unconfigured_cancelled_
         },
     )
     assert r_compat.status_code == 201
-    assert r_compat.json()["work_package"]["status"] == "RESERVED"
+    assert r_compat.json()["work_package"]["status"] == "READY_TO_START"
     assert r_compat.json()["reservation"]["status"] == "CONFIRMED"
     compat_res_id = r_compat.json()["reservation"]["id"]
 
@@ -809,7 +813,7 @@ def test_conflict_engine_all_three_dimensions_boundaries_unconfigured_cancelled_
         },
     )
     assert r_adj.status_code == 201
-    assert r_adj.json()["work_package"]["status"] == "RESERVED"
+    assert r_adj.json()["work_package"]["status"] == "READY_TO_START"
 
     # 6. Cancelled reservation slot [13:00, 15:00) -> ALLOWED (cancelled ignored)
     r_canc = api_client.post(
@@ -824,7 +828,7 @@ def test_conflict_engine_all_three_dimensions_boundaries_unconfigured_cancelled_
         },
     )
     assert r_canc.status_code == 201
-    assert r_canc.json()["work_package"]["status"] == "RESERVED"
+    assert r_canc.json()["work_package"]["status"] == "READY_TO_START"
 
     # 7. Time overlap without spatial intersection -> ALLOWED (far + overlapping-bbox L-corner)
     r_disjoint = api_client.post(
@@ -839,7 +843,7 @@ def test_conflict_engine_all_three_dimensions_boundaries_unconfigured_cancelled_
         },
     )
     assert r_disjoint.status_code == 201
-    assert r_disjoint.json()["work_package"]["status"] == "RESERVED"
+    assert r_disjoint.json()["work_package"]["status"] == "READY_TO_START"
 
     r_l1 = api_client.post(
         f"/api/v1/projects/{project.id}/work-packages",
@@ -865,7 +869,7 @@ def test_conflict_engine_all_three_dimensions_boundaries_unconfigured_cancelled_
         },
     )
     assert r_l2.status_code == 201
-    assert r_l2.json()["work_package"]["status"] == "RESERVED"
+    assert r_l2.json()["work_package"]["status"] == "READY_TO_START"
 
     # 8. Multiple simultaneous conflicts -> ALL relevant conflicts returned
     # At 09:00-11:00 on z_base we currently have primary_res (cut) and compat_res (cable).
@@ -1153,7 +1157,7 @@ def test_concurrent_incompatible_submissions_allow_strictly_one_confirmed_reserv
 
         assert outcomes == [
             ("BLOCKED", "REQUESTED", "NO_RES"),
-            ("CLEAR", "RESERVED", "HAS_RES"),
+            ("CLEAR", "READY_TO_START", "HAS_RES"),
         ]
 
         with SessionLocal() as verify_session:
@@ -1182,6 +1186,10 @@ def test_concurrent_incompatible_submissions_allow_strictly_one_confirmed_reserv
                 )
                 cleanup_session.execute(
                     delete(WorkZone).where(WorkZone.project_id == created_project_id)
+                )
+                cleanup_session.info["allow_test_audit_cleanup"] = True
+                cleanup_session.execute(
+                    text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'")
                 )
                 cleanup_session.execute(
                     delete(AuditEvent).where(AuditEvent.project_id == created_project_id)
@@ -1332,7 +1340,7 @@ def test_additional_edge_cases_zone_states_preceding_adjacent_deactivated_existi
         },
     )
     assert r_before.status_code == 201
-    assert r_before.json()["work_package"]["status"] == "RESERVED"
+    assert r_before.json()["work_package"]["status"] == "READY_TO_START"
 
     # Overlapping [09:30, 10:30) with active `cut` resolves rule against deactivated `proj_act`
     r_over_deact = api_client.post(

@@ -25,9 +25,39 @@ export interface WorkZoneMapProps {
   fitRequestKey: number
   onDraftGeometryCaptured: (geometry: GeoJsonZoneGeometry) => void
   onEditedGeometryChange: (geometry: GeoJsonZoneGeometry) => void
+  conflictZoneIds?: readonly string[]
+  blockedZoneIds?: readonly string[]
+  focusZoneId?: string | null
+  focusZoneRequestKey?: number
+  showCoordinationLegend?: boolean
 }
 
-function styleForZone(status: WorkZoneStatus, isSelected: boolean): L.PathOptions {
+function styleForZone(
+  status: WorkZoneStatus,
+  isSelected: boolean,
+  isConflict: boolean,
+  isBlocked: boolean,
+): L.PathOptions {
+  if (isConflict) {
+    return {
+      color: '#A8323A',
+      weight: isSelected ? 4 : 3,
+      dashArray: '2 4',
+      opacity: 1,
+      fillColor: '#F5E6E6',
+      fillOpacity: isSelected ? 0.34 : 0.24,
+    }
+  }
+  if (isBlocked) {
+    return {
+      color: '#4E5962',
+      weight: isSelected ? 3.5 : 2.5,
+      dashArray: '6 3 1 3',
+      opacity: 1,
+      fillColor: '#E9E7DF',
+      fillOpacity: isSelected ? 0.3 : 0.2,
+    }
+  }
   switch (status) {
     case 'ACTIVE':
       return {
@@ -117,6 +147,10 @@ function WorkZoneMapController({
   fitRequestKey,
   onDraftGeometryCaptured,
   onEditedGeometryChange,
+  conflictZoneIds = [],
+  blockedZoneIds = [],
+  focusZoneId = null,
+  focusZoneRequestKey = 0,
 }: WorkZoneMapProps) {
   const map = useMap()
   const persistedGroupRef = useRef<L.FeatureGroup | null>(null)
@@ -124,6 +158,7 @@ function WorkZoneMapController({
   const editGroupRef = useRef<L.FeatureGroup | null>(null)
   const hasFittedInitialRef = useRef(false)
   const lastFitKeyRef = useRef(fitRequestKey)
+  const lastZoneFocusKeyRef = useRef(focusZoneRequestKey)
 
   const onSelectRef = useRef(onSelectZone)
   const onDraftCaptureRef = useRef(onDraftGeometryCaptured)
@@ -141,18 +176,24 @@ function WorkZoneMapController({
     persistedGroupRef.current = group
     group.clearLayers()
 
+    const conflictSet = new Set(conflictZoneIds)
+    const blockedSet = new Set(blockedZoneIds)
+
     for (const feature of zones) {
       if (mode === 'edit-draft' && editingZone?.id === feature.id) {
         continue
       }
       const isSelected = feature.id === selectedZoneId
+      const isConflict = conflictSet.has(feature.id)
+      const isBlocked = !isConflict && blockedSet.has(feature.id)
       const geoLayer = L.geoJSON(feature, {
         pmIgnore: true,
-        style: () => styleForZone(feature.properties.status, isSelected),
+        style: () => styleForZone(feature.properties.status, isSelected, isConflict, isBlocked),
       })
       markNonEditableRecursively(geoLayer)
+      const coordTag = isConflict ? ' · CONFLICT' : isBlocked ? ' · BLOCKED' : ''
       geoLayer.bindTooltip(
-        `${feature.properties.name} (${feature.properties.status})`,
+        `${feature.properties.name} (${feature.properties.status}${coordTag})`,
         { sticky: true },
       )
       geoLayer.on('click', () => {
@@ -175,7 +216,26 @@ function WorkZoneMapController({
       }
       lastFitKeyRef.current = fitRequestKey
     }
-  }, [map, zones, selectedZoneId, mode, editingZone, fitRequestKey])
+  }, [map, zones, selectedZoneId, mode, editingZone, fitRequestKey, conflictZoneIds, blockedZoneIds])
+
+  // Fit bounds to a single verified API zone feature on explicit focus request
+  useEffect(() => {
+    if (lastZoneFocusKeyRef.current === focusZoneRequestKey) {
+      return
+    }
+    lastZoneFocusKeyRef.current = focusZoneRequestKey
+    if (!focusZoneId) {
+      return
+    }
+    const targetZone = zones.find((z) => z.id === focusZoneId)
+    if (!targetZone) {
+      return
+    }
+    const targetBounds = L.geoJSON(targetZone).getBounds()
+    if (targetBounds.isValid()) {
+      map.fitBounds(targetBounds, { padding: [44, 44], maxZoom: 17 })
+    }
+  }, [map, zones, focusZoneId, focusZoneRequestKey])
 
   // Preview unsaved newly drawn Polygon/MultiPolygon
   useEffect(() => {
@@ -353,6 +413,24 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
           />
           ARCHIVED
         </span>
+        {props.showCoordinationLegend && (
+          <>
+            <span className="inline-flex items-center gap-1.5 text-hazard-crimson-700">
+              <span
+                aria-hidden="true"
+                className="inline-block h-0.5 w-5 border-t-2 border-dotted border-hazard-crimson-700"
+              />
+              CONFLICT ZONE
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-graphite-700">
+              <span
+                aria-hidden="true"
+                className="inline-block h-0.5 w-5 border-t-2 border-dashed border-graphite-700"
+              />
+              BLOCKED PACKAGE
+            </span>
+          </>
+        )}
       </div>
     </div>
   )

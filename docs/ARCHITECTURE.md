@@ -328,7 +328,7 @@ Base path: `/api/v1`. Use Pydantic schemas, typed responses, pagination and cons
 | Screening | POST `/evidence/{id}/screening` | Run/retry |
 | Screening | GET `/evidence/{id}/screening` | Findings/status |
 | Inspection | POST `/work-packages/{id}/inspections` | Human decision |
-| Audit | GET `/audit-events` | Authorised audit query |
+| Audit | GET `/projects/{project_id}/audit-events` | Authorised filtered/paginated audit query (`audit:read`) |
 
 Use PATCH only for explicitly mutable fields; never accept client-controlled status fields as shortcut around transition services. Document final schemas in OpenAPI and tests.
 
@@ -368,7 +368,7 @@ Example IDs are illustrative. Do not expose private resource details to unauthor
 
 ## 10. Audit architecture
 
-`audit_events` is append-only through application code. Insert audit event in the same DB transaction as domain change where practical. Include actor, role, action, entity, project, UTC occurrence time, request ID and structured details. No update/delete operations. Restrict DB privileges for audit writer where practical. This is application-level append-only behaviour, not a claim of cryptographic tamper-proofing.
+`audit_events` is append-only through application code, SQLAlchemy ORM/bulk-execute hooks (`AuditEventImmutableError`), and PostgreSQL triggers (`trg_audit_events_immutable` blocking `UPDATE`/`DELETE` and `trg_audit_events_no_truncate` blocking `TRUNCATE`; test-fixture teardown alone uses transaction-local `SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'` inside test `finally:` blocks). Insert audit events atomically in the same DB transaction as domain mutations with `actor_user_id` (nullable for system events), `actor_role_code`, `action`, `entity_type`, `entity_id`, `project_id` (nullable), UTC `occurred_at`, `request_id`, and validated/sanitized `details_json` (omitting `object_key`, secrets, tokens, signed URLs, and raw bytes via `audit_sanitizer.py`). Composite index `ix_audit_events_project_occurred_id` supports deterministic `(occurred_at DESC, id DESC)` pagination via `GET /api/v1/projects/{project_id}/audit-events` (`Permission.AUDIT_READ`). This provides strong application + database immutability guards rather than external cryptographic ledgering.
 
 ## 11. Docker Compose topology
 

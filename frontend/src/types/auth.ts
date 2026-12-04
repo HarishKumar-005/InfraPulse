@@ -37,6 +37,9 @@ export interface ApiErrorDetail {
   code: string
   message: string
   field?: string
+  work_package_id?: string
+  title?: string
+  status?: string
 }
 
 export interface ApiErrorEnvelope {

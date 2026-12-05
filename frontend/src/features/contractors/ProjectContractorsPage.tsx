@@ -5,6 +5,7 @@ import { ApiError } from '../../services/apiClient'
 import { contractorApi } from '../../services/contractorApi'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectContractorRead } from '../../types/contractor'
+import { formatAppDateTime } from '../../utils/dateTime'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -381,7 +382,7 @@ export function ProjectContractorsPage() {
                     <th scope="col" className="px-3 py-2.5">Global Status</th>
                     <th scope="col" className="px-3 py-2.5">Project Link</th>
                     <th scope="col" className="px-3 py-2.5">Contact</th>
-                    <th scope="col" className="px-3 py-2.5">Linked (UTC)</th>
+                    <th scope="col" className="px-3 py-2.5">Linked (IST)</th>
                     {isProjectAdmin && isProjectWritable && (
                       <th scope="col" className="px-3 py-2.5 text-right">Actions</th>
                     )}
@@ -427,8 +428,8 @@ export function ProjectContractorsPage() {
                           '—'
                         )}
                       </td>
-                      <td data-label="Linked (UTC)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
-                        {item.created_at}
+                      <td data-label="Linked (IST)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
+                        {formatAppDateTime(item.created_at)}
                       </td>
                       {isProjectAdmin && isProjectWritable && (
                         <td data-label="Actions" className="px-3 py-2.5 text-right">

@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.permissions import RoleCode, parse_role_code
 from app.db.session import get_session_factory
 from app.services.auth_service import AuthService
+from app.services.demo_seed_service import DemoSeedError, DemoSeedService, DemoSeedSummary
 from app.services.membership_service import MembershipService
 from app.services.project_service import ProjectService
 from app.storage.seaweedfs_s3 import SeaweedFSStorageClient, StorageError
@@ -114,6 +115,65 @@ def _run_init_storage() -> int:
     return 0
 
 
+def _print_demo_seed_summary(summary: DemoSeedSummary) -> None:
+    mode_label = "DRY-RUN PREVIEW (no database changes committed)" if summary.dry_run else "APPLIED"
+    print(f"=== InfraPulse Development Demo Seed [{mode_label}] ===")
+    print(
+        f"Project: {summary.project.name} (id={summary.project.id}, "
+        f"status={summary.project.status}, action={summary.project.outcome})"
+    )
+    print("Contractors:")
+    for contractor in summary.contractors:
+        print(
+            f"  - {contractor.name} (id={contractor.id}, "
+            f"status={contractor.status}, action={contractor.outcome})"
+        )
+    print("Accounts & Role Assignments:")
+    for acct in summary.accounts:
+        contractor_info = acct.contractor_name or "None (project-wide)"
+        print(
+            f"  - {acct.email} | role={acct.role_code.value} | "
+            f"contractor={contractor_info} | user={acct.user_outcome} | "
+            f"membership={acct.membership_outcome}"
+        )
+    print(
+        f"Activity Compatibility Rules: created={summary.compatibility_rules_created}, "
+        f"reused={summary.compatibility_rules_reused}"
+    )
+    print("Work Zones:")
+    for zone in summary.work_zones:
+        print(f"  - {zone.name} (id={zone.id}, status={zone.status}, action={zone.outcome})")
+    print("Work Packages & Reservations:")
+    for wp in summary.work_packages:
+        print(f"  - {wp.name} (id={wp.id}, status={wp.status}, action={wp.outcome})")
+    print(f"Task Dependency (WP1 -> WP3): action={summary.dependency_outcome}")
+    print("Next steps:")
+    print("  1. Start/ensure the app is running and open http://localhost:5173/login.")
+    print("  2. Sign in with any of the emails above using the password set in your local .env.")
+    print("  3. Tip: open separate browser tabs to test different roles side by side.")
+
+
+def _run_seed_demo(*, dry_run: bool) -> int:
+    settings = get_settings()
+    session_factory = get_session_factory()
+    service = DemoSeedService()
+
+    with session_factory() as session:
+        try:
+            summary = service.seed_demo(session, settings=settings, dry_run=dry_run)
+            if dry_run:
+                session.rollback()
+            else:
+                session.commit()
+        except DemoSeedError as exc:
+            session.rollback()
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+    _print_demo_seed_summary(summary)
+    return 0
+
+
 def _run_create_project(
     *,
     name: str,
@@ -204,6 +264,15 @@ def build_parser() -> argparse.ArgumentParser:
         "init-storage",
         help="Ensure the private SeaweedFS evidence bucket exists.",
     )
+    seed_parser = subparsers.add_parser(
+        "seed-demo",
+        help="Development-only idempotent seeder for 4 demo role users and sample project data.",
+    )
+    seed_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview demo seeding actions and validations without committing database changes.",
+    )
     return parser
 
 
@@ -227,6 +296,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.command == "init-storage":
         return _run_init_storage()
+    if args.command == "seed-demo":
+        return _run_seed_demo(dry_run=bool(args.dry_run))
     return 1
 
 

@@ -17,7 +17,7 @@ from io import BytesIO
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import create_engine, delete, func, select, text
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -59,6 +59,7 @@ from app.storage.seaweedfs_s3 import (
     StorageOperationError,
     StorageUnavailableError,
 )
+from tests.db_cleanup import delete_test_audit_events
 
 POLY_ZONE = {
     "type": "Polygon",
@@ -1267,13 +1268,10 @@ def test_concurrent_evidence_upload_vs_submit_and_live_seaweedfs_roundtrip(
                     delete(WorkPackage).where(WorkPackage.project_id == created_project_id)
                 )
                 cleanup.execute(delete(WorkZone).where(WorkZone.project_id == created_project_id))
-                cleanup.info["allow_test_audit_cleanup"] = True
-                cleanup.execute(text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'"))
-                cleanup.execute(
-                    delete(AuditEvent).where(
-                        (AuditEvent.project_id == created_project_id)
-                        | (AuditEvent.actor_user_id.in_(created_user_ids))
-                    )
+                cleanup.commit()
+                delete_test_audit_events(
+                    project_id=created_project_id,
+                    user_ids=created_user_ids,
                 )
                 cleanup.execute(
                     delete(UserProjectRole).where(UserProjectRole.project_id == created_project_id)

@@ -36,6 +36,7 @@ from app.models.work_zone import WorkZone
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
 from app.storage.seaweedfs_s3 import EvidenceObjectStorage
+from tests.db_cleanup import assert_isolated_test_database, resolve_test_db_name
 
 POLY_1 = {
     "type": "Polygon",
@@ -245,32 +246,28 @@ def test_audit_immutability_orm_bulk_sql_and_sanitization(
         db_session.flush()
     db_session.rollback()
 
-    # 1c. Bulk SQLAlchemy update/delete blocked by do_orm_execute
+    # 1c. Bulk SQLAlchemy update/delete blocked by do_orm_execute (even with legacy session key)
     with pytest.raises(AuditEventImmutableError):
         db_session.execute(
             update(AuditEvent).where(AuditEvent.id == ev.id).values(action="BULK_TAMPER")
         )
-    with pytest.raises(AuditEventImmutableError):
-        db_session.execute(delete(AuditEvent).where(AuditEvent.id == ev.id))
+    db_session.info["allow_test_audit_cleanup"] = True
+    try:
+        with pytest.raises(AuditEventImmutableError):
+            db_session.execute(delete(AuditEvent).where(AuditEvent.id == ev.id))
+    finally:
+        db_session.info.pop("allow_test_audit_cleanup", None)
 
-    # 1d. Direct SQL UPDATE and DELETE blocked by PostgreSQL trigger trg_audit_events_immutable
-    with pytest.raises(ProgrammingError):
-        db_session.execute(
-            text("UPDATE audit_events SET action = 'RAW_TAMPER' WHERE id = :id"),
-            {"id": ev.id},
-        )
-    db_session.rollback()
-
-    with pytest.raises(ProgrammingError):
-        db_session.execute(
-            text("DELETE FROM audit_events WHERE id = :id"),
-            {"id": ev.id},
-        )
-    db_session.rollback()
-
-    with pytest.raises(ProgrammingError):
-        db_session.execute(text("TRUNCATE TABLE audit_events"))
-    db_session.rollback()
+    # 1d. Direct SQL UPDATE, DELETE, TRUNCATE blocked by PostgreSQL privileges/triggers
+    for sql_stmt, params in (
+        ("UPDATE audit_events SET action = 'RAW_TAMPER' WHERE id = :id", {"id": ev.id}),
+        ("DELETE FROM audit_events WHERE id = :id", {"id": ev.id}),
+        ("TRUNCATE TABLE audit_events", {}),
+    ):
+        with pytest.raises(ProgrammingError) as exc_info:
+            db_session.execute(text(sql_stmt), params)
+        assert getattr(exc_info.value.orig, "sqlstate", None) == "42501"
+        db_session.rollback()
 
     still_there = db_session.get(AuditEvent, ev.id)
     assert still_there is not None
@@ -839,3 +836,131 @@ def test_inspection_timeline_reconstruction_isolation_and_permissions(
         )
         db_session.flush()
     db_session.rollback()
+
+
+# ---------------------------------------------------------------------------
+# 4. Day 18.1 Runtime Role Separation & Adversarial Immutability Matrix
+# ---------------------------------------------------------------------------
+
+
+def test_runtime_role_adversarial_audit_matrix_and_former_guc_regression(
+    db_session: Session,
+) -> None:
+    """Exercise direct PostgreSQL SQL using the restricted runtime connection."""
+    # Verify running runtime role identity, least privilege, and ENABLE ALWAYS trigger state
+    ident = db_session.execute(
+        text("SELECT current_database(), current_user, session_user")
+    ).one()
+    assert str(ident[0]).endswith("_test")
+    assert ident[1] == ident[2]
+    assert ident[1] != "infrapulse_app"
+    assert ident[1] != "infrapulse_owner"
+    assert ident[1] != "infrapulse_migrator"
+
+    role_row = db_session.execute(
+        text(
+            "SELECT rolsuper, rolinherit, rolcreaterole, rolcreatedb, "
+            "rolcanlogin, rolreplication, rolbypassrls "
+            "FROM pg_roles WHERE rolname = current_user"
+        )
+    ).one()
+    assert tuple(role_row) == (False, False, False, False, True, False, False)
+
+    memberships = db_session.execute(
+        text(
+            "SELECT r.rolname FROM pg_auth_members am "
+            "JOIN pg_roles r ON r.oid = am.roleid "
+            "JOIN pg_roles m ON m.oid = am.member "
+            "WHERE m.rolname = current_user AND r.rolname NOT LIKE 'pg_%'"
+        )
+    ).scalars().all()
+    assert list(memberships) == []
+
+    table_owner = db_session.execute(
+        text("SELECT pg_get_userbyid(relowner) FROM pg_class WHERE relname = 'audit_events'")
+    ).scalar_one()
+    assert table_owner == "infrapulse_owner"
+
+    trigger_rows = db_session.execute(
+        text(
+            "SELECT t.tgname, t.tgenabled FROM pg_trigger t "
+            "JOIN pg_class c ON c.oid = t.tgrelid "
+            "WHERE c.relname = 'audit_events' AND NOT t.tgisinternal "
+            "ORDER BY t.tgname"
+        )
+    ).all()
+    assert trigger_rows == [
+        ("trg_audit_events_immutable", "A"),
+        ("trg_audit_events_no_truncate", "A"),
+    ]
+
+    # Insert & read an audit row directly using runtime role
+    ev_id = uuid.uuid4()
+    db_session.execute(
+        text(
+            "INSERT INTO public.audit_events "
+            "(id, action, entity_type, entity_id, details_json) "
+            "VALUES (:id, 'RUNTIME_MATRIX_PROBE', 'system', :eid, '{}'::jsonb)"
+        ),
+        {"id": ev_id, "eid": str(ev_id)},
+    )
+    selected_action = db_session.execute(
+        text("SELECT action FROM public.audit_events WHERE id = :id"),
+        {"id": ev_id},
+    ).scalar_one()
+    assert selected_action == "RUNTIME_MATRIX_PROBE"
+
+    # Full adversarial matrix against runtime role (every mutation/DDL/escalation must fail 42501)
+    adversarial_statements: list[tuple[str, dict[str, object]]] = [
+        ("UPDATE public.audit_events SET action = 'HACKED' WHERE id = :id", {"id": ev_id}),
+        ("DELETE FROM public.audit_events WHERE id = :id", {"id": ev_id}),
+        ("TRUNCATE TABLE public.audit_events", {}),
+        ("ALTER TABLE public.audit_events DISABLE TRIGGER trg_audit_events_immutable", {}),
+        ("ALTER TABLE public.audit_events DISABLE TRIGGER ALL", {}),
+        ("DROP TRIGGER trg_audit_events_immutable ON public.audit_events", {}),
+        (
+            "CREATE OR REPLACE FUNCTION public.prevent_audit_events_mutation() "
+            "RETURNS TRIGGER AS $$ BEGIN RETURN OLD; END; $$ LANGUAGE plpgsql",
+            {},
+        ),
+        ("SET ROLE infrapulse_owner", {}),
+        ("SET ROLE infrapulse_migrator", {}),
+        ("SET session_replication_role = replica", {}),
+    ]
+    for stmt, params in adversarial_statements:
+        sp = db_session.begin_nested()
+        with pytest.raises(ProgrammingError) as exc_info:
+            db_session.execute(text(stmt), params)
+        assert getattr(exc_info.value.orig, "sqlstate", None) == "42501", stmt
+        sp.rollback()
+
+    # Former GUC bypass regression: setting allow_test_audit_cleanup MUST NOT permit DELETE
+    sp_guc = db_session.begin_nested()
+    db_session.execute(text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'"))
+    with pytest.raises(ProgrammingError) as guc_exc:
+        db_session.execute(
+            text("DELETE FROM public.audit_events WHERE id = :id"),
+            {"id": ev_id},
+        )
+    assert getattr(guc_exc.value.orig, "sqlstate", None) == "42501"
+    sp_guc.rollback()
+
+    # Original record remains untouched
+    surviving = db_session.execute(
+        text("SELECT action FROM public.audit_events WHERE id = :id"),
+        {"id": ev_id},
+    ).scalar_one()
+    assert surviving == "RUNTIME_MATRIX_PROBE"
+
+
+def test_isolated_test_cleanup_fails_closed_against_dev_db(db_session: Session) -> None:
+    """Test teardown helper must refuse any connection not targeting ``*_test``."""
+    with pytest.raises(RuntimeError, match="FAIL-CLOSED"):
+        assert_isolated_test_database(
+            db_session,
+            expected_test_db="infrapulse",
+            dev_db="infrapulse",
+        )
+    with pytest.raises(RuntimeError, match="must end with '_test'"):
+        resolve_test_db_name({"POSTGRES_DB": "infrapulse", "TEST_DB_NAME": "infrapulse"})
+

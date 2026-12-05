@@ -38,13 +38,13 @@ export function AppShell({ children }: AppShellProps) {
             INFRAPULSE
           </span>
           <span className="truncate text-[13px] font-medium text-graphite-700">
-            North Quay Utility Renewal — Package NQ-04
+            Chennai Arterial Utility Corridor — Package CHN-04
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="rounded-[2px] border border-line-300 bg-survey-50 px-2 py-1 text-[11px] text-graphite-700 tabular-nums-mono">
-            UTC WINDOW: 2026-12-07T03:30:00Z – 07:30:00Z
+            IST WINDOW (Asia/Kolkata): 2026-12-07 09:00:00 – 13:00:00 IST
           </div>
           {user && (
             <>

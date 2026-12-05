@@ -104,3 +104,14 @@
 
 ## 5. Recommended Next Milestone
 Proceed to **Day 15 — CPU-Only Advisory AI Pothole Screening** (or **Phase 4 / Week 4 — End-to-End Integration, Benchmarks & Release Rehearsal** if continuing without AI inference) when explicitly instructed.
+
+---
+
+## Addendum — Day 18.1 Security Hardening (Priority 0)
+
+> Note: Sections 1–5 above preserve the original Day 18 closeout record as verified at the end of Day 18. Subsequently, **Day 18.1** hardened database role separation and audit trigger enforcement cleanly without resetting `postgres_data` or editing migrations `76d50998f444` / `d062b40339ab`:
+
+- **GUC & ORM Bypass Removed:** Additive Alembic revision `04cdab598373` replaced `prevent_audit_events_mutation()` to remove `infrapulse.allow_test_audit_cleanup` unconditionally and enabled both `trg_audit_events_immutable` and `trg_audit_events_no_truncate` with `ENABLE ALWAYS TRIGGER` (`tgenabled = 'A'`). `AuditEvent`'s `do_orm_execute` hook in `backend/app/models/audit_event.py` also removed the `session.info` exception.
+- **Database Role Separation (`backend/scripts/provision_db_roles.py`):** Provisioned non-login owner `infrapulse_owner`, migration principal `infrapulse_migrator` (`NOINHERIT`, `SET`-only `infrapulse_owner` membership without `ADMIN`), restricted runtime login `infrapulse_runtime` (`SELECT, INSERT` only on `audit_events`; zero memberships/ownership), and isolated test teardown login `infrapulse_test_admin` (`CONNECT` denied on `infrapulse` dev DB).
+- **Compose & Test Isolation:** Removed `env_file: .env` and bootstrap superuser credentials from `backend` in `docker-compose.yml` (`backend` connects solely as `infrapulse_runtime`). Routed `pytest` exclusively to isolated `infrapulse_test` via `conftest.py` and fail-closed `backend/tests/db_cleanup.py`.
+- **Full Evidence:** See [AUDIT_IMMUTABILITY_HARDENING.md](../security/AUDIT_IMMUTABILITY_HARDENING.md) (`75 passed` backend pytest, `ruff`/`mypy` clean, `11`/`51` frontend Vitest passed, `infrapulse_migration_test` round-trip `04cdab598373 (head)`, and live container 10-row adversarial SQL + former GUC regression matrix all `REJECTED(42501)`).

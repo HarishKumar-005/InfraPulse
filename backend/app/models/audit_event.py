@@ -89,7 +89,6 @@ def _prevent_bulk_audit_mutation(orm_execute_state: ORMExecuteState) -> None:
             raise AuditEventImmutableError(
                 "Bulk UPDATE operations on AuditEvent are prohibited."
             )
-        if not orm_execute_state.session.info.get("allow_test_audit_cleanup"):
-            raise AuditEventImmutableError(
-                "Bulk DELETE operations on AuditEvent are prohibited."
-            )
+        raise AuditEventImmutableError(
+            "Bulk DELETE operations on AuditEvent are prohibited."
+        )

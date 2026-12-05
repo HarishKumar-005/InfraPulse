@@ -6,8 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppRoutes } from '../../app/App'
 import { ApiError } from '../../services/apiClient'
 import { authApi } from '../../services/authApi'
+import { projectApi } from '../../services/projectApi'
 import type { UserPublic } from '../../types/auth'
 import { AuthProvider } from './AuthContext'
+
+vi.mock('../../components/maps/WorkZoneMap', () => ({
+  WorkZoneMap: () => <div data-testid="mock-overview-map">Chennai WorkZoneMap</div>,
+}))
 
 const SAMPLE_USER: UserPublic = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -90,6 +95,12 @@ describe('InfraPulse Frontend Authentication Flow', () => {
           resolveLogin = resolve
         }),
     )
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+    })
     vi.spyOn(authApi, 'updateProfile').mockResolvedValue({
       ...SAMPLE_USER,
       display_name: 'Updated Operator',
@@ -167,6 +178,12 @@ describe('InfraPulse Frontend Authentication Flow', () => {
       token_type: 'bearer',
       expires_in: 1800,
       user: SAMPLE_USER,
+    })
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
     })
     const logoutSpy = vi.spyOn(authApi, 'logout').mockResolvedValue({
       message: 'Logged out successfully.',

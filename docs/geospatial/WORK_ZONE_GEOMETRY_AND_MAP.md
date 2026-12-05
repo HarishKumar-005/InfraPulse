@@ -110,5 +110,5 @@ Evaluated via `require_project_permission` against active `user_project_roles`:
 - Configured via environment variables in `frontend/src/config/mapConfig.ts`:
   - `VITE_MAP_TILE_URL` (default `https://tile.openstreetmap.org/{z}/{x}/{y}.png`)
   - `VITE_MAP_ATTRIBUTION` (default `© OpenStreetMap contributors`)
-  - Optional neutral center/zoom (`VITE_MAP_DEFAULT_LAT`, `VITE_MAP_DEFAULT_LNG`, `VITE_MAP_DEFAULT_ZOOM`, defaulting to `[0, 0]` zoom `2` when no zones exist).
+  - Configured default center/zoom for Chennai, Tamil Nadu, India (`VITE_MAP_DEFAULT_LAT=13.0827`, `VITE_MAP_DEFAULT_LNG=80.2707`, `VITE_MAP_DEFAULT_ZOOM=12`, when no persisted work zones exist in the viewport).
 - Attribution remains continuously visible; browser caching headers are honoured with zero bulk tile prefetching or backend proxying.

@@ -6,7 +6,7 @@ import { auditApi } from '../../services/auditApi'
 import { membershipApi } from '../../services/membershipApi'
 import { projectApi } from '../../services/projectApi'
 import { workPackageApi } from '../../services/workPackageApi'
-import { formatUtcIso } from '../coordination/statusHelpers'
+import { appDateBoundaryToUtcIso, formatAppDateTime } from '../coordination/statusHelpers'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -95,8 +95,12 @@ export function AuditTrailPage() {
         actorId: actorFilter || undefined,
         submissionId:
           trimmedSubmission && submissionUuidValid ? trimmedSubmission : undefined,
-        startDate: startDateInput ? `${startDateInput}T00:00:00Z` : undefined,
-        endDate: endDateInput ? `${endDateInput}T23:59:59.999999Z` : undefined,
+        startDate: startDateInput
+          ? (appDateBoundaryToUtcIso(startDateInput, 'start') ?? undefined)
+          : undefined,
+        endDate: endDateInput
+          ? (appDateBoundaryToUtcIso(endDateInput, 'end') ?? undefined)
+          : undefined,
         limit: DEFAULT_PAGE_SIZE,
         offset,
       }),
@@ -371,7 +375,7 @@ export function AuditTrailPage() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="audit-filter-start" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
-            Start Date (UTC)
+            Start Date (IST)
           </label>
           <input
             id="audit-filter-start"
@@ -387,7 +391,7 @@ export function AuditTrailPage() {
 
         <div className="flex flex-col gap-1">
           <label htmlFor="audit-filter-end" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
-            End Date (UTC)
+            End Date (IST)
           </label>
           <div className="flex gap-2">
             <input
@@ -505,7 +509,7 @@ export function AuditTrailPage() {
                         )}
                       </div>
                       <span className="tabular-nums-mono text-[11px] text-graphite-700">
-                        {formatUtcIso(ev.occurred_at)}
+                        {formatAppDateTime(ev.occurred_at)}
                       </span>
                     </div>
 

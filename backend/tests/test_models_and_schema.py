@@ -1,23 +1,19 @@
 """Model metadata and PostgreSQL/PostGIS schema verification tests (Phase 1 / Week 1 / Day 3)."""
 from __future__ import annotations
 
-import os
-import socket
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
-from dotenv import dotenv_values
 from geoalchemy2 import Geometry
 from sqlalchemy import DateTime, Uuid, create_engine, text
-from sqlalchemy.engine import Connection, make_url
+from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DataError, IntegrityError
 
 import app.models  # noqa: F401
-from app.core.config import get_settings
 from app.db.base import Base
+from app.db.session import resolve_database_url
 from app.models import AuditEvent
 
 EXPECTED_TABLES = frozenset(
@@ -45,23 +41,7 @@ EXPECTED_TABLES = frozenset(
 
 
 def _host_database_url() -> str:
-    raw = get_settings().DATABASE_URL
-    parsed = make_url(raw)
-    if parsed.host == "db":
-        try:
-            socket.getaddrinfo("db", None)
-        except OSError:
-            dotenv_path = Path(__file__).resolve().parents[2] / ".env"
-            dotenv_vals = dotenv_values(dotenv_path) if dotenv_path.is_file() else {}
-            env_map = {**dotenv_vals, **os.environ}
-            parsed = parsed.set(
-                host="localhost",
-                username=env_map.get("POSTGRES_USER") or parsed.username,
-                password=env_map.get("POSTGRES_PASSWORD") or parsed.password,
-                database=env_map.get("POSTGRES_DB") or parsed.database,
-            )
-            return parsed.render_as_string(hide_password=False)
-    return raw
+    return resolve_database_url()
 
 
 @pytest.fixture()

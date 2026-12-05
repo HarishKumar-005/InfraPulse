@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectStatus } from '../../types/project'
+import { formatAppDateTime } from '../../utils/dateTime'
 
 export function ProjectsListPage() {
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | ''>('')
@@ -118,7 +119,7 @@ export function ProjectsListPage() {
                 <th scope="col" className="px-4 py-3">Status</th>
                 <th scope="col" className="px-4 py-3">My Role</th>
                 <th scope="col" className="px-4 py-3">Active Contractors</th>
-                <th scope="col" className="px-4 py-3">Updated (UTC)</th>
+                <th scope="col" className="px-4 py-3">Updated (IST)</th>
                 <th scope="col" className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -160,8 +161,8 @@ export function ProjectsListPage() {
                   <td data-label="Active Contractors" className="px-4 py-3 tabular-nums-mono text-graphite-900">
                     {project.active_contractor_count}
                   </td>
-                  <td data-label="Updated (UTC)" className="px-4 py-3 tabular-nums-mono text-[12px] text-graphite-700">
-                    {project.updated_at}
+                  <td data-label="Updated (IST)" className="px-4 py-3 tabular-nums-mono text-[12px] text-graphite-700">
+                    {formatAppDateTime(project.updated_at)}
                   </td>
                   <td data-label="Actions" className="px-4 py-3 text-right">
                     <Link

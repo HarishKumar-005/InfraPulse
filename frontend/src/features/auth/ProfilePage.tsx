@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
 import { authApi } from '../../services/authApi'
 import { useAuth } from '../../hooks/useAuth'
+import { formatAppDateTime } from '../../utils/dateTime'
 
 export function ProfilePage() {
   const { user, updateUser, logout } = useAuth()
@@ -138,9 +139,9 @@ export function ProfilePage() {
               </dd>
             </div>
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Created (UTC)</dt>
+              <dt className="text-[12px] font-semibold text-graphite-700">Created (IST)</dt>
               <dd className="mt-0.5 text-[12px] text-graphite-700 tabular-nums-mono">
-                {user.created_at}
+                {formatAppDateTime(user.created_at)}
               </dd>
             </div>
           </dl>

@@ -13,7 +13,7 @@ from io import BytesIO
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import create_engine, delete, func, select, text
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -46,6 +46,7 @@ from app.repositories.work_zone_repository import WorkZoneRepository
 from app.services.authorization_service import AuthorizationService
 from app.services.evidence_service import EvidenceService
 from app.storage.seaweedfs_s3 import EvidenceObjectStorage, SeaweedFSStorageClient
+from tests.db_cleanup import delete_test_audit_events
 
 POLY_1 = {
     "type": "Polygon",
@@ -1127,9 +1128,8 @@ def test_concurrent_reopen_for_rework_with_live_seaweedfs(
                 cs.execute(delete(Reservation).where(Reservation.project_id == pid))
                 cs.execute(delete(WorkPackage).where(WorkPackage.project_id == pid))
                 cs.execute(delete(WorkZone).where(WorkZone.project_id == pid))
-                cs.info["allow_test_audit_cleanup"] = True
-                cs.execute(text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'"))
-                cs.execute(delete(AuditEvent).where(AuditEvent.project_id == pid))
+                cs.commit()
+                delete_test_audit_events(project_id=pid, user_ids=uids)
                 cs.execute(delete(UserProjectRole).where(UserProjectRole.project_id == pid))
                 cs.execute(delete(ProjectContractor).where(ProjectContractor.project_id == pid))
                 cs.execute(delete(Project).where(Project.id == pid))

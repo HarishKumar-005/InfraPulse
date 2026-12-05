@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectDetailResponse } from '../../types/project'
+import { formatAppDateTime } from '../../utils/dateTime'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -433,15 +434,15 @@ export function ProjectDetailPage() {
               </div>
             )}
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Created (UTC)</dt>
+              <dt className="text-[12px] font-semibold text-graphite-700">Created (IST)</dt>
               <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
-                {project.created_at}
+                {formatAppDateTime(project.created_at)}
               </dd>
             </div>
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Updated (UTC)</dt>
+              <dt className="text-[12px] font-semibold text-graphite-700">Updated (IST)</dt>
               <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
-                {project.updated_at}
+                {formatAppDateTime(project.updated_at)}
               </dd>
             </div>
           </dl>

@@ -8,7 +8,7 @@ import type {
   EvidenceItemRead,
   WorkPackageRead,
 } from '../../types/workPackage'
-import { formatUtcIso, workPackageStatusVisual } from './statusHelpers'
+import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
 
 export interface EvidenceChecklistPanelProps {
   projectId: string
@@ -416,7 +416,7 @@ export function EvidenceChecklistPanel({
                   </p>
                   <p className="tabular-nums-mono text-[11px] text-graphite-700">
                     {ev.width}×{ev.height}px · {formatBytes(ev.size_bytes)} ·{' '}
-                    {formatUtcIso(ev.uploaded_at)}
+                    {formatAppDateTime(ev.uploaded_at)}
                   </p>
                   <p className="truncate tabular-nums-mono text-[10px] text-graphite-500">
                     SHA-256: {ev.sha256.slice(0, 16)}…
@@ -634,7 +634,7 @@ export function EvidenceChecklistPanel({
                 </p>
                 {latestDecisionsQuery.data?.latest_decision && (
                   <span className="tabular-nums-mono text-[11px] text-graphite-700">
-                    {formatUtcIso(latestDecisionsQuery.data.latest_decision.decided_at)}
+                    {formatAppDateTime(latestDecisionsQuery.data.latest_decision.decided_at)}
                   </span>
                 )}
               </div>
@@ -805,7 +805,7 @@ export function EvidenceChecklistPanel({
 
             <div className="rounded-[4px] border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[11px] text-graphite-700">
               <p className="break-all">SHA-256: {viewerItem.sha256}</p>
-              <p className="mt-0.5">Uploaded: {formatUtcIso(viewerItem.uploaded_at)}</p>
+              <p className="mt-0.5">Uploaded: {formatAppDateTime(viewerItem.uploaded_at)}</p>
             </div>
           </div>
         )}

@@ -1,13 +1,28 @@
-"""Shared pytest fixtures for backend foundation tests."""
+"""Shared pytest fixtures and isolated test-database routing for backend tests."""
 from __future__ import annotations
 
+import os
 from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
+from app.db.session import get_engine, get_session_factory
 from app.main import create_app
+from tests.db_cleanup import ensure_test_database_ready, resolve_test_db_name
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Bind all backend tests to the isolated disposable ``infrapulse_test`` database."""
+    _ = config
+    test_db = resolve_test_db_name()
+    os.environ["APP_DB_NAME"] = test_db
+    os.environ.pop("DATABASE_URL", None)
+    get_settings.cache_clear()
+    get_session_factory.cache_clear()
+    get_engine.cache_clear()
+    ensure_test_database_ready()
 
 
 @pytest.fixture()

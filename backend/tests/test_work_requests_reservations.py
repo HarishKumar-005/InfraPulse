@@ -36,6 +36,7 @@ from app.schemas.work_package import WorkPackageCreateRequest
 from app.services.activity_compatibility_service import canonicalize_activity_pair
 from app.services.authorization_service import AuthorizationService
 from app.services.work_request_service import WorkRequestService
+from tests.db_cleanup import delete_test_audit_events
 
 POLY_BASE = {
     "type": "Polygon",
@@ -1187,13 +1188,8 @@ def test_concurrent_incompatible_submissions_allow_strictly_one_confirmed_reserv
                 cleanup_session.execute(
                     delete(WorkZone).where(WorkZone.project_id == created_project_id)
                 )
-                cleanup_session.info["allow_test_audit_cleanup"] = True
-                cleanup_session.execute(
-                    text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'")
-                )
-                cleanup_session.execute(
-                    delete(AuditEvent).where(AuditEvent.project_id == created_project_id)
-                )
+                cleanup_session.commit()
+                delete_test_audit_events(project_id=created_project_id)
                 cleanup_session.execute(
                     delete(UserProjectRole).where(
                         UserProjectRole.project_id == created_project_id

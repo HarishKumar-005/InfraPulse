@@ -27,13 +27,14 @@ class WorkPackageRepository:
         planned_start_at: datetime,
         planned_end_at: datetime,
         created_by: uuid.UUID,
+        assigned_engineer_id: uuid.UUID | None = None,
     ) -> WorkPackage:
         package = WorkPackage(
             project_id=project_id,
             contractor_id=contractor_id,
             work_zone_id=work_zone_id,
             activity_type_id=activity_type_id,
-            assigned_engineer_id=None,
+            assigned_engineer_id=assigned_engineer_id,
             title=title,
             description=description,
             status=status,

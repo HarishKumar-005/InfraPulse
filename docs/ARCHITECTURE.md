@@ -109,7 +109,7 @@ Use TanStack Query for server state. Leaflet renders maps; Leaflet-Geoman Free h
 
 ## 4. PostgreSQL + PostGIS data model
 
-Use SQLAlchemy + GeoAlchemy2, Psycopg 3 and Alembic. Enable PostGIS. Persist timezone-aware UTC timestamps. Use UUID primary keys unless an existing repository has already standardised another key type; do not mix key strategies.
+Use SQLAlchemy + GeoAlchemy2, Psycopg 3 and Alembic. Enable PostGIS. Persist timezone-aware UTC timestamps in PostgreSQL and serialize API timestamps with explicit UTC (`Z` / `+00:00`). Application user-facing presentation, scheduling conversions, and calendar filters use the configured IANA timezone (`APP_TIMEZONE`, defaulting to `Asia/Kolkata` / IST via `backend/app/core/timezone.py` and `VITE_APP_TIMEZONE` on the frontend). Use UUID primary keys unless an existing repository has already standardised another key type; do not mix key strategies.
 
 ### 4.1 Core tables
 
@@ -368,7 +368,7 @@ Example IDs are illustrative. Do not expose private resource details to unauthor
 
 ## 10. Audit architecture
 
-`audit_events` is append-only through application code, SQLAlchemy ORM/bulk-execute hooks (`AuditEventImmutableError`), and PostgreSQL triggers (`trg_audit_events_immutable` blocking `UPDATE`/`DELETE` and `trg_audit_events_no_truncate` blocking `TRUNCATE`; test-fixture teardown alone uses transaction-local `SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'` inside test `finally:` blocks). Insert audit events atomically in the same DB transaction as domain mutations with `actor_user_id` (nullable for system events), `actor_role_code`, `action`, `entity_type`, `entity_id`, `project_id` (nullable), UTC `occurred_at`, `request_id`, and validated/sanitized `details_json` (omitting `object_key`, secrets, tokens, signed URLs, and raw bytes via `audit_sanitizer.py`). Composite index `ix_audit_events_project_occurred_id` supports deterministic `(occurred_at DESC, id DESC)` pagination via `GET /api/v1/projects/{project_id}/audit-events` (`Permission.AUDIT_READ`). This provides strong application + database immutability guards rather than external cryptographic ledgering.
+`audit_events` is append-only through application code, unconditional SQLAlchemy ORM/bulk-execute hooks (`AuditEventImmutableError`), least-privilege PostgreSQL runtime permissions (`infrapulse_runtime` has `SELECT, INSERT` only on `audit_events` and zero ownership/role memberships), and unconditional `ENABLE ALWAYS` PostgreSQL triggers (`trg_audit_events_immutable` blocking `UPDATE`/`DELETE` and `trg_audit_events_no_truncate` blocking `TRUNCATE`, SQLSTATE `42501`, hardened in migration `04cdab598373` and documented in [AUDIT_IMMUTABILITY_HARDENING.md](security/AUDIT_IMMUTABILITY_HARDENING.md)). Insert audit events atomically in the same DB transaction as domain mutations with `actor_user_id` (nullable for system events), `actor_role_code`, `action`, `entity_type`, `entity_id`, `project_id` (nullable), UTC `occurred_at`, `request_id`, and validated/sanitized `details_json` (omitting `object_key`, secrets, tokens, signed URLs, and raw bytes via `audit_sanitizer.py`). Composite index `ix_audit_events_project_occurred_id` supports deterministic `(occurred_at DESC, id DESC)` pagination via `GET /api/v1/projects/{project_id}/audit-events` (`Permission.AUDIT_READ`). This provides strong application + database immutability guards rather than external cryptographic ledgering.
 
 ## 11. Docker Compose topology
 
@@ -424,7 +424,7 @@ Maintain `.env.example` with safe sample values. Actual `.env` is git-ignored.
 
 **Application:** `APP_ENV`, `APP_HOST`, `APP_PORT`, `APP_LOG_LEVEL`, `CORS_ORIGINS`, `FRONTEND_BASE_URL`, `API_BASE_URL`.
 
-**Database:** `DATABASE_URL`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_IMAGE`.
+**Database:** `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_IMAGE` (bootstrap/provisioning only, excluded from backend container); `APP_DB_USER`, `APP_DB_PASSWORD` (restricted runtime login); `MIGRATOR_DB_USER`, `MIGRATOR_DB_PASSWORD` (Alembic only); `TEST_DB_NAME`, `TEST_ADMIN_DB_USER`, `TEST_ADMIN_DB_PASSWORD` (isolated test DB only); URLs constructed via SQLAlchemy `URL.create()` (`ALEMBIC_DATABASE_URL` / `DATABASE_URL` supported as explicit overrides).
 
 **Authentication:** `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `ARGON2_TIME_COST`, `ARGON2_MEMORY_COST`.
 
@@ -433,6 +433,8 @@ Maintain `.env.example` with safe sample values. Actual `.env` is git-ignored.
 **Upload:** `MAX_UPLOAD_BYTES`, `ALLOWED_IMAGE_TYPES`, `MAX_IMAGE_WIDTH`, `MAX_IMAGE_HEIGHT`, `MAX_IMAGE_PIXELS`.
 
 **Vision:** `VISION_ENABLED`, `VISION_MODEL_PATH`, `VISION_MODEL_NAME`, `VISION_MODEL_VERSION`, `VISION_CONFIDENCE_THRESHOLD`, `VISION_INPUT_WIDTH`, `VISION_INPUT_HEIGHT`, `VISION_TIMEOUT_SECONDS`, `VISION_MAX_CONCURRENCY`, `VISION_EXECUTION_PROVIDER=CPUExecutionProvider`.
+
+**Demo Seeder (CLI-only, `APP_ENV=development` + `DEMO_SEED_ENABLED=true` required):** `DEMO_SEED_ENABLED`, `DEMO_ADMIN_PASSWORD`, `DEMO_SUPERVISOR_PASSWORD`, `DEMO_ENGINEER_PASSWORD`, `DEMO_INSPECTOR_PASSWORD`.
 
 **Frontend:** `VITE_API_BASE_URL`, `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`.
 

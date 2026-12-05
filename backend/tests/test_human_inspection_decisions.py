@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, func, select, text
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -42,6 +42,7 @@ from app.repositories.audit_repository import AuditRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
 from app.schemas.inspection import HumanDecisionRequest
 from app.services.human_inspection_service import HumanInspectionService
+from tests.db_cleanup import delete_test_audit_events
 
 POLY_ZONE_1 = {
     "type": "Polygon",
@@ -1161,9 +1162,8 @@ def test_concurrent_inspectors_cannot_create_conflicting_decisions(
                 clean_s.execute(delete(Reservation).where(Reservation.project_id == pid))
                 clean_s.execute(delete(WorkPackage).where(WorkPackage.project_id == pid))
                 clean_s.execute(delete(WorkZone).where(WorkZone.project_id == pid))
-                clean_s.info["allow_test_audit_cleanup"] = True
-                clean_s.execute(text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'"))
-                clean_s.execute(delete(AuditEvent).where(AuditEvent.project_id == pid))
+                clean_s.commit()
+                delete_test_audit_events(project_id=pid, user_ids=uids)
                 clean_s.execute(
                     delete(UserProjectRole).where(UserProjectRole.project_id == pid)
                 )

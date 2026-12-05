@@ -10,7 +10,7 @@ import type {
   WorkPackageRead,
 } from '../../types/workPackage'
 import {
-  formatUtcIso,
+  formatAppDateTime,
   reservationStatusVisual,
   workPackageStatusVisual,
 } from './statusHelpers'
@@ -191,7 +191,7 @@ export function WorkPackagesAndReservationsPanel({
           ? ' Required completion evidence is now pending.'
           : ''
       setExecutionNotice(
-        `Work package ${response.work_package_id} transitioned from ${response.previous_status} to ${response.status} (${response.mutation_status}) at ${formatUtcIso(response.transitioned_at)}.${pendingSuffix}`,
+        `Work package ${response.work_package_id} transitioned from ${response.previous_status} to ${response.status} (${response.mutation_status}) at ${formatAppDateTime(response.transitioned_at)}.${pendingSuffix}`,
       )
       invalidateCoordinationQueries()
     },
@@ -453,7 +453,7 @@ export function WorkPackagesAndReservationsPanel({
             >
               <table className="responsive-data-table text-left text-[13px]">
                 <caption id={`${baseId}-wp-table-caption`} className="visually-hidden">
-                  Authorised project work packages, lifecycle status, reservation state, and UTC schedule
+                  Authorised project work packages, lifecycle status, reservation state, and IST schedule
                 </caption>
                 <thead className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
                   <tr>
@@ -464,7 +464,7 @@ export function WorkPackagesAndReservationsPanel({
                       Contractor &amp; Zone
                     </th>
                     <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Activity &amp; UTC Window
+                      Activity &amp; IST Window
                     </th>
                     <th scope="col" className="border-b border-line-300 px-3 py-2">
                       Status &amp; Readiness
@@ -500,13 +500,13 @@ export function WorkPackagesAndReservationsPanel({
                           <div className="font-medium text-graphite-900">{wp.contractor_name}</div>
                           <div className="text-[12px] text-graphite-700">{wp.work_zone_name}</div>
                         </td>
-                        <td data-label="Activity & UTC Window" className="px-3 py-2.5 align-top">
+                        <td data-label="Activity & IST Window" className="px-3 py-2.5 align-top">
                           <div className="tabular-nums-mono text-[12px] font-medium text-graphite-900">
                             {wp.activity_code}
                           </div>
                           <div className="text-[11px] text-graphite-700">{wp.activity_name}</div>
                           <div className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
-                            {formatUtcIso(wp.planned_start_at)} → {formatUtcIso(wp.planned_end_at)}
+                            {formatAppDateTime(wp.planned_start_at)} → {formatAppDateTime(wp.planned_end_at)}
                           </div>
                         </td>
                         <td data-label="Status & Readiness" className="px-3 py-2.5 align-top">
@@ -722,7 +722,7 @@ export function WorkPackagesAndReservationsPanel({
             >
               <table className="responsive-data-table text-left text-[13px]">
                 <caption id={`${baseId}-res-table-caption`} className="visually-hidden">
-                  Project work-zone reservations, UTC time windows, and status
+                  Project work-zone reservations, IST time windows, and status
                 </caption>
                 <thead className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
                   <tr>
@@ -733,7 +733,7 @@ export function WorkPackagesAndReservationsPanel({
                       Zone &amp; Activity
                     </th>
                     <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Reserved UTC Window
+                      Reserved IST Window
                     </th>
                     <th scope="col" className="border-b border-line-300 px-3 py-2">
                       Status
@@ -762,9 +762,9 @@ export function WorkPackagesAndReservationsPanel({
                             {res.activity_code} — {res.activity_name}
                           </div>
                         </td>
-                        <td data-label="Reserved UTC Window" className="px-3 py-2.5 align-top">
+                        <td data-label="Reserved IST Window" className="px-3 py-2.5 align-top">
                           <div className="tabular-nums-mono text-[11px] text-graphite-900">
-                            {formatUtcIso(res.start_at)} → {formatUtcIso(res.end_at)}
+                            {formatAppDateTime(res.start_at)} → {formatAppDateTime(res.end_at)}
                           </div>
                           {res.cancellation_reason && (
                             <p className="mt-0.5 text-[11px] text-graphite-700">

@@ -10,6 +10,7 @@ import type {
   WorkZoneFeature,
   WorkZoneStatus,
 } from '../../types/workZone'
+import { formatAppDateTime } from '../../utils/dateTime'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -823,9 +824,9 @@ export function WorkZonesPage() {
                   </div>
                 )}
                 <div>
-                  <dt className="font-semibold text-graphite-700">Updated (UTC)</dt>
+                  <dt className="font-semibold text-graphite-700">Updated (IST)</dt>
                   <dd className="tabular-nums-mono text-graphite-700">
-                    {selectedZone.properties.updated_at}
+                    {formatAppDateTime(selectedZone.properties.updated_at)}
                   </dd>
                 </div>
               </dl>

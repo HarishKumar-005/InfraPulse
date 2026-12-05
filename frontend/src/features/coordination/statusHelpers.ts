@@ -7,25 +7,12 @@ export interface BadgeVisual {
   classes: string
 }
 
-export function formatUtcIso(isoValue: string): string {
-  const parsed = new Date(isoValue)
-  if (Number.isNaN(parsed.getTime())) {
-    return isoValue
-  }
-  return `${parsed.toISOString().slice(0, 19).replace('T', ' ')} UTC`
-}
-
-export function localDateTimeInputToUtcIso(localValue: string): string | null {
-  const trimmed = localValue.trim()
-  if (!trimmed) {
-    return null
-  }
-  const parsed = new Date(trimmed)
-  if (Number.isNaN(parsed.getTime())) {
-    return null
-  }
-  return parsed.toISOString()
-}
+export {
+  appDateBoundaryToUtcIso,
+  appDateTimeInputToUtcIso,
+  formatAppDateTime,
+  formatExplicitUtc,
+} from '../../utils/dateTime'
 
 export function workPackageStatusVisual(status: WorkPackageStatus): BadgeVisual {
   switch (status) {

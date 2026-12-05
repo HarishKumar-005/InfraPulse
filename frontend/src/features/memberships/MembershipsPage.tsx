@@ -9,6 +9,7 @@ import {
   type MembershipRead,
   type RoleCode,
 } from '../../types/membership'
+import { formatAppDateTime } from '../../utils/dateTime'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -472,7 +473,7 @@ export function MembershipsPage() {
             >
               <table className="membership-table text-left text-[13px]">
                 <caption className="visually-hidden">
-                  Project memberships roster with roles, contractor links, status, and UTC timestamps
+                  Project memberships roster with roles, contractor links, status, and IST timestamps
                 </caption>
                 <thead>
                   <tr className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
@@ -481,7 +482,7 @@ export function MembershipsPage() {
                     <th scope="col" className="px-3 py-2.5">Project Role</th>
                     <th scope="col" className="px-3 py-2.5">Contractor</th>
                     <th scope="col" className="px-3 py-2.5">Status</th>
-                    <th scope="col" className="px-3 py-2.5">Assigned (UTC)</th>
+                    <th scope="col" className="px-3 py-2.5">Assigned (IST)</th>
                     <th scope="col" className="px-3 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -516,8 +517,8 @@ export function MembershipsPage() {
                           </span>
                         )}
                       </td>
-                      <td data-label="Assigned (UTC)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
-                        {item.created_at}
+                      <td data-label="Assigned (IST)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
+                        {formatAppDateTime(item.created_at)}
                       </td>
                       <td data-label="Actions" className="px-3 py-2.5 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-2">

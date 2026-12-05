@@ -2,7 +2,7 @@ import type {
   ReservationConflictDetail,
   WorkPackageSubmissionResponse,
 } from '../../types/workPackage'
-import { formatUtcIso, workPackageStatusVisual } from './statusHelpers'
+import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
 import type { AvailabilityPreviewContext } from './WorkRequestFormPanel'
 
 export interface ConflictResultCardProps {
@@ -126,9 +126,9 @@ export function ConflictResultCard({
                     </dd>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <dt className="font-semibold text-graphite-700">Reserved UTC Window</dt>
+                    <dt className="font-semibold text-graphite-700">Reserved IST Window</dt>
                     <dd className="tabular-nums-mono text-[11px] text-graphite-900">
-                      {formatUtcIso(reservation.start_at)} – {formatUtcIso(reservation.end_at)}
+                      {formatAppDateTime(reservation.start_at)} – {formatAppDateTime(reservation.end_at)}
                     </dd>
                   </div>
                 </>
@@ -147,9 +147,9 @@ export function ConflictResultCard({
                 </dd>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="font-semibold text-graphite-700">Proposed UTC Window</dt>
+                <dt className="font-semibold text-graphite-700">Proposed IST Window</dt>
                 <dd className="tabular-nums-mono text-[11px] text-graphite-900">
-                  {formatUtcIso(reqStart)} – {formatUtcIso(reqEnd)}
+                  {formatAppDateTime(reqStart)} – {formatAppDateTime(reqEnd)}
                 </dd>
               </div>
             </>
@@ -266,9 +266,9 @@ export function ConflictResultCard({
           </dd>
         </div>
         <div className="flex flex-wrap justify-between gap-2">
-          <dt className="font-semibold text-graphite-700">Requested UTC Window</dt>
+          <dt className="font-semibold text-graphite-700">Requested IST Window</dt>
           <dd className="tabular-nums-mono text-[11px] text-graphite-900">
-            {formatUtcIso(reqStart)} – {formatUtcIso(reqEnd)}
+            {formatAppDateTime(reqStart)} – {formatAppDateTime(reqEnd)}
           </dd>
         </div>
       </dl>
@@ -310,9 +310,9 @@ export function ConflictResultCard({
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-semibold text-graphite-700">2. Time-Window Overlap (UTC)</dt>
+                  <dt className="font-semibold text-graphite-700">2. Time-Window Overlap (IST)</dt>
                   <dd className="tabular-nums-mono text-[11px] text-graphite-900">
-                    Existing: {formatUtcIso(conflict.start_at)} – {formatUtcIso(conflict.end_at)}
+                    Existing: {formatAppDateTime(conflict.start_at)} – {formatAppDateTime(conflict.end_at)}
                   </dd>
                 </div>
                 <div>
@@ -369,7 +369,7 @@ export function ConflictResultCard({
       <p className="mt-3 rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
         {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED'
           ? 'Suggested action: adjust the time window or work zone, or ask a Project Administrator to configure this activity pair rule.'
-          : 'Suggested action: adjust the requested UTC time window or select a non-overlapping work zone.'}
+          : 'Suggested action: adjust the requested IST time window or select a non-overlapping work zone.'}
       </p>
     </section>
   )

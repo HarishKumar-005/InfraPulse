@@ -10,7 +10,7 @@ import type {
   WorkPackageSubmissionResponse,
 } from '../../types/workPackage'
 import type { WorkZoneFeature } from '../../types/workZone'
-import { formatUtcIso, localDateTimeInputToUtcIso } from './statusHelpers'
+import { appDateTimeInputToUtcIso, formatAppDateTime, formatExplicitUtc } from './statusHelpers'
 
 interface FieldErrors {
   title?: string
@@ -157,14 +157,14 @@ export function WorkRequestFormPanel({
         return undefined
       case 'plannedStart': {
         if (!s) return 'Planned start date and time are required.'
-        if (!localDateTimeInputToUtcIso(s)) return 'Enter a valid start date and time.'
+        if (!appDateTimeInputToUtcIso(s)) return 'Enter a valid start date and time.'
         return undefined
       }
       case 'plannedEnd': {
         if (!e) return 'Planned end date and time are required.'
-        const endIso = localDateTimeInputToUtcIso(e)
+        const endIso = appDateTimeInputToUtcIso(e)
         if (!endIso) return 'Enter a valid end date and time.'
-        const startIso = localDateTimeInputToUtcIso(s)
+        const startIso = appDateTimeInputToUtcIso(s)
         if (startIso && new Date(endIso).getTime() <= new Date(startIso).getTime()) {
           return 'Planned end must be strictly after planned start.'
         }
@@ -220,8 +220,8 @@ export function WorkRequestFormPanel({
       return null
     }
 
-    const startUtcIso = localDateTimeInputToUtcIso(plannedStart)
-    const endUtcIso = localDateTimeInputToUtcIso(plannedEnd)
+    const startUtcIso = appDateTimeInputToUtcIso(plannedStart)
+    const endUtcIso = appDateTimeInputToUtcIso(plannedEnd)
     if (!startUtcIso || !endUtcIso) {
       return null
     }
@@ -269,8 +269,8 @@ export function WorkRequestFormPanel({
     })
   }
 
-  const startUtcPreview = localDateTimeInputToUtcIso(plannedStart)
-  const endUtcPreview = localDateTimeInputToUtcIso(plannedEnd)
+  const startUtcPreview = appDateTimeInputToUtcIso(plannedStart)
+  const endUtcPreview = appDateTimeInputToUtcIso(plannedEnd)
 
   return (
     <section
@@ -495,7 +495,7 @@ export function WorkRequestFormPanel({
               htmlFor={`${formId}-start`}
               className="block text-[12px] font-semibold text-graphite-700"
             >
-              Planned start (local time → converted to UTC) <span aria-hidden="true">*</span>
+              Planned start (IST — Asia/Kolkata → UTC) <span aria-hidden="true">*</span>
             </label>
             <input
               ref={startRef}
@@ -534,7 +534,7 @@ export function WorkRequestFormPanel({
               htmlFor={`${formId}-end`}
               className="block text-[12px] font-semibold text-graphite-700"
             >
-              Planned end (local time → converted to UTC) <span aria-hidden="true">*</span>
+              Planned end (IST — Asia/Kolkata → UTC) <span aria-hidden="true">*</span>
             </label>
             <input
               ref={endRef}
@@ -567,9 +567,15 @@ export function WorkRequestFormPanel({
         </div>
 
         {(startUtcPreview || endUtcPreview) && (
-          <div className="rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[11px] text-graphite-700 tabular-nums-mono">
-            UTC WINDOW: {startUtcPreview ? formatUtcIso(startUtcPreview) : '—'} →{' '}
-            {endUtcPreview ? formatUtcIso(endUtcPreview) : '—'}
+          <div className="space-y-0.5 rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[11px] text-graphite-700 tabular-nums-mono">
+            <div>
+              IST (Asia/Kolkata): {startUtcPreview ? formatAppDateTime(startUtcPreview) : '—'} →{' '}
+              {endUtcPreview ? formatAppDateTime(endUtcPreview) : '—'}
+            </div>
+            <div className="text-graphite-500">
+              UTC API Payload: {startUtcPreview ? formatExplicitUtc(startUtcPreview) : '—'} →{' '}
+              {endUtcPreview ? formatExplicitUtc(endUtcPreview) : '—'}
+            </div>
           </div>
         )}
 

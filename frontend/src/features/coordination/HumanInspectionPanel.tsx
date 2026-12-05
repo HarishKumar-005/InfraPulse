@@ -9,7 +9,7 @@ import type {
   WorkPackageInspectionDecisionResponse,
   WorkPackageRead,
 } from '../../types/workPackage'
-import { formatUtcIso, workPackageStatusVisual } from './statusHelpers'
+import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
 
 interface EvidenceSlide {
   item: EvidenceItemRead
@@ -358,7 +358,7 @@ export function HumanInspectionPanel({
           <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
             WP {selectedWorkPackage.id} · {selectedWorkPackage.activity_code} ·{' '}
             {selectedWorkPackage.contractor_name} ·{' '}
-            {formatUtcIso(selectedWorkPackage.planned_start_at)}
+            {formatAppDateTime(selectedWorkPackage.planned_start_at)}
           </p>
         </div>
         <span
@@ -524,7 +524,7 @@ export function HumanInspectionPanel({
                     {activeSlide.item.content_type} · {activeSlide.item.width}×
                     {activeSlide.item.height}px · {formatBytes(activeSlide.item.size_bytes)}
                   </p>
-                  <p>Uploaded: {formatUtcIso(activeSlide.item.uploaded_at)}</p>
+                  <p>Uploaded: {formatAppDateTime(activeSlide.item.uploaded_at)}</p>
                   <p className="truncate">Uploader: {activeSlide.item.uploaded_by}</p>
                   <p className="truncate sm:col-span-2">
                     SHA-256: {activeSlide.item.sha256}
@@ -647,7 +647,7 @@ export function HumanInspectionPanel({
               >
                 <p className="font-semibold">
                   Decision recorded: {decisionSuccess.status} ({decisionSuccess.mutation_status}) at{' '}
-                  {formatUtcIso(decisionSuccess.transitioned_at)}.
+                  {formatAppDateTime(decisionSuccess.transitioned_at)}.
                 </p>
                 {decisionSuccess.downstream_readiness_updated.length > 0 && (
                   <p className="mt-1 tabular-nums-mono text-[11px]">
@@ -725,7 +725,7 @@ export function HumanInspectionPanel({
                       : 'REJECTED · REWORK_REQUIRED'}
                   </span>
                   <span className="tabular-nums-mono text-[11px] text-graphite-700">
-                    {formatUtcIso(latestDecision.decided_at)}
+                    {formatAppDateTime(latestDecision.decided_at)}
                   </span>
                 </div>
 
@@ -924,7 +924,7 @@ export function HumanInspectionPanel({
                       </span>{' '}
                       by {dec.inspector_name} ·{' '}
                       <span className="tabular-nums-mono text-graphite-700">
-                        {formatUtcIso(dec.decided_at)}
+                        {formatAppDateTime(dec.decided_at)}
                       </span>
                     </li>
                   ))}
@@ -1012,7 +1012,7 @@ export function HumanInspectionPanel({
                               )}
                             </div>
                             <span className="tabular-nums-mono text-[10px] text-graphite-700">
-                              {formatUtcIso(entry.occurred_at)}
+                              {formatAppDateTime(entry.occurred_at)}
                             </span>
                           </div>
                           <p className="mt-1 text-[12px] font-semibold text-graphite-900">

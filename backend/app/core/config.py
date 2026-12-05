@@ -2,10 +2,16 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy import URL
+
+from app.core.timezone import DEFAULT_APP_TIMEZONE, resolve_zoneinfo
+
+_REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
 PLACEHOLDER_JWT_PREFIXES = (
     "replace_with_",
@@ -19,7 +25,7 @@ class Settings(BaseSettings):
     """Typed environment configuration matching docs/ARCHITECTURE.md section 12."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(str(_REPO_ROOT_ENV), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=True,
@@ -30,16 +36,21 @@ class Settings(BaseSettings):
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     APP_LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    APP_TIMEZONE: str = DEFAULT_APP_TIMEZONE
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"]
     )
     FRONTEND_BASE_URL: str = "http://localhost:5173"
     API_BASE_URL: str = "http://localhost:8000/api/v1"
 
-    # Database
-    DATABASE_URL: str = (
-        "postgresql+psycopg://infrapulse:local_dev_password@localhost:5432/infrapulse"
-    )
+    # Database (runtime application role only — never bootstrap superuser or migrator)
+    APP_DB_HOST: str | None = None
+    APP_DB_PORT: int = Field(default=5432, ge=1, le=65535)
+    APP_DB_NAME: str | None = None
+    APP_DB_USER: str | None = None
+    APP_DB_PASSWORD: str | None = None
+    POSTGRES_DB: str = "infrapulse"
+    DATABASE_URL: str = ""
 
     # Authentication
     JWT_SECRET_KEY: str = "test-only-ephemeral-secret-not-for-production-use-32c"
@@ -85,6 +96,13 @@ class Settings(BaseSettings):
     VISION_MAX_CONCURRENCY: int = 2
     VISION_EXECUTION_PROVIDER: Literal["CPUExecutionProvider"] = "CPUExecutionProvider"
 
+    # Development-only demo seeding (CLI only; must stay disabled outside local dev)
+    DEMO_SEED_ENABLED: bool = False
+    DEMO_ADMIN_PASSWORD: str | None = None
+    DEMO_SUPERVISOR_PASSWORD: str | None = None
+    DEMO_ENGINEER_PASSWORD: str | None = None
+    DEMO_INSPECTOR_PASSWORD: str | None = None
+
     @property
     def ACCESS_TOKEN_EXPIRE_MINUTES(self) -> int:
         """Backward-compatible alias for JWT_ACCESS_TOKEN_EXPIRE_MINUTES."""
@@ -108,6 +126,12 @@ class Settings(BaseSettings):
             return [str(item).strip() for item in value if str(item).strip()]
         raise ValueError("Expected comma-separated string or list of strings.")
 
+    @field_validator("APP_TIMEZONE")
+    @classmethod
+    def _validate_app_timezone(cls, value: str) -> str:
+        resolved = resolve_zoneinfo(value)
+        return resolved.key
+
     @field_validator("JWT_SECRET_KEY")
     @classmethod
     def _validate_jwt_secret(cls, value: str) -> str:
@@ -117,6 +141,22 @@ class Settings(BaseSettings):
         return stripped
 
     def model_post_init(self, __context: object) -> None:
+        if not self.DATABASE_URL.strip():
+            if self.APP_DB_USER and self.APP_DB_PASSWORD:
+                db_name = (self.APP_DB_NAME or self.POSTGRES_DB or "infrapulse").strip()
+                db_host = (self.APP_DB_HOST or "localhost").strip()
+                self.DATABASE_URL = URL.create(
+                    "postgresql+psycopg",
+                    username=self.APP_DB_USER.strip(),
+                    password=self.APP_DB_PASSWORD,
+                    host=db_host,
+                    port=self.APP_DB_PORT,
+                    database=db_name,
+                ).render_as_string(hide_password=False)
+            else:
+                self.DATABASE_URL = (
+                    "postgresql+psycopg://infrapulse_runtime:local_dev_password@localhost:5432/infrapulse"
+                )
         if self.APP_ENV in ("staging", "production"):
             lowered = self.JWT_SECRET_KEY.lower()
             if any(lowered.startswith(prefix) for prefix in PLACEHOLDER_JWT_PREFIXES) or (

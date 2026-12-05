@@ -597,8 +597,8 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       screen.getByRole('button', { name: /submitting work request/i }),
     ).toBeDisabled()
 
-    const expectedStartIso = new Date('2026-12-08T10:00').toISOString()
-    const expectedEndIso = new Date('2026-12-08T14:00').toISOString()
+    const expectedStartIso = '2026-12-08T04:30:00.000Z'
+    const expectedEndIso = '2026-12-08T08:30:00.000Z'
     expect(submitSpy).toHaveBeenCalledWith(PROJECT_ID, {
       title: 'WP-NQ04-CABLE-099',
       description: null,
@@ -718,7 +718,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     ).toBeInTheDocument()
     expect(screen.getByText(/NONE \(BLOCKED\)/i)).toBeInTheDocument()
     expect(screen.getAllByText(/1\. Spatial Intersection/i)).toHaveLength(2)
-    expect(screen.getAllByText(/2\. Time-Window Overlap \(UTC\)/i)).toHaveLength(2)
+    expect(screen.getAllByText(/2\. Time-Window Overlap \(IST\)/i)).toHaveLength(2)
     expect(screen.getAllByText(/3\. Activity Compatibility/i)).toHaveLength(2)
     expect(screen.getByText(/Adjacent Unmapped Trench/i)).toBeInTheDocument()
     expect(

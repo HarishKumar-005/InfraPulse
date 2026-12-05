@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, func, select, text
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -36,6 +36,7 @@ from app.repositories.work_zone_repository import WorkZoneRepository
 from app.schemas.work_package import ReservationCancelRequest, WorkPackageCreateRequest
 from app.services.authorization_service import AuthorizationService
 from app.services.work_request_service import WorkRequestService
+from tests.db_cleanup import delete_test_audit_events
 
 POLY_ZONE_1 = {
     "type": "Polygon",
@@ -971,11 +972,8 @@ def test_concurrent_cancellation_and_work_request_submission_serialize_cleanly(
                 cleanup_s.execute(
                     delete(WorkZone).where(WorkZone.project_id == created_project_id)
                 )
-                cleanup_s.info["allow_test_audit_cleanup"] = True
-                cleanup_s.execute(text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'"))
-                cleanup_s.execute(
-                    delete(AuditEvent).where(AuditEvent.project_id == created_project_id)
-                )
+                cleanup_s.commit()
+                delete_test_audit_events(project_id=created_project_id)
                 cleanup_s.execute(
                     delete(UserProjectRole).where(
                         UserProjectRole.project_id == created_project_id

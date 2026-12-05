@@ -181,6 +181,7 @@ describe('AuditTrailPage', () => {
 
     expect(await screen.findByText(/AUDIT HISTORY — APPEND ONLY/i)).toBeInTheDocument()
     expect(await screen.findByText(/Showing 1–1 of 26 audit event\(s\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/2026-12-04 19:30:00 IST/i)).toBeInTheDocument()
     expect(screen.getByText(/Cycle 2 surface verified/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete|edit/i })).not.toBeInTheDocument()
 
@@ -193,12 +194,12 @@ describe('AuditTrailPage', () => {
       )
     })
 
-    // Typing a valid start date triggers a filtered fetch; adding an earlier end date shows error without firing a new fetch
+    // Typing a valid IST start date triggers a filtered fetch with exact UTC midnight-boundary conversion (2026-12-10 IST -> 2026-12-09T18:30:00.000Z)
     await user.type(screen.getByLabelText(/start date/i), '2026-12-10')
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(
         PROJECT_ID,
-        expect.objectContaining({ startDate: '2026-12-10T00:00:00Z' }),
+        expect.objectContaining({ startDate: '2026-12-09T18:30:00.000Z' }),
       )
     })
     const callsBeforeInvalidDate = listSpy.mock.calls.length

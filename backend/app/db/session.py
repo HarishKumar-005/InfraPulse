@@ -16,29 +16,60 @@ from app.core.config import get_settings
 
 
 def resolve_database_url(raw_url: str | None = None) -> str:
-    """Resolve DATABASE_URL consistently across Docker Compose and host execution.
+    """Resolve the least-privilege runtime DATABASE_URL across Compose and host execution.
 
-    Inside Docker Compose networking, ``db`` resolves via container DNS and the
-    configured URL is used unchanged. When running on the host (CLI, tests, or
-    Alembic) where ``db`` does not resolve, fall back to ``localhost`` and align
-    PostgreSQL credentials with ``POSTGRES_*`` environment/.env entries just as
-    docker-compose.yml does.
+    Never reads cluster bootstrap (``POSTGRES_USER`` / ``POSTGRES_PASSWORD``),
+    migration (``MIGRATOR_DB_*``), or test-administrator credentials. Inside Docker
+    Compose, ``db`` resolves via container DNS; on host runs (``pytest`` / CLI), ``db``
+    falls back cleanly to ``localhost`` while honoring ``APP_DB_*`` environment settings.
     """
-    base_url = raw_url or get_settings().DATABASE_URL
+    if raw_url:
+        base_url = raw_url
+    else:
+        env_url = os.getenv("DATABASE_URL", "").strip()
+        if env_url:
+            base_url = env_url
+        else:
+            settings = get_settings()
+            if settings.APP_DB_USER and settings.APP_DB_PASSWORD:
+                from sqlalchemy import URL
+
+                db_name = (
+                    os.getenv("APP_DB_NAME")
+                    or settings.APP_DB_NAME
+                    or os.getenv("POSTGRES_DB")
+                    or settings.POSTGRES_DB
+                    or "infrapulse"
+                ).strip()
+                dotenv_path = Path(__file__).resolve().parents[3] / ".env"
+                dotenv_vals = dotenv_values(dotenv_path) if dotenv_path.is_file() else {}
+                host_candidate = (
+                    os.getenv("APP_DB_HOST")
+                    or settings.APP_DB_HOST
+                    or "localhost"
+                ).strip()
+                if host_candidate == "db":
+                    try:
+                        socket.getaddrinfo("db", None)
+                    except OSError:
+                        host_candidate = "localhost"
+                _ = dotenv_vals  # Settings already loads .env; keep host-resolution clean.
+                return URL.create(
+                    "postgresql+psycopg",
+                    username=settings.APP_DB_USER.strip(),
+                    password=settings.APP_DB_PASSWORD,
+                    host=host_candidate,
+                    port=settings.APP_DB_PORT,
+                    database=db_name,
+                ).render_as_string(hide_password=False)
+            base_url = settings.DATABASE_URL
+
     parsed = make_url(base_url)
     if parsed.host == "db":
         try:
             socket.getaddrinfo("db", None)
         except OSError:
-            dotenv_path = Path(__file__).resolve().parents[3] / ".env"
-            dotenv_vals = dotenv_values(dotenv_path) if dotenv_path.is_file() else {}
-            env_map = {**dotenv_vals, **os.environ}
-            parsed = parsed.set(
-                host="localhost",
-                username=env_map.get("POSTGRES_USER") or parsed.username,
-                password=env_map.get("POSTGRES_PASSWORD") or parsed.password,
-                database=env_map.get("POSTGRES_DB") or parsed.database,
-            )
+            parsed = parsed.set(host="localhost")
             return parsed.render_as_string(hide_password=False)
     return base_url
 

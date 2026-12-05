@@ -18,7 +18,7 @@ import { ConflictResultCard } from './ConflictResultCard'
 import { DependencyReadinessPanel } from './DependencyReadinessPanel'
 import { EvidenceChecklistPanel } from './EvidenceChecklistPanel'
 import { HumanInspectionPanel } from './HumanInspectionPanel'
-import { formatUtcIso } from './statusHelpers'
+import { formatAppDateTime } from './statusHelpers'
 import { WorkPackagesAndReservationsPanel } from './WorkPackagesAndReservationsPanel'
 import {
   type AvailabilityPreviewContext,
@@ -318,8 +318,8 @@ export function CoordinationPage() {
           </div>
           {selectedWorkPackage && (
             <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
-              ACTIVE WINDOW: {formatUtcIso(selectedWorkPackage.planned_start_at)} →{' '}
-              {formatUtcIso(selectedWorkPackage.planned_end_at)}
+              ACTIVE WINDOW (IST): {formatAppDateTime(selectedWorkPackage.planned_start_at)} →{' '}
+              {formatAppDateTime(selectedWorkPackage.planned_end_at)}
             </p>
           )}
         </div>

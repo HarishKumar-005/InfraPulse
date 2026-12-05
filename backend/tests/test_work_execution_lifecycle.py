@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, func, select, text
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -43,6 +43,7 @@ from app.services.authorization_service import AuthorizationService
 from app.services.dependency_service import DependencyService
 from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
+from tests.db_cleanup import delete_test_audit_events
 
 POLY_ZONE = {
     "type": "Polygon",
@@ -1138,13 +1139,10 @@ def test_concurrent_start_vs_cancel_and_dependency_mutation(
                     delete(WorkPackage).where(WorkPackage.project_id == created_project_id)
                 )
                 cleanup.execute(delete(WorkZone).where(WorkZone.project_id == created_project_id))
-                cleanup.info["allow_test_audit_cleanup"] = True
-                cleanup.execute(text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'"))
-                cleanup.execute(
-                    delete(AuditEvent).where(
-                        (AuditEvent.project_id == created_project_id)
-                        | (AuditEvent.actor_user_id.in_(created_user_ids))
-                    )
+                cleanup.commit()
+                delete_test_audit_events(
+                    project_id=created_project_id,
+                    user_ids=created_user_ids,
                 )
                 cleanup.execute(
                     delete(UserProjectRole).where(UserProjectRole.project_id == created_project_id)

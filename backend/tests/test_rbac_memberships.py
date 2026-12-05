@@ -12,7 +12,7 @@ import jwt
 import pytest
 from fastapi import Depends, Query
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -49,6 +49,7 @@ from app.models.user import User
 from app.models.user_project_role import UserProjectRole
 from app.services.authorization_service import AuthorizationService
 from app.services.membership_service import MembershipService
+from tests.db_cleanup import delete_test_audit_events
 
 
 @pytest.fixture()
@@ -938,12 +939,9 @@ def test_concurrent_admin_deactivations_preserve_at_least_one_active_admin(
     finally:
         with SessionLocal() as cleanup_session:
             if created_project_id is not None:
-                cleanup_session.info["allow_test_audit_cleanup"] = True
-                cleanup_session.execute(
-                    text("SET LOCAL infrapulse.allow_test_audit_cleanup = 'on'")
-                )
-                cleanup_session.execute(
-                    delete(AuditEvent).where(AuditEvent.project_id == created_project_id)
+                delete_test_audit_events(
+                    project_id=created_project_id,
+                    user_ids=created_user_ids,
                 )
                 cleanup_session.execute(
                     delete(UserProjectRole).where(

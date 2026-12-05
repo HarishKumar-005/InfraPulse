@@ -73,18 +73,20 @@ services:
       context: .
       dockerfile: infrastructure/docker/backend.Dockerfile
     container_name: infrapulse-backend
-    env_file:
-      - path: .env
-        required: false
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_HOST: ${APP_HOST:-0.0.0.0}
       APP_PORT: ${APP_PORT:-8000}
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
       API_BASE_URL: ${API_BASE_URL:-http://localhost:8000/api/v1}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-infrapulse}:${POSTGRES_PASSWORD:-replace_with_local_postgres_password}@db:5432/${POSTGRES_DB:-infrapulse}
+      APP_DB_HOST: db
+      APP_DB_PORT: 5432
+      APP_DB_NAME: ${POSTGRES_DB:-infrapulse}
+      APP_DB_USER: ${APP_DB_USER:-infrapulse_runtime}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set in .env}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace_with_a_long_random_secret_at_least_32_characters}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
@@ -139,8 +141,12 @@ services:
     container_name: infrapulse-frontend
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+      VITE_APP_TIMEZONE: ${VITE_APP_TIMEZONE:-Asia/Kolkata}
       VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
       VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-&copy; OpenStreetMap contributors}
+      VITE_MAP_DEFAULT_LAT: ${VITE_MAP_DEFAULT_LAT:-13.0827}
+      VITE_MAP_DEFAULT_LNG: ${VITE_MAP_DEFAULT_LNG:-80.2707}
+      VITE_MAP_DEFAULT_ZOOM: ${VITE_MAP_DEFAULT_ZOOM:-12}
     ports:
       - "5173:5173"
     depends_on:

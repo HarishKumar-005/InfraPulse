@@ -1,3 +1,5 @@
+import { Alert, Badge, Button, Card, Select, Table } from '../../components/ui/Primitives'
+import { Icon } from '../../components/ui/Icon'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -22,7 +24,7 @@ export function ProjectsListPage() {
   return (
     <section
       aria-labelledby="projects-heading"
-      className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 lg:p-6"
+      className="atlas-page flex flex-1 flex-col"
     >
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
         <div>
@@ -48,50 +50,50 @@ export function ProjectsListPage() {
           >
             Status filter
           </label>
-          <select
+          <Select
             id="project-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | '')}
-            className="mt-1 min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] text-graphite-900 lg:min-h-8"
+            className="mt-1 min-h-11 rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] text-graphite-900 lg:min-h-8"
           >
             <option value="">All statuses</option>
             <option value="ACTIVE">ACTIVE</option>
             <option value="ARCHIVED">ARCHIVED</option>
-          </select>
+          </Select>
         </div>
       </header>
 
       {projectsQuery.isPending && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
+          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
         >
           Loading authorised projects...
-        </div>
+        </Alert>
       )}
 
       {projectsQuery.isError && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4"
+          className="rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4"
         >
           <p className="text-[14px] font-medium text-hazard-crimson-700">
             {projectsQuery.error instanceof ApiError
               ? projectsQuery.error.message
               : 'Unable to load authorised projects.'}
           </p>
-          <button
+          <Button
             type="button"
             onClick={() => void projectsQuery.refetch()}
-            className="mt-3 inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0"
+            variant="primary" className="mt-3"
           >
             Retry
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       {projectsQuery.isSuccess && projectsQuery.data.items.length === 0 && (
-        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-6 text-[14px] text-graphite-700">
+        <Card className="rounded-record border border-line-300 bg-drafting-0 p-6 text-[14px] text-graphite-700">
           <h2 className="text-[16px] font-semibold text-graphite-900">
             No Authorised Projects
           </h2>
@@ -99,17 +101,17 @@ export function ProjectsListPage() {
             You do not currently hold an active project membership matching this filter. Ask a
             Project Administrator to assign your membership.
           </p>
-        </div>
+        </Card>
       )}
 
       {projectsQuery.isSuccess && projectsQuery.data.items.length > 0 && (
-        <div
+        <Card
           tabIndex={0}
           role="region"
           aria-labelledby="projects-table-caption"
-          className="membership-table-wrapper rounded-[6px] border border-line-300 bg-drafting-0"
+          className="membership-table-wrapper rounded-record border border-line-300 bg-drafting-0"
         >
-          <table className="membership-table text-left text-[13px]">
+          <Table className="membership-table text-left text-[13px]">
             <caption id="projects-table-caption" className="visually-hidden">
               Projects accessible to the signed-in user
             </caption>
@@ -144,19 +146,19 @@ export function ProjectsListPage() {
                   </th>
                   <td data-label="Status" className="px-4 py-3">
                     {project.status === 'ACTIVE' ? (
-                      <span className="inline-block rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                      <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
                         ACTIVE
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-500">
+                      <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
                         ARCHIVED
-                      </span>
+                      </Badge>
                     )}
                   </td>
                   <td data-label="My Role" className="px-4 py-3">
-                    <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[11px] font-medium text-graphite-900">
+                    <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[12px] font-medium text-graphite-900">
                       {project.my_role_code}
-                    </span>
+                    </Badge>
                   </td>
                   <td data-label="Active Contractors" className="px-4 py-3 tabular-nums-mono text-graphite-900">
                     {project.active_contractor_count}
@@ -167,16 +169,17 @@ export function ProjectsListPage() {
                   <td data-label="Actions" className="px-4 py-3 text-right">
                     <Link
                       to={`/projects/${project.id}`}
-                      className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+                      className="ui-button ui-button--outline project-open-link"
                     >
                       Open project
+                      <Icon name="arrow" />
                     </Link>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </Table>
+        </Card>
       )}
     </section>
   )

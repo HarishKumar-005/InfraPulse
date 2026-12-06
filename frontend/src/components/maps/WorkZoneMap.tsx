@@ -2,6 +2,7 @@ import { L } from './leafletGlobal'
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 import { useEffect, useRef } from 'react'
+import { mapColor } from './mapTheme'
 import { MapContainer, TileLayer, useMap } from 'react-leaflet'
 import {
   MAP_ATTRIBUTION,
@@ -40,59 +41,59 @@ function styleForZone(
 ): L.PathOptions {
   if (isConflict) {
     return {
-      color: '#A8323A',
+      color: mapColor('hazard-crimson-700', '#A12E40'),
       weight: isSelected ? 4 : 3,
       dashArray: '2 4',
       opacity: 1,
-      fillColor: '#F5E6E6',
+      fillColor: mapColor('hazard-crimson-100', '#FBECEF'),
       fillOpacity: isSelected ? 0.34 : 0.24,
     }
   }
   if (isBlocked) {
     return {
-      color: '#4E5962',
+      color: mapColor('graphite-700', '#52616A'),
       weight: isSelected ? 3.5 : 2.5,
       dashArray: '6 3 1 3',
       opacity: 1,
-      fillColor: '#E9E7DF',
+      fillColor: mapColor('survey-50', '#EAEDEB'),
       fillOpacity: isSelected ? 0.3 : 0.2,
     }
   }
   switch (status) {
     case 'ACTIVE':
       return {
-        color: '#315A73',
+        color: mapColor('survey-blue-700', '#245D78'),
         weight: isSelected ? 4 : 2.5,
         opacity: 1,
-        fillColor: '#E5EDF1',
+        fillColor: mapColor('survey-blue-100', '#E7F0F5'),
         fillOpacity: isSelected ? 0.3 : 0.18,
       }
     case 'SUSPENDED':
       return {
-        color: '#A34F2B',
+        color: mapColor('fault-rust-700', '#994619'),
         weight: isSelected ? 3.5 : 2.5,
         dashArray: '6 3 1 3',
         opacity: 1,
-        fillColor: '#F5EAE4',
+        fillColor: mapColor('fault-rust-100', '#FFF0E5'),
         fillOpacity: isSelected ? 0.28 : 0.14,
       }
     case 'ARCHIVED':
       return {
-        color: '#78838B',
+        color: mapColor('graphite-500', '#5D6C74'),
         weight: isSelected ? 2.5 : 1.5,
         dashArray: '2 4',
         opacity: 0.75,
-        fillColor: '#E9E7DF',
+        fillColor: mapColor('survey-50', '#EAEDEB'),
         fillOpacity: 0.08,
       }
     case 'DRAFT':
     default:
       return {
-        color: '#78838B',
+        color: mapColor('graphite-500', '#5D6C74'),
         weight: isSelected ? 3.5 : 2,
         dashArray: '8 5',
         opacity: 1,
-        fillColor: '#78838B',
+        fillColor: mapColor('graphite-500', '#5D6C74'),
         fillOpacity: isSelected ? 0.22 : 0.12,
       }
   }
@@ -247,10 +248,10 @@ function WorkZoneMapController({
       const previewLayer = L.geoJSON(pendingNewGeometry, {
         pmIgnore: true,
         style: {
-          color: '#315A73',
+          color: mapColor('survey-blue-700', '#245D78'),
           weight: 2.5,
           dashArray: '6 4',
-          fillColor: '#E5EDF1',
+          fillColor: mapColor('survey-blue-100', '#E7F0F5'),
           fillOpacity: 0.25,
         },
       })
@@ -301,10 +302,10 @@ function WorkZoneMapController({
     const editableGeoLayer = L.geoJSON(editingZone, {
       pmIgnore: false,
       style: {
-        color: '#315A73',
+        color: mapColor('survey-blue-700', '#245D78'),
         weight: 3,
         dashArray: '6 4',
-        fillColor: '#E5EDF1',
+        fillColor: mapColor('survey-blue-100', '#E7F0F5'),
         fillOpacity: 0.28,
       },
     })
@@ -357,10 +358,18 @@ function WorkZoneMapController({
   useEffect(() => {
     return () => {
       map.pm.disableDraw()
-      map.pm.disableGlobalEditMode()
+      // Geoman installs its global edit listeners only when that mode is enabled.
+      if (map.pm.globalEditModeEnabled()) {
+        map.pm.disableGlobalEditMode()
+      }
       persistedGroupRef.current?.clearLayers().remove()
       previewGroupRef.current?.clearLayers().remove()
       editGroupRef.current?.clearLayers().remove()
+      // StrictMode replays effects after cleanup. Never reuse detached groups.
+      persistedGroupRef.current = null
+      previewGroupRef.current = null
+      editGroupRef.current = null
+      hasFittedInitialRef.current = false
     }
   }, [map])
 
@@ -369,11 +378,11 @@ function WorkZoneMapController({
 
 export function WorkZoneMap(props: WorkZoneMapProps) {
   return (
-    <div className="relative h-full min-h-[420px] w-full flex-1 overflow-hidden bg-survey-50">
+    <div className="map-frame h-full min-h-[420px] w-full flex-1 bg-survey-50">
       <MapContainer
         center={[MAP_DEFAULT_CENTER[0], MAP_DEFAULT_CENTER[1]]}
         zoom={MAP_DEFAULT_ZOOM}
-        className="h-full min-h-[420px] w-full z-0"
+        className="h-full min-h-[420px] w-full flex-1 z-0"
         scrollWheelZoom
       >
         <TileLayer url={MAP_TILE_URL} attribution={MAP_ATTRIBUTION} />
@@ -383,7 +392,7 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
       {/* Accessible cartographic legend following DESIGN.md section 6 */}
       <div
         aria-label="Work-zone cartographic legend"
-        className="pointer-events-auto absolute bottom-3 left-3 z-[400] flex flex-wrap items-center gap-3 rounded-[4px] border border-line-300 bg-drafting-0/95 px-3 py-2 text-[11px] font-medium text-graphite-900"
+        className="map-legend font-medium text-graphite-900"
       >
         <span className="inline-flex items-center gap-1.5">
           <span

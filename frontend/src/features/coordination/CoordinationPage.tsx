@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Card } from '../../components/ui/Primitives'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -148,13 +149,13 @@ export function CoordinationPage() {
   if (!isValidProjectUuid) {
     return (
       <section aria-labelledby="coord-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
           <h1 id="coord-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
           <Link
             to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
           >
             Return to projects
           </Link>
@@ -166,12 +167,12 @@ export function CoordinationPage() {
   if (projectQuery.isPending) {
     return (
       <section aria-label="Loading coordination workspace" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
+          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
         >
           Loading coordination workspace...
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -181,9 +182,9 @@ export function CoordinationPage() {
     const statusCode = err instanceof ApiError ? err.status : 0
     return (
       <section aria-labelledby="coord-error-heading" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="alert"
-          className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {statusCode === 403
@@ -201,21 +202,21 @@ export function CoordinationPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             <Link
               to="/projects"
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
             >
               Return to projects
             </Link>
             {statusCode !== 403 && statusCode !== 404 && (
-              <button
+              <Button
                 type="button"
                 onClick={() => void projectQuery.refetch()}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0"
+                variant="primary"
               >
                 Retry
-              </button>
+              </Button>
             )}
           </div>
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -303,21 +304,21 @@ export function CoordinationPage() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-survey-50">
       {/* Compact coordination workspace top bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-300 bg-paper-100 px-4 py-3">
+      <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Coordination Workspace · {project.name}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
               Reservations, Conflicts &amp; Dependencies
             </h1>
-            <span className="tabular-nums-mono rounded-[2px] border border-line-300 bg-drafting-0 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+            <Badge className="tabular-nums-mono rounded-badge border border-line-300 bg-drafting-0 px-2 py-0.5 text-[12px] font-semibold text-graphite-700">
               ROLE: {project.my_role_code}
-            </span>
+            </Badge>
           </div>
           {selectedWorkPackage && (
-            <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
+            <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
               ACTIVE WINDOW (IST): {formatAppDateTime(selectedWorkPackage.planned_start_at)} →{' '}
               {formatAppDateTime(selectedWorkPackage.planned_end_at)}
             </p>
@@ -325,28 +326,28 @@ export function CoordinationPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
             onClick={() => setFitRequestKey((k) => k + 1)}
             disabled={zones.length === 0}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+            variant="secondary"
           >
             Fit all zones
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
             onClick={() => setMobilePanelOpen((prev) => !prev)}
             aria-expanded={mobilePanelOpen}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-3 text-[12px] font-semibold text-survey-blue-700 lg:hidden"
+            variant="outline" className="min-[1400px]:hidden"
           >
             {mobilePanelOpen ? 'Collapse Controls' : 'Open Controls'}
-          </button>
+          </Button>
 
           {project.my_permissions.includes('audit:read') && (
             <Link
               to={`/projects/${project.id}/audit`}
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 text-[12px] font-semibold text-survey-blue-700 hover:opacity-95 lg:min-h-8"
+              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[12px] font-semibold text-survey-blue-700 hover:opacity-95 lg:min-h-8"
             >
               Audit trail
             </Link>
@@ -355,7 +356,7 @@ export function CoordinationPage() {
           {project.my_permissions.includes('work_zone:read') && (
             <Link
               to={`/projects/${project.id}/work-zones`}
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
             >
               Work zones map
             </Link>
@@ -363,7 +364,7 @@ export function CoordinationPage() {
 
           <Link
             to={`/projects/${project.id}`}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
           >
             Back to project
           </Link>
@@ -371,51 +372,51 @@ export function CoordinationPage() {
       </header>
 
       {project.status === 'ARCHIVED' && (
-        <div
+        <Alert
           role="status"
           className="border-b border-line-300 bg-survey-50 px-4 py-2 text-[13px] text-graphite-700"
         >
           Archived project read-only mode: work packages, reservations, and task dependencies can
           be inspected, while new work requests, cancellations, and dependency changes are locked.
-        </div>
+        </Alert>
       )}
 
       {/* Map + table main column and right inspector drawer */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
+      <div className="coordination-layout">
         <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
           {zonesQuery.isError && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
             >
               <p className="font-semibold">Unable to load work-zone map geometry</p>
-              <button
+              <Button
                 type="button"
                 onClick={() => void zonesQuery.refetch()}
-                className="mt-2 inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 lg:min-h-8"
+                variant="danger-outline" className="mt-2"
               >
                 Retry map zones
-              </button>
-            </div>
+              </Button>
+            </Alert>
           )}
 
-          <div className="overflow-hidden rounded-[6px] border border-line-300 bg-drafting-0">
+          <Card className="overflow-hidden rounded-record border border-line-300 bg-drafting-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 bg-paper-100 px-3 py-2 text-[12px]">
               <span className="font-semibold text-graphite-900">
                 Geospatial Context ({zones.length} work zone{zones.length === 1 ? '' : 's'})
               </span>
-              <span className="tabular-nums-mono text-[11px] text-graphite-700">
+              <span className="tabular-nums-mono text-[12px] text-graphite-700">
                 SRID 4326 · Persisted Zone Boundaries
               </span>
             </div>
 
             {zonesQuery.isPending ? (
-              <div
+              <Alert
                 role="status"
                 className="flex min-h-[340px] items-center justify-center bg-survey-50 text-[13px] text-graphite-700"
               >
                 Loading map boundaries...
-              </div>
+              </Alert>
             ) : (
               <div className="min-h-[360px] lg:min-h-[420px]">
                 <WorkZoneMap
@@ -442,7 +443,7 @@ export function CoordinationPage() {
                 />
               </div>
             )}
-          </div>
+          </Card>
 
           <WorkPackagesAndReservationsPanel
             projectId={project.id}
@@ -488,10 +489,17 @@ export function CoordinationPage() {
         <aside
           aria-label="Coordination controls and diagnostics"
           className={[
-            'w-full min-w-0 shrink-0 flex-col gap-4 overflow-y-auto border-t border-line-300 bg-paper-100 p-4 lg:flex lg:w-[440px] lg:border-t-0 lg:border-l',
+            'workbench w-full min-w-0 flex-col gap-4 border-t border-line-300 min-[1400px]:flex min-[1400px]:border-t-0 min-[1400px]:border-l',
             mobilePanelOpen ? 'flex' : 'hidden',
           ].join(' ')}
         >
+          <div className="workbench-context">
+            <p>PACKAGE WORKBENCH</p>
+            <strong>{selectedWorkPackage?.title ?? 'Select a work package'}</strong>
+            <nav className="workflow-links" aria-label="Package sections">
+              <a href="#package-planning">01 Plan</a><a href="#package-readiness">02 Readiness</a><a href="#package-evidence">03 Evidence</a>
+            </nav>
+          </div>
           {(latestSubmission || latestPreview) && (
             <ConflictResultCard
               submission={latestSubmission}
@@ -507,47 +515,53 @@ export function CoordinationPage() {
             />
           )}
 
-          {canSubmitWorkRequest ? (
-            <WorkRequestFormPanel
+          <div id="package-planning">
+            {canSubmitWorkRequest ? (
+              <WorkRequestFormPanel
+                projectId={project.id}
+                activeZones={activeZones}
+                activeActivities={activeActivities}
+                activitiesLoading={activitiesQuery.isPending}
+                activitiesError={activitiesQuery.isError ? activitiesQuery.error : null}
+                onRetryActivities={() => void activitiesQuery.refetch()}
+                onPreviewed={handlePreviewed}
+                onSubmitted={handleSubmitted}
+              />
+            ) : (
+              <Card className="rounded-record border border-line-300 bg-drafting-0 p-4 text-[13px] text-graphite-700">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
+                  Work Request Submission
+                </p>
+                <p className="mt-1">
+                  {project.status === 'ARCHIVED'
+                    ? 'Work-request submission is locked because this project is ARCHIVED.'
+                    : `Work requests can only be submitted by CONTRACTOR_SUPERVISOR users. Your active role is ${project.my_role_code}.`}
+                </p>
+              </Card>
+            )}
+
+          </div>
+          <div id="package-readiness">
+            <DependencyReadinessPanel
+              key={effectiveSelectedWpId ?? 'none'}
               projectId={project.id}
-              activeZones={activeZones}
-              activeActivities={activeActivities}
-              activitiesLoading={activitiesQuery.isPending}
-              activitiesError={activitiesQuery.isError ? activitiesQuery.error : null}
-              onRetryActivities={() => void activitiesQuery.refetch()}
-              onPreviewed={handlePreviewed}
-              onSubmitted={handleSubmitted}
+              selectedWorkPackage={selectedWorkPackage}
+              allWorkPackages={allPackages}
+              canManageDependencies={canManageDependencies}
+              onSelectWorkPackage={handleInspectPackage}
             />
-          ) : (
-            <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4 text-[13px] text-graphite-700">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
-                Work Request Submission
-              </p>
-              <p className="mt-1">
-                {project.status === 'ARCHIVED'
-                  ? 'Work-request submission is locked because this project is ARCHIVED.'
-                  : `Work requests can only be submitted by CONTRACTOR_SUPERVISOR users. Your active role is ${project.my_role_code}.`}
-              </p>
-            </div>
-          )}
 
-          <DependencyReadinessPanel
-            key={effectiveSelectedWpId ?? 'none'}
-            projectId={project.id}
-            selectedWorkPackage={selectedWorkPackage}
-            allWorkPackages={allPackages}
-            canManageDependencies={canManageDependencies}
-            onSelectWorkPackage={handleInspectPackage}
-          />
-
-          <EvidenceChecklistPanel
-            key={`ev-${effectiveSelectedWpId ?? 'none'}`}
-            projectId={project.id}
-            isProjectActive={isProjectActive}
-            myRoleCode={project.my_role_code}
-            currentUserId={user?.id ?? null}
-            selectedWorkPackage={selectedWorkPackage}
-          />
+          </div>
+          <div id="package-evidence">
+            <EvidenceChecklistPanel
+              key={`ev-${effectiveSelectedWpId ?? 'none'}`}
+              projectId={project.id}
+              isProjectActive={isProjectActive}
+              myRoleCode={project.my_role_code}
+              currentUserId={user?.id ?? null}
+              selectedWorkPackage={selectedWorkPackage}
+            />
+          </div>
         </aside>
       </div>
     </div>

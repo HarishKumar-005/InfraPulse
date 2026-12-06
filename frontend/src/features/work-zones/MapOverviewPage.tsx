@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Card, Select } from '../../components/ui/Primitives'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -47,7 +48,7 @@ export function MapOverviewPage() {
       aria-label="Geospatial map canvas"
       className="flex min-h-[540px] min-w-0 flex-1 flex-col bg-survey-50"
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-300 bg-paper-100 px-4 py-3">
+      <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
             Work-Zone Coordination Canvas
@@ -67,44 +68,44 @@ export function MapOverviewPage() {
               >
                 Project
               </label>
-              <select
+              <Select
                 id="map-overview-project-select"
                 value={activeProjectId}
                 onChange={(e) => {
                   setSelectedProjectId(e.target.value)
                   setSelectedZoneId(null)
                 }}
-                className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+                className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
               >
                 {projects.map((project) => (
                   <option key={project.id} value={project.id}>
                     {project.name} ({project.status})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
 
-          <button
+          <Button
             type="button"
             disabled={zones.length === 0}
             onClick={() => setFitRequestKey((k) => k + 1)}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+            variant="secondary"
           >
             Fit all zones
-          </button>
+          </Button>
 
           {activeProject ? (
             <>
               <Link
                 to={`/projects/${activeProject.id}/work-zones`}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
+                className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
               >
                 Manage Work Zones
               </Link>
               <Link
                 to={`/projects/${activeProject.id}/coordination`}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+                className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
               >
                 Coordination
               </Link>
@@ -112,7 +113,7 @@ export function MapOverviewPage() {
           ) : (
             <Link
               to="/projects"
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
+              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
             >
               Open Projects
             </Link>
@@ -121,22 +122,22 @@ export function MapOverviewPage() {
       </header>
 
       {(projectsQuery.isError || zonesQuery.isError) && (
-        <div
+        <Alert
           role="alert"
-          className="mx-4 mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12px] text-hazard-crimson-700"
+          className="mx-4 mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12px] text-hazard-crimson-700"
         >
           Unable to load project work zones right now. The Chennai base map remains interactive below.
-        </div>
+        </Alert>
       )}
 
       {selectedZone && (
-        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[12px]">
+        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[12px]">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-graphite-900">{selectedZone.properties.name}</span>
-            <span className="rounded-[2px] border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
+            <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
               {selectedZone.properties.status}
-            </span>
-            <span className="tabular-nums-mono text-[11px] text-graphite-700">
+            </Badge>
+            <span className="tabular-nums-mono text-[12px] text-graphite-700">
               Updated {formatAppDateTime(selectedZone.properties.updated_at)}
             </span>
           </div>
@@ -152,7 +153,7 @@ export function MapOverviewPage() {
       )}
 
       <div className="relative flex min-h-[460px] min-w-0 flex-1 flex-col p-4">
-        <div className="flex min-h-[440px] min-w-0 flex-1 flex-col overflow-hidden rounded-[6px] border border-line-300 bg-drafting-0">
+        <Card className="flex min-h-[440px] min-w-0 flex-1 flex-col overflow-hidden rounded-record border border-line-300 bg-drafting-0">
           <WorkZoneMap
             zones={zones}
             selectedZoneId={selectedZoneId}
@@ -164,7 +165,7 @@ export function MapOverviewPage() {
             onDraftGeometryCaptured={NOOP_GEOMETRY_HANDLER}
             onEditedGeometryChange={NOOP_GEOMETRY_HANDLER}
           />
-        </div>
+        </Card>
       </div>
     </section>
   )

@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Card, Input, Select } from '../../components/ui/Primitives'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -151,7 +152,7 @@ export function AuditTrailPage() {
   if (!isValidProjectUuid) {
     return (
       <section aria-labelledby="audit-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
           <h1 id="audit-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
@@ -160,7 +161,7 @@ export function AuditTrailPage() {
           </p>
           <Link
             to="/projects"
-            className="mt-3 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+            className="mt-3 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
           >
             Back to projects
           </Link>
@@ -171,11 +172,11 @@ export function AuditTrailPage() {
 
   if (projectQuery.isPending) {
     return (
-      <div className="p-4 lg:p-6" role="status" aria-live="polite">
-        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-6 text-[14px] text-graphite-700">
+      <Alert className="p-4 lg:p-6" role="status" aria-live="polite">
+        <Card className="rounded-record border border-line-300 bg-drafting-0 p-6 text-[14px] text-graphite-700">
           Loading project Audit Trail...
-        </div>
-      </div>
+        </Card>
+      </Alert>
     )
   }
 
@@ -184,7 +185,7 @@ export function AuditTrailPage() {
     const isForbidden = err instanceof ApiError && err.status === 403
     return (
       <section aria-labelledby="audit-access-error" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5">
           <h1 id="audit-access-error" className="text-[20px] font-semibold text-graphite-900">
             {isForbidden ? 'Audit Trail Restricted' : 'Unable to Load Project'}
           </h1>
@@ -193,7 +194,7 @@ export function AuditTrailPage() {
           </p>
           <Link
             to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
           >
             Return to projects
           </Link>
@@ -207,7 +208,7 @@ export function AuditTrailPage() {
   if (!canReadAudit) {
     return (
       <section aria-labelledby="audit-forbidden-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5">
           <h1 id="audit-forbidden-heading" className="text-[20px] font-semibold text-graphite-900">
             Audit Trail Restricted (403)
           </h1>
@@ -220,7 +221,7 @@ export function AuditTrailPage() {
           </p>
           <Link
             to={`/projects/${project.id}`}
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
           >
             Back to project
           </Link>
@@ -245,17 +246,17 @@ export function AuditTrailPage() {
   return (
     <section
       aria-labelledby="audit-trail-heading"
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-survey-50 p-4 lg:p-6"
+      className="atlas-page flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-[6px] border border-line-300 bg-paper-100 p-4">
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-record border border-line-300 bg-paper-100 p-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-[2px] border border-graphite-900 bg-drafting-0 px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-900">
+            <Badge className="rounded-badge border border-graphite-900 bg-drafting-0 px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-900">
               AUDIT HISTORY — APPEND ONLY
-            </span>
-            <span className="rounded-[2px] border border-line-300 bg-drafting-0 px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
+            </Badge>
+            <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
               ROLE: {project.my_role_code}
-            </span>
+            </Badge>
           </div>
           <h1
             id="audit-trail-heading"
@@ -272,13 +273,13 @@ export function AuditTrailPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={`/projects/${project.id}/coordination`}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-9"
+            className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-9"
           >
             Coordination workspace
           </Link>
           <Link
             to={`/projects/${project.id}`}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
+            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
           >
             Back to project
           </Link>
@@ -286,22 +287,22 @@ export function AuditTrailPage() {
       </header>
 
       {/* Filter Bar */}
-      <div
+      <Card
         aria-label="Audit trail filters"
-        className="grid grid-cols-1 gap-3 rounded-[6px] border border-line-300 bg-drafting-0 p-4 sm:grid-cols-2 lg:grid-cols-6"
+        className="grid grid-cols-1 gap-3 rounded-record border border-line-300 bg-drafting-0 p-4 sm:grid-cols-2 xl:grid-cols-3"
       >
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-wp" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-wp" className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             Work Package
           </label>
-          <select
+          <Select
             id="audit-filter-wp"
             value={workPackageFilter}
             onChange={(e) => {
               setWorkPackageFilter(e.target.value)
               setOffset(0)
             }}
-            className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
+            className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
           >
             <option value="">All work packages</option>
             {(workPackagesQuery.data?.items ?? []).map((wp) => (
@@ -309,21 +310,21 @@ export function AuditTrailPage() {
                 {wp.title} ({wp.status})
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-action" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-action" className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             Action
           </label>
-          <select
+          <Select
             id="audit-filter-action"
             value={actionFilter}
             onChange={(e) => {
               setActionFilter(e.target.value)
               setOffset(0)
             }}
-            className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
+            className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
           >
             <option value="">All actions</option>
             {availableActions.map((act) => (
@@ -331,21 +332,21 @@ export function AuditTrailPage() {
                 {act}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-actor" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-actor" className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             Actor
           </label>
-          <select
+          <Select
             id="audit-filter-actor"
             value={actorFilter}
             onChange={(e) => {
               setActorFilter(e.target.value)
               setOffset(0)
             }}
-            className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
+            className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
           >
             <option value="">All actors</option>
             {actorOptions.map((opt) => (
@@ -353,14 +354,14 @@ export function AuditTrailPage() {
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-submission" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-submission" className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             Submission ID
           </label>
-          <input
+          <Input
             id="audit-filter-submission"
             type="text"
             value={submissionFilterInput}
@@ -369,15 +370,15 @@ export function AuditTrailPage() {
               setSubmissionFilterInput(e.target.value)
               setOffset(0)
             }}
-            className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
+            className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
           />
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-start" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-start" className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             Start Date (IST)
           </label>
-          <input
+          <Input
             id="audit-filter-start"
             type="date"
             value={startDateInput}
@@ -385,16 +386,16 @@ export function AuditTrailPage() {
               setStartDateInput(e.target.value)
               setOffset(0)
             }}
-            className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
+            className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
           />
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-end" className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-end" className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             End Date (IST)
           </label>
           <div className="flex gap-2">
-            <input
+            <Input
               id="audit-filter-end"
               type="date"
               value={endDateInput}
@@ -402,89 +403,89 @@ export function AuditTrailPage() {
                 setEndDateInput(e.target.value)
                 setOffset(0)
               }}
-              className="min-h-11 min-w-0 flex-1 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
+              className="min-h-11 min-w-0 flex-1 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-9"
             />
-            <button
+            <Button
               type="button"
               onClick={handleResetFilters}
-              className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] border border-line-300 bg-paper-100 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
+              variant="secondary" className="shrink-0"
             >
               Reset
-            </button>
+            </Button>
           </div>
         </div>
-      </div>
+      </Card>
 
       {filterValidationError && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
         >
           {filterValidationError}
-        </div>
+        </Alert>
       )}
 
       {auditQuery.isPending && filterValidationError === null && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[6px] border border-line-300 bg-drafting-0 p-6 text-center text-[14px] text-graphite-700"
+          className="rounded-record border border-line-300 bg-drafting-0 p-6 text-center text-[14px] text-graphite-700"
         >
           Loading chronological audit events...
-        </div>
+        </Alert>
       )}
 
       {auditQuery.isError && (
-        <div
+        <Alert
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
         >
           <span>
             {auditQuery.error instanceof ApiError
               ? auditQuery.error.message
               : 'Unable to retrieve project audit events.'}
           </span>
-          <button
+          <Button
             type="button"
             onClick={() => void auditQuery.refetch()}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 lg:min-h-9"
+            variant="danger-outline"
           >
             Retry
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       {!auditQuery.isPending && !auditQuery.isError && filterValidationError === null && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-700">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-700">
             <span className="tabular-nums-mono">
               Showing {rangeStart}–{rangeEnd} of {total} audit event(s)
             </span>
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
                 disabled={!hasPrev}
                 onClick={() => setOffset((prev) => Math.max(0, prev - DEFAULT_PAGE_SIZE))}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+                variant="secondary"
               >
                 Previous
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={!hasNext}
                 onClick={() => setOffset((prev) => prev + DEFAULT_PAGE_SIZE)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+                variant="secondary"
               >
                 Next
-              </button>
+              </Button>
             </div>
           </div>
 
           {items.length === 0 ? (
-            <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-6 text-center text-[14px] text-graphite-700">
+            <Card className="rounded-record border border-line-300 bg-drafting-0 p-6 text-center text-[14px] text-graphite-700">
               No audit events matched the selected filters.
-            </div>
+            </Card>
           ) : (
-            <ol className="flex flex-col gap-2.5" aria-label="Audit events list">
+            <ol className="audit-ledger flex flex-col gap-2.5" aria-label="Audit events list">
               {items.map((ev) => {
                 const wpTitle = ev.work_package_id
                   ? workPackageTitleById.get(ev.work_package_id)
@@ -492,23 +493,23 @@ export function AuditTrailPage() {
                 return (
                   <li
                     key={ev.id}
-                    className="rounded-[6px] border border-line-300 bg-drafting-0 p-3.5"
+                    className="rounded-record border border-line-300 bg-drafting-0 p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-block rounded-[2px] border px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold ${actionBadgeClasses(ev.action)}`}
+                        <Badge
+                          className={`inline-block rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold ${actionBadgeClasses(ev.action)}`}
                         >
                           {ev.action}
-                        </span>
+                        </Badge>
                         {(ev.previous_status || ev.new_status) && (
-                          <span className="rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-900">
+                          <Badge className="rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-900">
                             {ev.previous_status ? `${ev.previous_status} → ` : ''}
                             {ev.new_status ?? ''}
-                          </span>
+                          </Badge>
                         )}
                       </div>
-                      <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                      <span className="tabular-nums-mono text-[12px] text-graphite-700">
                         {formatAppDateTime(ev.occurred_at)}
                       </span>
                     </div>
@@ -517,33 +518,33 @@ export function AuditTrailPage() {
                       {ev.summary}
                     </p>
 
-                    <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 rounded-[4px] border border-line-200 bg-survey-50 p-2.5 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
                       <div>
                         <span className="font-semibold text-graphite-700">Actor: </span>
                         <span className="text-graphite-900">
                           {ev.actor_display_name ?? 'System / Unavailable'}
                         </span>
                         {ev.actor_role_code && (
-                          <span className="ml-1 tabular-nums-mono text-[11px] text-graphite-700">
+                          <span className="ml-1 tabular-nums-mono text-[12px] text-graphite-700">
                             ({ev.actor_role_code})
                           </span>
                         )}
                         {ev.actor_user_id && (
-                          <span className="ml-1 break-all tabular-nums-mono text-[10px] text-graphite-500">
+                          <span className="ml-1 break-all tabular-nums-mono text-[12px] text-graphite-500">
                             · {ev.actor_user_id}
                           </span>
                         )}
                       </div>
                       <div>
                         <span className="font-semibold text-graphite-700">Target: </span>
-                        <span className="tabular-nums-mono text-[11px] text-graphite-900">
+                        <span className="tabular-nums-mono text-[12px] text-graphite-900">
                           {ev.entity_type}
                           {ev.entity_id ? ` · ${ev.entity_id}` : ''}
                         </span>
                       </div>
                       <div>
                         <span className="font-semibold text-graphite-700">Request ID: </span>
-                        <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                        <span className="tabular-nums-mono text-[12px] text-graphite-700">
                           {ev.request_id ?? 'Unavailable'}
                         </span>
                       </div>
@@ -552,14 +553,14 @@ export function AuditTrailPage() {
                           <span className="font-semibold text-graphite-700">Work Package: </span>
                           <span className="text-graphite-900">
                             {wpTitle ? `${wpTitle} · ` : ''}
-                            <span className="tabular-nums-mono text-[11px]">{ev.work_package_id}</span>
+                            <span className="tabular-nums-mono text-[12px]">{ev.work_package_id}</span>
                           </span>
                         </div>
                       )}
                       {ev.submission_id && (
                         <div>
                           <span className="font-semibold text-graphite-700">Submission ID: </span>
-                          <span className="break-all tabular-nums-mono text-[11px] text-graphite-900">
+                          <span className="break-all tabular-nums-mono text-[12px] text-graphite-900">
                             {ev.submission_id}
                           </span>
                         </div>
@@ -567,7 +568,7 @@ export function AuditTrailPage() {
                       {ev.human_decision_id && (
                         <div>
                           <span className="font-semibold text-graphite-700">Decision ID: </span>
-                          <span className="break-all tabular-nums-mono text-[11px] text-graphite-900">
+                          <span className="break-all tabular-nums-mono text-[12px] text-graphite-900">
                             {ev.human_decision_id}
                           </span>
                         </div>
@@ -575,7 +576,7 @@ export function AuditTrailPage() {
                     </div>
 
                     {ev.reason && (
-                      <p className="mt-2 rounded-[4px] border border-line-200 bg-paper-100 px-2.5 py-1.5 text-[12px] text-graphite-900">
+                      <p className="mt-2 rounded-control border border-line-200 bg-paper-100 px-2.5 py-1.5 text-[12px] text-graphite-900">
                         <span className="font-semibold">Recorded reason: </span>
                         {ev.reason}
                       </p>
@@ -586,7 +587,7 @@ export function AuditTrailPage() {
                         <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-survey-blue-700 lg:min-h-0">
                           Sanitized event metadata
                         </summary>
-                        <pre className="mt-1 overflow-x-auto rounded-[4px] border border-line-200 bg-paper-100 p-2 tabular-nums-mono text-[11px] text-graphite-900">
+                        <pre className="mt-1 overflow-x-auto rounded-control border border-line-200 bg-paper-100 p-2 tabular-nums-mono text-[12px] text-graphite-900">
                           {JSON.stringify(ev.details, null, 2)}
                         </pre>
                       </details>

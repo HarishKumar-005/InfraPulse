@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Dialog, Input, Select, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -220,13 +221,13 @@ export function WorkZonesPage() {
   if (!isValidProjectUuid) {
     return (
       <section aria-labelledby="wz-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
           <h1 id="wz-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
           <Link
             to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
           >
             Return to projects
           </Link>
@@ -238,12 +239,12 @@ export function WorkZonesPage() {
   if (projectQuery.isPending || (projectQuery.isSuccess && zonesQuery.isPending)) {
     return (
       <section aria-label="Loading geospatial work zones" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
+          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
         >
           Loading project work-zone map...
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -253,9 +254,9 @@ export function WorkZonesPage() {
     const statusCode = err instanceof ApiError ? err.status : 0
     return (
       <section aria-labelledby="wz-error-heading" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="alert"
-          className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {statusCode === 403
@@ -273,21 +274,21 @@ export function WorkZonesPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             <Link
               to="/projects"
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
             >
               Return to projects
             </Link>
             {statusCode !== 403 && statusCode !== 404 && (
-              <button
+              <Button
                 type="button"
                 onClick={() => void zonesQuery.refetch()}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0"
+                variant="primary"
               >
                 Retry
-              </button>
+              </Button>
             )}
           </div>
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -309,6 +310,7 @@ export function WorkZonesPage() {
   const hasUnsavedChanges = Boolean(pendingNewGeometry) || editingDirty
 
   function resetModes() {
+    setStatusNotice(null)
     setMode('view')
     setPendingNewGeometry(null)
     setNewZoneName('')
@@ -435,9 +437,9 @@ export function WorkZonesPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-survey-50">
       {/* Compact geospatial workspace top bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-300 bg-paper-100 px-4 py-3">
+      <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Geospatial Work Zones · {project.name}
           </p>
           <h1 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
@@ -450,42 +452,42 @@ export function WorkZonesPage() {
             <label htmlFor="wz-status-filter" className="visually-hidden">
               Filter work zones by status
             </label>
-            <select
+            <Select
               id="wz-status-filter"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as WorkZoneStatus | '')}
-              className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+              className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
             >
               <option value="">All statuses ({zones.length})</option>
               <option value="DRAFT">DRAFT</option>
               <option value="ACTIVE">ACTIVE</option>
               <option value="SUSPENDED">SUSPENDED</option>
               <option value="ARCHIVED">ARCHIVED</option>
-            </select>
+            </Select>
           </div>
 
-          <button
+          <Button
             type="button"
             onClick={() => setFitRequestKey((k) => k + 1)}
             disabled={zones.length === 0}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+            variant="secondary"
           >
             Fit all zones
-          </button>
+          </Button>
 
           {canManageZones && mode === 'view' && (
-            <button
+            <Button
               type="button"
               onClick={beginDrawNew}
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
+              variant="primary"
             >
               Draw new draft zone
-            </button>
+            </Button>
           )}
 
           <Link
             to={`/projects/${project.id}`}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
           >
             Back to project
           </Link>
@@ -493,18 +495,18 @@ export function WorkZonesPage() {
       </header>
 
       {project.status === 'ARCHIVED' && (
-        <div
+        <Alert
           role="status"
           className="border-b border-line-300 bg-survey-50 px-4 py-2 text-[13px] text-graphite-700"
         >
           Archived project read-only mode: work zones can be inspected on the map, but creation,
           editing, and lifecycle changes are locked.
-        </div>
+        </Alert>
       )}
 
       {/* Map canvas + side inspector split */}
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="relative flex min-h-[420px] flex-1 flex-col">
+      <div className="zones-layout">
+        <div className="relative flex min-h-[420px] min-w-0 flex-1 flex-col">
           <WorkZoneMap
             zones={zones}
             selectedZoneId={effectiveSelectedId}
@@ -530,24 +532,24 @@ export function WorkZonesPage() {
 
         <aside
           aria-label="Work-zone inspector and controls"
-          className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-t border-line-300 bg-drafting-0 p-4 lg:w-[420px] lg:border-t-0 lg:border-l"
+          className="zone-inspector flex w-full min-w-0 shrink-0 flex-col gap-4 border-t border-line-300 bg-drafting-0 p-5"
         >
           {statusNotice && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
             >
               {statusNotice}
-            </div>
+            </Alert>
           )}
 
           {actionError && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
               {actionError}
-            </div>
+            </Alert>
           )}
 
           {mode === 'draw-new' && canManageZones && (
@@ -555,19 +557,19 @@ export function WorkZonesPage() {
               onSubmit={handleCreateSubmit}
               noValidate
               aria-labelledby="draw-zone-heading"
-              className="space-y-3 rounded-[4px] border border-survey-blue-700 bg-survey-50 p-3.5"
+              className="space-y-3 rounded-control border border-survey-blue-700 bg-survey-50 p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 id="draw-zone-heading" className="text-[16px] font-semibold text-graphite-900">
                   Create Draft Work Zone
                 </h2>
-                <button
+                <Button
                   type="button"
                   onClick={handleCancelWorkMode}
-                  className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[12px] font-semibold text-graphite-900 lg:min-h-8"
+                  variant="secondary"
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
 
               <p className="text-[12px] text-graphite-700">
@@ -583,7 +585,7 @@ export function WorkZonesPage() {
                 >
                   Work-zone name <span aria-hidden="true">*</span>
                 </label>
-                <input
+                <Input
                   ref={newZoneNameRef}
                   id="new-work-zone-name"
                   name="name"
@@ -597,7 +599,7 @@ export function WorkZonesPage() {
                   }}
                   aria-invalid={newZoneNameError ? 'true' : 'false'}
                   aria-describedby={newZoneNameError ? 'new-wz-name-error' : undefined}
-                  className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                 />
                 {newZoneNameError && (
                   <p id="new-wz-name-error" className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -606,15 +608,15 @@ export function WorkZonesPage() {
                 )}
               </div>
 
-              <details className="rounded-[4px] border border-line-300 bg-drafting-0 p-2.5">
+              <details className="rounded-control border border-line-300 bg-drafting-0 p-2.5">
                 <summary className="cursor-pointer text-[12px] font-semibold text-graphite-700">
                   Keyboard / GeoJSON polygon input fallback
                 </summary>
                 <div className="mt-2">
-                  <label htmlFor="new-wz-geojson" className="block text-[11px] text-graphite-700">
+                  <label htmlFor="new-wz-geojson" className="block text-[12px] text-graphite-700">
                     GeoJSON Polygon or MultiPolygon (`[lon, lat]` WGS84)
                   </label>
-                  <textarea
+                  <Textarea
                     id="new-wz-geojson"
                     rows={4}
                     value={newGeoJsonText}
@@ -628,7 +630,7 @@ export function WorkZonesPage() {
                         // Validated explicitly on submit
                       }
                     }}
-                    className="mt-1 block w-full rounded-[4px] border border-line-300 bg-drafting-0 p-2 font-mono text-[11px] text-graphite-900"
+                    className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 p-2 font-mono text-[12px] text-graphite-900"
                   />
                 </div>
               </details>
@@ -639,13 +641,13 @@ export function WorkZonesPage() {
                 </p>
               )}
 
-              <button
+              <Button
                 type="submit"
                 disabled={createMutation.isPending}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                variant="primary" className="w-full"
               >
                 {createMutation.isPending ? 'Saving draft zone...' : 'Save draft zone'}
-              </button>
+              </Button>
             </form>
           )}
 
@@ -654,19 +656,19 @@ export function WorkZonesPage() {
               onSubmit={handleEditSubmit}
               noValidate
               aria-labelledby="edit-zone-heading"
-              className="space-y-3 rounded-[4px] border border-survey-blue-700 bg-survey-50 p-3.5"
+              className="space-y-3 rounded-control border border-survey-blue-700 bg-survey-50 p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 id="edit-zone-heading" className="text-[16px] font-semibold text-graphite-900">
                   Edit DRAFT Boundary
                 </h2>
-                <button
+                <Button
                   type="button"
                   onClick={handleCancelWorkMode}
-                  className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[12px] font-semibold text-graphite-900 lg:min-h-8"
+                  variant="secondary"
                 >
                   Cancel edit
-                </button>
+                </Button>
               </div>
 
               <p className="text-[12px] text-graphite-700">
@@ -681,7 +683,7 @@ export function WorkZonesPage() {
                 >
                   Work-zone name <span aria-hidden="true">*</span>
                 </label>
-                <input
+                <Input
                   ref={editZoneNameRef}
                   id="edit-work-zone-name"
                   name="name"
@@ -695,18 +697,18 @@ export function WorkZonesPage() {
                     if (editZoneNameError) setEditZoneNameError(null)
                   }}
                   aria-invalid={editZoneNameError ? 'true' : 'false'}
-                  className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                 />
                 {editZoneNameError && (
                   <p className="mt-1 text-[12px] text-hazard-crimson-700">{editZoneNameError}</p>
                 )}
               </div>
 
-              <details className="rounded-[4px] border border-line-300 bg-drafting-0 p-2.5">
+              <details className="rounded-control border border-line-300 bg-drafting-0 p-2.5">
                 <summary className="cursor-pointer text-[12px] font-semibold text-graphite-700">
                   GeoJSON geometry editor
                 </summary>
-                <textarea
+                <Textarea
                   aria-label="Edit GeoJSON geometry"
                   rows={4}
                   value={editGeoJsonText}
@@ -721,7 +723,7 @@ export function WorkZonesPage() {
                       // Validated cleanly on submit
                     }
                   }}
-                  className="mt-2 block w-full rounded-[4px] border border-line-300 bg-drafting-0 p-2 font-mono text-[11px] text-graphite-900"
+                  className="mt-2 block w-full rounded-control border border-line-300 bg-drafting-0 p-2 font-mono text-[12px] text-graphite-900"
                 />
               </details>
 
@@ -731,13 +733,13 @@ export function WorkZonesPage() {
                 </p>
               )}
 
-              <button
+              <Button
                 type="submit"
                 disabled={updateMutation.isPending}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                variant="primary" className="w-full"
               >
                 {updateMutation.isPending ? 'Saving changes...' : 'Save geometry'}
-              </button>
+              </Button>
             </form>
           )}
 
@@ -747,7 +749,7 @@ export function WorkZonesPage() {
               Project Work Zones ({zones.length})
             </h2>
             {zones.length === 0 ? (
-              <div className="mt-2 rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[13px] text-graphite-700">
+              <div className="mt-2 rounded-control border border-line-200 bg-survey-50 p-3 text-[13px] text-graphite-700">
                 No persisted work zones match this filter yet.
               </div>
             ) : (
@@ -756,24 +758,24 @@ export function WorkZonesPage() {
                   const selected = z.id === effectiveSelectedId
                   return (
                     <li key={z.id}>
-                      <button
+                      <Button
                         type="button"
                         onClick={() => handleSelectZone(z.id)}
-                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-[4px] border px-3 py-2 text-left text-[13px] ${
+                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left text-[13px] ${
                           selected
                             ? 'border-survey-blue-700 bg-survey-blue-100 text-graphite-900'
                             : 'border-line-200 bg-drafting-0 text-graphite-900 hover:bg-survey-50'
                         }`}
                       >
                         <span className="truncate font-medium">{z.properties.name}</span>
-                        <span
-                          className={`shrink-0 rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClasses(
+                        <Badge
+                          className={`shrink-0 rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadgeClasses(
                             z.properties.status,
                           )}`}
                         >
                           {z.properties.status}
-                        </span>
-                      </button>
+                        </Badge>
+                      </Button>
                     </li>
                   )
                 })}
@@ -783,23 +785,23 @@ export function WorkZonesPage() {
 
           {/* Selected zone detail inspector */}
           {selectedZone && mode === 'view' && (
-            <div className="rounded-[4px] border border-line-300 bg-survey-50 p-3.5">
+            <div className="rounded-control border border-line-300 bg-survey-50 p-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                  <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
                     Selected Work Zone
                   </p>
                   <h3 className="text-[16px] font-semibold text-graphite-900">
                     {selectedZone.properties.name}
                   </h3>
                 </div>
-                <span
-                  className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClasses(
+                <Badge
+                  className={`rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadgeClasses(
                     selectedZone.properties.status,
                   )}`}
                 >
                   {selectedZone.properties.status}
-                </span>
+                </Badge>
               </div>
 
               <dl className="mt-3 space-y-2 text-[12px]">
@@ -832,7 +834,7 @@ export function WorkZonesPage() {
               </dl>
 
               {selectedZone.properties.status !== 'DRAFT' && (
-                <p className="mt-3 rounded-[4px] border border-line-200 bg-drafting-0 px-2.5 py-2 text-[12px] text-graphite-700">
+                <p className="mt-3 rounded-control border border-line-200 bg-drafting-0 px-2.5 py-2 text-[12px] text-graphite-700">
                   {selectedZone.properties.status === 'ACTIVE'
                     ? 'Active work-zone geometry is immutable. Archive this zone and create a new draft to change boundaries.'
                     : selectedZone.properties.status === 'SUSPENDED'
@@ -845,55 +847,55 @@ export function WorkZonesPage() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   {selectedZone.properties.status === 'DRAFT' && (
                     <>
-                      <button
+                      <Button
                         type="button"
                         onClick={() => beginEditDraft(selectedZone)}
-                        className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-3 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 lg:min-h-8"
+                        variant="outline"
                       >
                         Edit draft boundary
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
                         onClick={() =>
                           setPendingTransition({ zone: selectedZone, targetStatus: 'ACTIVE' })
                         }
-                        className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 lg:min-h-8"
+                        variant="primary"
                       >
                         Activate zone
-                      </button>
+                      </Button>
                     </>
                   )}
                   {selectedZone.properties.status === 'ACTIVE' && (
-                    <button
+                    <Button
                       type="button"
                       onClick={() =>
                         setPendingTransition({ zone: selectedZone, targetStatus: 'SUSPENDED' })
                       }
-                      className="inline-flex min-h-11 items-center rounded-[4px] border border-fault-rust-700 bg-drafting-0 px-3 text-[12px] font-semibold text-fault-rust-700 hover:bg-fault-rust-100 lg:min-h-8"
+                      variant="secondary" className="text-fault-rust-700"
                     >
                       Suspend zone
-                    </button>
+                    </Button>
                   )}
                   {selectedZone.properties.status === 'SUSPENDED' && (
-                    <button
+                    <Button
                       type="button"
                       onClick={() =>
                         setPendingTransition({ zone: selectedZone, targetStatus: 'ACTIVE' })
                       }
-                      className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 lg:min-h-8"
+                      variant="primary"
                     >
                       Reactivate zone
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
                     type="button"
                     onClick={() =>
                       setPendingTransition({ zone: selectedZone, targetStatus: 'ARCHIVED' })
                     }
-                    className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100 lg:min-h-8"
+                    variant="danger-outline"
                   >
                     Archive zone
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -902,7 +904,7 @@ export function WorkZonesPage() {
       </div>
 
       {/* Native <dialog> for lifecycle confirmation */}
-      <dialog
+      <Dialog
         ref={transitionDialogRef}
         aria-labelledby="wz-transition-dialog-title"
         onCancel={(e) => {
@@ -910,7 +912,7 @@ export function WorkZonesPage() {
           setPendingTransition(null)
           setSuspensionReason('')
         }}
-        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
       >
         {pendingTransition && (
           <div>
@@ -936,34 +938,34 @@ export function WorkZonesPage() {
                 >
                   Suspension reason (optional)
                 </label>
-                <input
+                <Input
                   id="wz-suspension-reason"
                   type="text"
                   maxLength={1000}
                   value={suspensionReason}
                   onChange={(e) => setSuspensionReason(e.target.value)}
-                  className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                 />
               </div>
             )}
 
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => {
                   setPendingTransition(null)
                   setSuspensionReason('')
                 }}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+                variant="secondary"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={transitionMutation.isPending}
                 onClick={() => transitionMutation.mutate(pendingTransition)}
-                className={`inline-flex min-h-11 items-center rounded-[4px] border px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60 ${
+                className={`inline-flex min-h-11 items-center rounded-control border px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60 ${
                   pendingTransition.targetStatus === 'ARCHIVED'
                     ? 'border-hazard-crimson-700 bg-hazard-crimson-700'
                     : pendingTransition.targetStatus === 'SUSPENDED'
@@ -974,21 +976,21 @@ export function WorkZonesPage() {
                 {transitionMutation.isPending
                   ? 'Updating...'
                   : `Confirm ${pendingTransition.targetStatus}`}
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </dialog>
+      </Dialog>
 
       {/* Native <dialog> guarding unsaved geometry edits */}
-      <dialog
+      <Dialog
         ref={unsavedDialogRef}
         aria-labelledby="wz-unsaved-dialog-title"
         onCancel={(e) => {
           e.preventDefault()
           setPendingUnsavedAction(null)
         }}
-        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
       >
         {pendingUnsavedAction && (
           <div>
@@ -1003,25 +1005,25 @@ export function WorkZonesPage() {
               persisted PostGIS boundary.
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => setPendingUnsavedAction(null)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+                variant="secondary"
               >
                 Keep editing
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={confirmUnsavedDiscard}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0"
+                variant="danger"
               >
                 Discard changes
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </dialog>
+      </Dialog>
     </div>
   )
 }

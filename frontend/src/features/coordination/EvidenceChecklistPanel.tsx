@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -346,7 +347,7 @@ export function EvidenceChecklistPanel({
     return (
       <section
         aria-labelledby={headingId}
-        className="rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+        className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4"
       >
         <h2 id={headingId} className="text-[16px] font-semibold text-graphite-900">
           Evidence &amp; Inspection Checklist
@@ -376,31 +377,31 @@ export function EvidenceChecklistPanel({
     return (
       <li
         key={item.requirement_id}
-        className="rounded-[4px] border border-line-200 bg-drafting-0 p-3"
+        className="rounded-control border border-line-200 bg-drafting-0 p-3"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[13px] font-semibold text-graphite-900">{item.label}</span>
-              <span className="rounded-[2px] border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[10px] font-semibold text-graphite-700">
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
                 {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
-              </span>
+              </Badge>
             </div>
-            <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-500">
+            <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-500">
               {item.code} · {item.evidence_count} stored photo
               {item.evidence_count === 1 ? '' : 's'}
             </p>
           </div>
-          <span
+          <Badge
             className={[
-              'inline-block rounded-[2px] border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold',
+              'inline-block rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold',
               item.is_satisfied
                 ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
                 : 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
             ].join(' ')}
           >
             {item.is_satisfied ? 'UPLOADED' : 'REQUIRED'}
-          </span>
+          </Badge>
         </div>
 
         {item.evidence_items.length > 0 && (
@@ -408,27 +409,27 @@ export function EvidenceChecklistPanel({
             {item.evidence_items.map((ev) => (
               <li
                 key={ev.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-line-200 bg-survey-50 px-2.5 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-200 bg-survey-50 px-2.5 py-2"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12px] font-semibold text-graphite-900">
                     {ev.original_filename}
                   </p>
-                  <p className="tabular-nums-mono text-[11px] text-graphite-700">
+                  <p className="tabular-nums-mono text-[12px] text-graphite-700">
                     {ev.width}×{ev.height}px · {formatBytes(ev.size_bytes)} ·{' '}
                     {formatAppDateTime(ev.uploaded_at)}
                   </p>
-                  <p className="truncate tabular-nums-mono text-[10px] text-graphite-500">
+                  <p className="truncate tabular-nums-mono text-[12px] text-graphite-500">
                     SHA-256: {ev.sha256.slice(0, 16)}…
                   </p>
                 </div>
-                <button
+                <Button
                   type="button"
                   onClick={() => void handleOpenPhotoViewer(ev)}
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 lg:min-h-8"
+                  variant="outline" className="shrink-0"
                 >
                   View photo
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -436,11 +437,11 @@ export function EvidenceChecklistPanel({
 
         {canUploadForSelected && (
           <div className="mt-2.5 flex flex-col gap-2 border-t border-line-200 pt-2.5">
-            <label htmlFor={inputId} className="text-[11px] font-semibold text-graphite-700">
+            <label htmlFor={inputId} className="text-[12px] font-semibold text-graphite-700">
               Select JPEG or PNG photo for {item.label}
             </label>
             <div className="flex flex-wrap items-center gap-2">
-              <input
+              <Input
                 ref={(el) => {
                   fileInputRefs.current[item.requirement_id] = el
                 }}
@@ -452,9 +453,9 @@ export function EvidenceChecklistPanel({
                   const file = e.target.files?.[0] ?? null
                   setSelectedFiles((prev) => ({ ...prev, [item.requirement_id]: file }))
                 }}
-                className="min-w-0 flex-1 text-[12px] text-graphite-900 file:mr-2 file:min-h-11 file:rounded-[4px] file:border file:border-line-300 file:bg-survey-50 file:px-2.5 file:text-[12px] file:font-semibold file:text-graphite-900 lg:file:min-h-8"
+                className="min-w-0 flex-1 text-[12px] text-graphite-900 file:mr-2 file:min-h-11 file:rounded-control file:border file:border-line-300 file:bg-survey-50 file:px-2.5 file:text-[12px] file:font-semibold file:text-graphite-900 lg:file:min-h-8"
               />
-              <button
+              <Button
                 type="button"
                 disabled={
                   !selectedFile ||
@@ -470,10 +471,10 @@ export function EvidenceChecklistPanel({
                     file: selectedFile,
                   })
                 }}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:bg-survey-blue-700/90 disabled:opacity-50 lg:min-h-8"
+                variant="primary" className="shrink-0"
               >
                 {isThisUploading ? 'Uploading...' : 'Upload'}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -484,47 +485,48 @@ export function EvidenceChecklistPanel({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+      className="atlas-panel flex flex-col gap-3 rounded-record border border-line-300 bg-drafting-0 p-4"
     >
+      <div className="section-label"><span>03</span>Evidence & submission</div>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Completion Evidence &amp; QA Hand-off
           </p>
           <h2 id={headingId} className="text-[16px] font-semibold text-graphite-900">
             {selectedWorkPackage.title}
           </h2>
-          <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-500">
+          <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-500">
             {selectedWorkPackage.activity_code} · {selectedWorkPackage.contractor_name}
           </p>
         </div>
-        <span
-          className={`inline-block rounded-[2px] border px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold ${statusBadge.classes}`}
+        <Badge
+          className={`inline-block rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold ${statusBadge.classes}`}
         >
           {statusBadge.prefix}: {statusBadge.label}
-        </span>
+        </Badge>
       </div>
 
       {actionNotice && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 p-3 text-[12px] text-graphite-900"
+          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 p-3 text-[12px] text-graphite-900"
         >
           {actionNotice}
-        </div>
+        </Alert>
       )}
 
       {(actionApiError || actionGenericError) && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
         >
           {actionApiError ? (
             <>
-              <p className="tabular-nums-mono text-[11px] font-semibold">{actionApiError.code}</p>
+              <p className="tabular-nums-mono text-[12px] font-semibold">{actionApiError.code}</p>
               <p className="mt-0.5 font-medium text-graphite-900">{actionApiError.message}</p>
               {actionApiError.details.length > 0 && (
-                <ul className="mt-1 list-disc pl-4 text-[11px] text-graphite-700">
+                <ul className="mt-1 list-disc pl-4 text-[12px] text-graphite-700">
                   {actionApiError.details.map((d, idx) => (
                     <li key={`${d.field ?? 'detail'}-${idx}`}>{d.message}</li>
                   ))}
@@ -534,22 +536,22 @@ export function EvidenceChecklistPanel({
           ) : (
             <p>{actionGenericError}</p>
           )}
-        </div>
+        </Alert>
       )}
 
       {checklistQuery.isPending && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700"
+          className="rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700"
         >
           Loading evidence checklist...
-        </div>
+        </Alert>
       )}
 
       {checklistQuery.isError && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
         >
           <p className="font-semibold">Unable to load evidence checklist</p>
           <p className="mt-1 text-graphite-900">
@@ -557,31 +559,31 @@ export function EvidenceChecklistPanel({
               ? checklistQuery.error.message
               : 'Unexpected error while loading evidence requirements.'}
           </p>
-          <button
+          <Button
             type="button"
             onClick={() => void checklistQuery.refetch()}
-            className="mt-2 inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 lg:min-h-8"
+            variant="danger-outline" className="mt-2"
           >
             Retry checklist
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       {checklist && (
         <>
           {!checklist.is_checklist_configured ? (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
             >
-              <p className="tabular-nums-mono text-[11px] font-semibold">CHECKLIST_NOT_CONFIGURED</p>
+              <p className="tabular-nums-mono text-[12px] font-semibold">CHECKLIST_NOT_CONFIGURED</p>
               <p className="mt-0.5 text-graphite-900">
                 No active mandatory evidence requirements are configured for activity{' '}
                 {checklist.activity_code}. Inspection submission fails closed until configured.
               </p>
-            </div>
+            </Alert>
           ) : (
-            <div className="rounded-[4px] border border-line-200 bg-survey-50 p-3">
+            <div className="rounded-control border border-line-200 bg-survey-50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor={progressId} className="text-[12px] font-semibold text-graphite-900">
                   Mandatory Checklist Progress
@@ -598,7 +600,7 @@ export function EvidenceChecklistPanel({
                 className="mt-2 block w-full accent-survey-blue-700"
               />
               {checklist.active_submission_number !== null && (
-                <p className="mt-1.5 tabular-nums-mono text-[11px] text-graphite-700">
+                <p className="mt-1.5 tabular-nums-mono text-[12px] text-graphite-700">
                   Submission #{checklist.active_submission_number} ·{' '}
                   {checklist.active_submission_status}
                   {checklist.supersedes_submission_id
@@ -610,9 +612,9 @@ export function EvidenceChecklistPanel({
           )}
 
           {selectedWorkPackage.status === 'EVIDENCE_PENDING' && checklist.supersedes_submission_id && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 p-3 text-[12px] text-graphite-900"
+              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 p-3 text-[12px] text-graphite-900"
             >
               <p className="font-semibold text-survey-blue-700">
                 Rework Resubmission Cycle Active (Submission #{checklist.active_submission_number})
@@ -623,17 +625,17 @@ export function EvidenceChecklistPanel({
                 Previous evidence from superseded submissions does not carry over; upload fresh
                 photographs for every mandatory requirement below.
               </p>
-            </div>
+            </Alert>
           )}
 
           {selectedWorkPackage.status === 'REWORK_REQUIRED' && (
-            <div className="flex flex-col gap-2.5 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-graphite-900">
+            <div className="flex flex-col gap-2.5 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-graphite-900">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="tabular-nums-mono text-[11px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
+                <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
                   REWORK_REQUIRED · CORRECTIONS NEEDED
                 </p>
                 {latestDecisionsQuery.data?.latest_decision && (
-                  <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                  <span className="tabular-nums-mono text-[12px] text-graphite-700">
                     {formatAppDateTime(latestDecisionsQuery.data.latest_decision.decided_at)}
                   </span>
                 )}
@@ -649,7 +651,7 @@ export function EvidenceChecklistPanel({
                     </ul>
                   )}
                   {latestDecisionsQuery.data.latest_decision.comments && (
-                    <p className="rounded-[4px] border border-line-200 bg-drafting-0 p-2 text-[12px]">
+                    <p className="rounded-control border border-line-200 bg-drafting-0 p-2 text-[12px]">
                       <span className="font-semibold">Inspector remarks: </span>
                       {latestDecisionsQuery.data.latest_decision.comments}
                     </p>
@@ -660,7 +662,7 @@ export function EvidenceChecklistPanel({
               )}
 
               {isProjectActive && isAssignedEngineer ? (
-                <button
+                <Button
                   type="button"
                   disabled={reopenMutation.isPending}
                   onClick={() => {
@@ -668,12 +670,12 @@ export function EvidenceChecklistPanel({
                     setReopenNotes('')
                     setReopenDialogOpen(true)
                   }}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[13px] font-semibold text-drafting-0 hover:bg-hazard-crimson-700/90 disabled:opacity-50 lg:min-h-9"
+                  variant="danger" className="w-full"
                 >
                   {reopenMutation.isPending ? 'Reopening...' : 'Reopen for Rework'}
-                </button>
+                </Button>
               ) : (
-                <p className="text-[11px] text-graphite-700">
+                <p className="text-[12px] text-graphite-700">
                   {isProjectActive
                     ? 'Only the assigned Field Engineer may reopen this package for fresh evidence.'
                     : 'Project is ARCHIVED; rework reopening is disabled.'}
@@ -683,19 +685,19 @@ export function EvidenceChecklistPanel({
           )}
 
           {selectedWorkPackage.status === 'UNDER_INSPECTION' && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 p-3 text-[12px] text-graphite-900"
+              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 p-3 text-[12px] text-graphite-900"
             >
               Submitted for Quality Inspector review. Photos remain read-only during inspection;
               no automated QA approval has occurred.
-            </div>
+            </Alert>
           )}
 
           {myRoleCode === 'FIELD_ENGINEER' &&
             selectedWorkPackage.status === 'EVIDENCE_PENDING' &&
             !isAssignedEngineer && (
-              <div className="rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700">
+              <div className="rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700">
                 Upload controls are restricted to the assigned Field Engineer for this work
                 package.
               </div>
@@ -717,7 +719,7 @@ export function EvidenceChecklistPanel({
 
           {canUploadForSelected && (
             <div className="flex flex-col gap-1.5 border-t border-line-200 pt-3">
-              <button
+              <Button
                 type="button"
                 disabled={
                   !checklist.is_checklist_configured ||
@@ -726,14 +728,14 @@ export function EvidenceChecklistPanel({
                   submitForInspectionMutation.isPending
                 }
                 onClick={() => submitForInspectionMutation.mutate()}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[13px] font-semibold text-drafting-0 hover:bg-survey-blue-700/90 disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-9"
+                variant="primary" className="w-full"
               >
                 {submitForInspectionMutation.isPending
                   ? 'Verifying storage & submitting...'
                   : 'Submit for Inspection'}
-              </button>
+              </Button>
               {!checklist.is_complete && checklist.is_checklist_configured && (
-                <p className="text-[11px] text-graphite-700">
+                <p className="text-[12px] text-graphite-700">
                   Upload at least one valid photo for every mandatory requirement above before
                   submitting for inspection.
                 </p>
@@ -743,7 +745,7 @@ export function EvidenceChecklistPanel({
         </>
       )}
 
-      <dialog
+      <Dialog
         ref={viewerDialogRef}
         {...({ closedby: 'any' } as Record<string, string>)}
         aria-labelledby={viewerTitleId}
@@ -751,7 +753,7 @@ export function EvidenceChecklistPanel({
           e.preventDefault()
           closeViewerModal()
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-2xl rounded-[6px] border border-line-300 bg-drafting-0 p-0 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-2xl rounded-record border border-line-300 bg-drafting-0 p-0 text-graphite-900 shadow-lg"
       >
         {viewerItem && (
           <div className="flex flex-col gap-3 p-4">
@@ -760,41 +762,41 @@ export function EvidenceChecklistPanel({
                 <h2 id={viewerTitleId} className="truncate text-[16px] font-semibold text-graphite-900">
                   {viewerItem.original_filename}
                 </h2>
-                <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
+                <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
                   {viewerItem.content_type} · {viewerItem.width}×{viewerItem.height}px ·{' '}
                   {formatBytes(viewerItem.size_bytes)}
                 </p>
               </div>
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={closeViewerModal}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
+                variant="secondary" className="shrink-0"
               >
                 Close
-              </button>
+              </Button>
             </div>
 
             {viewerLoading && (
-              <div
+              <Alert
                 role="status"
-                className="rounded-[4px] border border-line-200 bg-survey-50 p-6 text-center text-[13px] text-graphite-700"
+                className="rounded-control border border-line-200 bg-survey-50 p-6 text-center text-[13px] text-graphite-700"
               >
                 Downloading authenticated evidence bytes and verifying SHA-256 checksum...
-              </div>
+              </Alert>
             )}
 
             {viewerError && (
-              <div
+              <Alert
                 role="alert"
-                className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+                className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
               >
                 {viewerError}
-              </div>
+              </Alert>
             )}
 
             {viewerBlobUrl && !viewerLoading && !viewerError && (
-              <div className="overflow-hidden rounded-[4px] border border-line-200 bg-paper-100 p-2">
+              <div className="photo-canvas overflow-hidden rounded-control border border-line-200 p-2">
                 <img
                   src={viewerBlobUrl}
                   alt={`Evidence photograph ${viewerItem.original_filename}`}
@@ -803,16 +805,16 @@ export function EvidenceChecklistPanel({
               </div>
             )}
 
-            <div className="rounded-[4px] border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[11px] text-graphite-700">
+            <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[12px] text-graphite-700">
               <p className="break-all">SHA-256: {viewerItem.sha256}</p>
               <p className="mt-0.5">Uploaded: {formatAppDateTime(viewerItem.uploaded_at)}</p>
             </div>
           </div>
         )}
-      </dialog>
+      </Dialog>
 
       {/* Rework Reopen Confirmation Modal */}
-      <dialog
+      <Dialog
         ref={reopenDialogRef}
         aria-labelledby={reopenDialogTitleId}
         onCancel={(e) => {
@@ -821,7 +823,7 @@ export function EvidenceChecklistPanel({
             setReopenDialogOpen(false)
           }
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-[6px] border border-hazard-crimson-700 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-record border border-hazard-crimson-700 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
       >
         <h2 id={reopenDialogTitleId} className="text-[16px] font-semibold text-graphite-900">
           Confirm Reopen for Rework
@@ -836,9 +838,9 @@ export function EvidenceChecklistPanel({
 
         <label
           htmlFor={reopenAckId}
-          className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 rounded-[4px] border border-line-300 bg-survey-50 p-2.5 text-[12px] text-graphite-900"
+          className="mt-3 flex min-h-11 cursor-pointer items-start gap-2 rounded-control border border-line-300 bg-survey-50 p-2.5 text-[12px] text-graphite-900"
         >
-          <input
+          <Input
             id={reopenAckId}
             type="checkbox"
             checked={reopenAcknowledged}
@@ -855,37 +857,37 @@ export function EvidenceChecklistPanel({
           <label htmlFor={reopenNotesId} className="text-[12px] font-semibold text-graphite-700">
             Corrective Action Note (Optional)
           </label>
-          <textarea
+          <Textarea
             id={reopenNotesId}
             rows={2}
             value={reopenNotes}
             disabled={reopenMutation.isPending}
             onChange={(e) => setReopenNotes(e.target.value)}
             placeholder="Note corrective work completed before uploading fresh evidence..."
-            className="w-full rounded-[4px] border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
+            className="w-full rounded-control border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
           />
         </div>
 
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button
+          <Button
             type="button"
             autoFocus
             disabled={reopenMutation.isPending}
             onClick={() => setReopenDialogOpen(false)}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
+            variant="secondary"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             disabled={!reopenAcknowledged || reopenMutation.isPending}
             onClick={() => reopenMutation.mutate()}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[13px] font-semibold text-drafting-0 hover:bg-hazard-crimson-700/90 disabled:opacity-50 lg:min-h-9"
+            variant="danger"
           >
             {reopenMutation.isPending ? 'Creating New Submission...' : 'Confirm & Create New Submission'}
-          </button>
+          </Button>
         </div>
-      </dialog>
+      </Dialog>
     </section>
   )
 }

@@ -1,0 +1,86 @@
+[
+  {
+    "foreground": "graphite-900",
+    "background": "drafting-0",
+    "ratio": 13.93,
+    "pass": true
+  },
+  {
+    "foreground": "graphite-700",
+    "background": "paper-100",
+    "ratio": 5.86,
+    "pass": true
+  },
+  {
+    "foreground": "graphite-500",
+    "background": "survey-50",
+    "ratio": 4.61,
+    "pass": true
+  },
+  {
+    "foreground": "navigation-muted",
+    "background": "navigation",
+    "ratio": 8.34,
+    "pass": true
+  },
+  {
+    "foreground": "survey-blue-700",
+    "background": "survey-blue-100",
+    "ratio": 6.24,
+    "pass": true
+  },
+  {
+    "foreground": "survey-blue-700",
+    "background": "drafting-0",
+    "ratio": 7.21,
+    "pass": true
+  },
+  {
+    "foreground": "hazard-crimson-700",
+    "background": "hazard-crimson-100",
+    "ratio": 6.16,
+    "pass": true
+  },
+  {
+    "foreground": "hazard-crimson-700",
+    "background": "drafting-0",
+    "ratio": 7.05,
+    "pass": true
+  },
+  {
+    "foreground": "approval-pine-700",
+    "background": "approval-pine-100",
+    "ratio": 6.34,
+    "pass": true
+  },
+  {
+    "foreground": "approval-pine-700",
+    "background": "drafting-0",
+    "ratio": 7.15,
+    "pass": true
+  },
+  {
+    "foreground": "advisory-indigo-700",
+    "background": "advisory-indigo-100",
+    "ratio": 6.09,
+    "pass": true
+  },
+  {
+    "foreground": "advisory-indigo-700",
+    "background": "drafting-0",
+    "ratio": 7.0,
+    "pass": true
+  },
+  {
+    "foreground": "fault-rust-700",
+    "background": "fault-rust-100",
+    "ratio": 5.81,
+    "pass": true
+  },
+  {
+    "foreground": "fault-rust-700",
+    "background": "drafting-0",
+    "ratio": 6.47,
+    "pass": true
+  }
+]

@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -177,13 +178,13 @@ export function ProjectContractorsPage() {
   if (!isValidProjectUuid) {
     return (
       <section aria-labelledby="contractors-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
           <h1 id="contractors-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
           <Link
             to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
           >
             Return to projects
           </Link>
@@ -195,12 +196,12 @@ export function ProjectContractorsPage() {
   if (projectQuery.isPending || (projectQuery.isSuccess && rosterQuery.isPending)) {
     return (
       <section aria-label="Loading contractor roster" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
+          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
         >
           Loading project contractor roster...
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -210,9 +211,9 @@ export function ProjectContractorsPage() {
     const statusCode = err instanceof ApiError ? err.status : 0
     return (
       <section aria-labelledby="contractors-error-heading" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="alert"
-          className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {statusCode === 403
@@ -229,11 +230,11 @@ export function ProjectContractorsPage() {
           </p>
           <Link
             to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
           >
             Return to projects
           </Link>
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -274,7 +275,7 @@ export function ProjectContractorsPage() {
   return (
     <section
       aria-labelledby="contractors-heading"
-      className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 lg:p-6"
+      className="atlas-page flex flex-1 flex-col"
     >
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
         <div>
@@ -294,7 +295,7 @@ export function ProjectContractorsPage() {
 
         <Link
           to={`/projects/${project.id}`}
-          className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
+          className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
         >
           Back to project
         </Link>
@@ -302,36 +303,36 @@ export function ProjectContractorsPage() {
 
       {(project.my_role_code === 'CONTRACTOR_SUPERVISOR' ||
         project.my_role_code === 'FIELD_ENGINEER') && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
         >
           Contractor-scoped view: showing only your assigned contractor organisation for this
           project.
-        </div>
+        </Alert>
       )}
 
       {statusMessage && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
         >
           {statusMessage}
-        </div>
+        </Alert>
       )}
 
       {actionError && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
         >
           {actionError}
-        </div>
+        </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div
-          className={`rounded-[6px] border border-line-300 bg-drafting-0 p-4 ${
+        <Card
+          className={`rounded-record border border-line-300 bg-drafting-0 p-4 ${
             isProjectAdmin && isProjectWritable ? 'xl:col-span-2' : 'xl:col-span-3'
           }`}
         >
@@ -350,7 +351,7 @@ export function ProjectContractorsPage() {
 
             {isProjectAdmin && (
               <label className="inline-flex min-h-11 items-center gap-2 text-[13px] text-graphite-900 lg:min-h-8">
-                <input
+                <Input
                   type="checkbox"
                   checked={includeInactive}
                   onChange={(e) => setIncludeInactive(e.target.checked)}
@@ -361,7 +362,7 @@ export function ProjectContractorsPage() {
           </div>
 
           {roster.length === 0 ? (
-            <div className="mt-4 rounded-[4px] border border-line-200 bg-survey-50 p-4 text-[14px] text-graphite-700">
+            <div className="mt-4 rounded-control border border-line-200 bg-survey-50 p-4 text-[14px] text-graphite-700">
               No contractor organisations associated with this project yet.
             </div>
           ) : (
@@ -369,9 +370,9 @@ export function ProjectContractorsPage() {
               tabIndex={0}
               role="region"
               aria-labelledby="contractors-table-caption"
-              className="membership-table-wrapper mt-4 rounded-[4px] border border-line-200"
+              className="membership-table-wrapper mt-4 rounded-control border border-line-200"
             >
-              <table className="membership-table text-left text-[13px]">
+              <Table className="membership-table text-left text-[13px]">
                 <caption className="visually-hidden">
                   Project contractor organisations with global status, project association status,
                   and contact metadata
@@ -398,19 +399,19 @@ export function ProjectContractorsPage() {
                         {item.contractor_name}
                       </th>
                       <td data-label="Global Status" className="px-3 py-2.5">
-                        <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+                        <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-700">
                           {item.contractor_status}
-                        </span>
+                        </Badge>
                       </td>
                       <td data-label="Project Link" className="px-3 py-2.5">
                         {item.is_active ? (
-                          <span className="inline-block rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                          <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
                             ACTIVE
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-500">
+                          <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
                             INACTIVE
-                          </span>
+                          </Badge>
                         )}
                       </td>
                       <td data-label="Contact" className="px-3 py-2.5 text-[12px] text-graphite-700">
@@ -434,36 +435,36 @@ export function ProjectContractorsPage() {
                       {isProjectAdmin && isProjectWritable && (
                         <td data-label="Actions" className="px-3 py-2.5 text-right">
                           {item.is_active ? (
-                            <button
+                            <Button
                               type="button"
                               onClick={() => setPendingConfirm({ mode: 'deactivate', item })}
-                              className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100 lg:min-h-8"
+                              variant="danger-outline"
                             >
                               Deactivate link
-                            </button>
+                            </Button>
                           ) : (
-                            <button
+                            <Button
                               type="button"
                               onClick={() => setPendingConfirm({ mode: 'reactivate', item })}
-                              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 lg:min-h-8"
+                              variant="outline"
                             >
                               Reactivate link
-                            </button>
+                            </Button>
                           )}
                         </td>
                       )}
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
-        </div>
+        </Card>
 
         {isProjectAdmin && isProjectWritable && (
           <div className="space-y-6">
             {/* Path A: Attach existing shared global contractor */}
-            <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4">
+            <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
               <h2 id="attach-contractor-heading" className="text-[16px] font-semibold text-graphite-900">
                 Attach Existing Contractor
               </h2>
@@ -472,12 +473,12 @@ export function ProjectContractorsPage() {
               </p>
 
               {attachFormError && (
-                <div
+                <Alert
                   role="alert"
-                  className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
                 >
                   {attachFormError}
-                </div>
+                </Alert>
               )}
 
               <form
@@ -493,7 +494,7 @@ export function ProjectContractorsPage() {
                   >
                     Existing contractor <span aria-hidden="true">*</span>
                   </label>
-                  <select
+                  <Select
                     ref={attachSelectRef}
                     id="attach-contractor-select"
                     name="contractor_id"
@@ -505,7 +506,7 @@ export function ProjectContractorsPage() {
                     }}
                     aria-invalid={attachFieldError ? 'true' : 'false'}
                     aria-describedby={attachFieldError ? 'attach-contractor-error' : undefined}
-                    className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                   >
                     <option value="" disabled>
                       Select an available contractor...
@@ -515,7 +516,7 @@ export function ProjectContractorsPage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {attachFieldError && (
                     <p
                       id="attach-contractor-error"
@@ -526,18 +527,18 @@ export function ProjectContractorsPage() {
                   )}
                 </div>
 
-                <button
+                <Button
                   type="submit"
                   disabled={attachMutation.isPending}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                  variant="primary" className="w-full"
                 >
                   {attachMutation.isPending ? 'Attaching...' : 'Attach existing contractor'}
-                </button>
+                </Button>
               </form>
-            </div>
+            </Card>
 
             {/* Path B: Create new canonical contractor and associate */}
-            <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4">
+            <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
               <h2 id="create-contractor-heading" className="text-[16px] font-semibold text-graphite-900">
                 Create &amp; Associate New Contractor
               </h2>
@@ -546,12 +547,12 @@ export function ProjectContractorsPage() {
               </p>
 
               {createFormError && (
-                <div
+                <Alert
                   role="alert"
-                  className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
                 >
                   {createFormError}
-                </div>
+                </Alert>
               )}
 
               <form
@@ -567,7 +568,7 @@ export function ProjectContractorsPage() {
                   >
                     Organisation name <span aria-hidden="true">*</span>
                   </label>
-                  <input
+                  <Input
                     ref={newNameRef}
                     id="new-contractor-name"
                     name="name"
@@ -581,7 +582,7 @@ export function ProjectContractorsPage() {
                     }}
                     aria-invalid={newNameError ? 'true' : 'false'}
                     aria-describedby={newNameError ? 'new-contractor-name-error' : undefined}
-                    className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                   />
                   {newNameError && (
                     <p
@@ -600,14 +601,14 @@ export function ProjectContractorsPage() {
                   >
                     Contact person
                   </label>
-                  <input
+                  <Input
                     id="new-contractor-contact-name"
                     name="contact_name"
                     type="text"
                     maxLength={150}
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                   />
                 </div>
 
@@ -618,14 +619,14 @@ export function ProjectContractorsPage() {
                   >
                     Contact email
                   </label>
-                  <input
+                  <Input
                     id="new-contractor-contact-email"
                     name="contact_email"
                     type="email"
                     maxLength={320}
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                   />
                 </div>
 
@@ -636,40 +637,40 @@ export function ProjectContractorsPage() {
                   >
                     Contact phone
                   </label>
-                  <input
+                  <Input
                     id="new-contractor-contact-phone"
                     name="contact_phone"
                     type="tel"
                     maxLength={40}
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                   />
                 </div>
 
-                <button
+                <Button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                  variant="primary" className="w-full"
                 >
                   {createMutation.isPending
                     ? 'Creating contractor...'
                     : 'Create & associate contractor'}
-                </button>
+                </Button>
               </form>
-            </div>
+            </Card>
           </div>
         )}
       </div>
 
-      <dialog
+      <Dialog
         ref={confirmDialogRef}
         aria-labelledby="contractor-confirm-dialog-title"
         onCancel={(e) => {
           e.preventDefault()
           setPendingConfirm(null)
         }}
-        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
       >
         {pendingConfirm && (
           <div>
@@ -687,22 +688,22 @@ export function ProjectContractorsPage() {
                 : `Reactivating '${pendingConfirm.item.contractor_name}' restores this contractor's active project participation.`}
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => setPendingConfirm(null)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+                variant="secondary"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={toggleMutation.isPending}
                 onClick={() => toggleMutation.mutate(pendingConfirm)}
                 className={
                   pendingConfirm.mode === 'deactivate'
-                    ? 'inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
-                    : 'inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
+                    ? 'inline-flex min-h-11 items-center rounded-control border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
+                    : 'inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
                 }
               >
                 {pendingConfirm.mode === 'deactivate'
@@ -712,11 +713,11 @@ export function ProjectContractorsPage() {
                   : toggleMutation.isPending
                     ? 'Reactivating...'
                     : 'Confirm reactivation'}
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </dialog>
+      </Dialog>
     </section>
   )
 }

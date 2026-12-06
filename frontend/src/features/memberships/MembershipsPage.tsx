@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -190,7 +191,7 @@ export function MembershipsPage() {
   if (!isValidProjectUuid) {
     return (
       <section aria-labelledby="memberships-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
           <p className="text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             Invalid Project Route
           </p>
@@ -205,7 +206,7 @@ export function MembershipsPage() {
           </p>
           <Link
             to="/"
-            className="mt-4 inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
           >
             Return to workspace
           </Link>
@@ -217,12 +218,12 @@ export function MembershipsPage() {
   if (membershipsQuery.isPending) {
     return (
       <section aria-label="Loading project memberships" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
+          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
         >
           Loading project memberships...
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -235,9 +236,9 @@ export function MembershipsPage() {
 
     return (
       <section aria-labelledby="memberships-error-heading" className="p-4 lg:p-6">
-        <div
+        <Alert
           role="alert"
-          className="max-w-2xl rounded-[6px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {isForbidden
@@ -264,21 +265,21 @@ export function MembershipsPage() {
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/"
-              className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
             >
               Return to workspace
             </Link>
             {!isForbidden && !isNotFound && (
-              <button
+              <Button
                 type="button"
                 onClick={() => void membershipsQuery.refetch()}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0"
+                variant="primary"
               >
                 Retry
-              </button>
+              </Button>
             )}
           </div>
-        </div>
+        </Alert>
       </section>
     )
   }
@@ -369,7 +370,7 @@ export function MembershipsPage() {
   return (
     <section
       aria-labelledby="memberships-heading"
-      className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 lg:p-6"
+      className="atlas-page flex flex-1 flex-col"
     >
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
         <div>
@@ -389,33 +390,33 @@ export function MembershipsPage() {
 
         <Link
           to="/"
-          className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+          className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
         >
           Back to workspace
         </Link>
       </header>
 
       {actionStatus && (
-        <div
+        <Alert
           role="status"
-          className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
         >
           {actionStatus}
-        </div>
+        </Alert>
       )}
 
       {actionError && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
         >
           {actionError}
-        </div>
+        </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         {/* Membership roster table (2/3 width on wide desktop) */}
-        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4 xl:col-span-2">
+        <Card className="rounded-record border border-line-300 bg-drafting-0 p-4 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-3">
             <div>
               <h2
@@ -431,7 +432,7 @@ export function MembershipsPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex min-h-11 items-center gap-2 text-[13px] text-graphite-900 lg:min-h-8">
-                <input
+                <Input
                   type="checkbox"
                   checked={includeInactive}
                   onChange={(e) => setIncludeInactive(e.target.checked)}
@@ -443,11 +444,11 @@ export function MembershipsPage() {
                 <label htmlFor="filter-role" className="visually-hidden">
                   Filter by project role
                 </label>
-                <select
+                <Select
                   id="filter-role"
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value as RoleCode | '')}
-                  className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+                  className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
                 >
                   <option value="">All roles</option>
                   {OFFICIAL_ROLE_OPTIONS.map((role) => (
@@ -455,13 +456,13 @@ export function MembershipsPage() {
                       {role.code}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
           </div>
 
           {memberships.length === 0 ? (
-            <div className="mt-4 rounded-[4px] border border-line-200 bg-survey-50 p-4 text-[14px] text-graphite-700">
+            <div className="mt-4 rounded-control border border-line-200 bg-survey-50 p-4 text-[14px] text-graphite-700">
               No memberships match the current filter.
             </div>
           ) : (
@@ -469,9 +470,9 @@ export function MembershipsPage() {
               tabIndex={0}
               role="region"
               aria-labelledby="memberships-table-caption"
-              className="membership-table-wrapper mt-4 rounded-[4px] border border-line-200"
+              className="membership-table-wrapper mt-4 rounded-control border border-line-200"
             >
-              <table className="membership-table text-left text-[13px]">
+              <Table className="membership-table text-left text-[13px]">
                 <caption className="visually-hidden">
                   Project memberships roster with roles, contractor links, status, and IST timestamps
                 </caption>
@@ -499,22 +500,22 @@ export function MembershipsPage() {
                         {item.user_email}
                       </td>
                       <td data-label="Project Role" className="px-3 py-2.5">
-                        <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[11px] font-medium text-graphite-900">
+                        <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[12px] font-medium text-graphite-900">
                           {item.role_code}
-                        </span>
+                        </Badge>
                       </td>
                       <td data-label="Contractor" className="px-3 py-2.5 text-graphite-700">
                         {item.contractor_name ?? '—'}
                       </td>
                       <td data-label="Status" className="px-3 py-2.5">
                         {item.is_active ? (
-                          <span className="inline-block rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                          <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
                             ACTIVE
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="inline-block rounded-[2px] border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-500">
+                          <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
                             INACTIVE
-                          </span>
+                          </Badge>
                         )}
                       </td>
                       <td data-label="Assigned (IST)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
@@ -522,45 +523,45 @@ export function MembershipsPage() {
                       </td>
                       <td data-label="Actions" className="px-3 py-2.5 text-right">
                         <div className="inline-flex flex-wrap justify-end gap-2">
-                          <button
+                          <Button
                             type="button"
                             onClick={() => startEditing(item)}
-                            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+                            variant="secondary"
                           >
                             Edit role
-                          </button>
+                          </Button>
                           {item.is_active ? (
-                            <button
+                            <Button
                               type="button"
                               onClick={() =>
                                 setPendingConfirm({ mode: 'deactivate', membership: item })
                               }
-                              className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100 lg:min-h-8"
+                              variant="danger-outline"
                             >
                               Deactivate
-                            </button>
+                            </Button>
                           ) : (
-                            <button
+                            <Button
                               type="button"
                               onClick={() =>
                                 setPendingConfirm({ mode: 'reactivate', membership: item })
                               }
-                              className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 lg:min-h-8"
+                              variant="outline"
                             >
                               Reactivate
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
 
           {editingMembership && (
-            <div className="mt-5 rounded-[4px] border border-survey-blue-700 bg-survey-50 p-4">
+            <div className="mt-5 rounded-control border border-survey-blue-700 bg-survey-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 id="edit-membership-heading" className="text-[16px] font-semibold text-graphite-900">
@@ -570,22 +571,22 @@ export function MembershipsPage() {
                     {editingMembership.user_email}
                   </p>
                 </div>
-                <button
+                <Button
                   type="button"
                   onClick={() => setEditingMembership(null)}
-                  className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 lg:min-h-8"
+                  variant="secondary"
                 >
                   Close editor
-                </button>
+                </Button>
               </div>
 
               {editFormError && (
-                <div
+                <Alert
                   role="alert"
-                  className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
                 >
                   {editFormError}
-                </div>
+                </Alert>
               )}
 
               <form
@@ -601,7 +602,7 @@ export function MembershipsPage() {
                   >
                     Project role <span aria-hidden="true">*</span>
                   </label>
-                  <select
+                  <Select
                     id="edit-role"
                     name="role_code"
                     required
@@ -614,14 +615,14 @@ export function MembershipsPage() {
                         setEditContractorId('')
                       }
                     }}
-                    className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                   >
                     {OFFICIAL_ROLE_OPTIONS.map((role) => (
                       <option key={role.code} value={role.code}>
                         {role.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 {needsContractorForEdit && (
@@ -632,7 +633,7 @@ export function MembershipsPage() {
                     >
                       Contractor organisation <span aria-hidden="true">*</span>
                     </label>
-                    <select
+                    <Select
                       ref={editContractorRef}
                       id="edit-contractor"
                       name="contractor_id"
@@ -644,7 +645,7 @@ export function MembershipsPage() {
                       }}
                       aria-invalid={editContractorError ? 'true' : 'false'}
                       aria-describedby={editContractorError ? 'edit-contractor-error' : undefined}
-                      className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                      className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                     >
                       <option value="">Select an active contractor...</option>
                       {assignableContractors.map((c) => (
@@ -652,7 +653,7 @@ export function MembershipsPage() {
                           {c.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     {editContractorError && (
                       <p
                         id="edit-contractor-error"
@@ -665,28 +666,28 @@ export function MembershipsPage() {
                 )}
 
                 <div className="flex flex-wrap gap-3 sm:col-span-2">
-                  <button
+                  <Button
                     type="submit"
                     disabled={updateMutation.isPending}
-                    className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                    variant="primary"
                   >
                     {updateMutation.isPending ? 'Saving changes...' : 'Save membership changes'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     onClick={() => setEditingMembership(null)}
-                    className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
+                    variant="secondary"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>
           )}
-        </div>
+        </Card>
 
         {/* Assign membership panel */}
-        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4">
+        <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
           <h2 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
             Assign Membership
           </h2>
@@ -695,12 +696,12 @@ export function MembershipsPage() {
           </p>
 
           {assignFormError && (
-            <div
+            <Alert
               role="alert"
-              className="mt-4 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              className="mt-4 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
               {assignFormError}
-            </div>
+            </Alert>
           )}
 
           <form onSubmit={handleAssignSubmit} noValidate className="mt-4 space-y-4">
@@ -711,7 +712,7 @@ export function MembershipsPage() {
               >
                 Existing user <span aria-hidden="true">*</span>
               </label>
-              <select
+              <Select
                 ref={assignUserRef}
                 id="assign-user"
                 name="user_id"
@@ -727,7 +728,7 @@ export function MembershipsPage() {
                 }}
                 aria-invalid={assignUserError ? 'true' : 'false'}
                 aria-describedby={assignUserError ? 'assign-user-error' : undefined}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
               >
                 <option value="" disabled>
                   Select an existing user...
@@ -737,7 +738,7 @@ export function MembershipsPage() {
                     {u.display_name} ({u.email})
                   </option>
                 ))}
-              </select>
+              </Select>
               {assignUserError && (
                 <p id="assign-user-error" className="mt-1 text-[12px] text-hazard-crimson-700">
                   {assignUserError}
@@ -752,7 +753,7 @@ export function MembershipsPage() {
               >
                 Project role <span aria-hidden="true">*</span>
               </label>
-              <select
+              <Select
                 ref={assignRoleRef}
                 id="assign-role"
                 name="role_code"
@@ -769,7 +770,7 @@ export function MembershipsPage() {
                 }}
                 aria-invalid={assignRoleError ? 'true' : 'false'}
                 aria-describedby={assignRoleError ? 'assign-role-error' : undefined}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
               >
                 <option value="" disabled>
                   Select one of the four official roles...
@@ -779,7 +780,7 @@ export function MembershipsPage() {
                     {role.label}
                   </option>
                 ))}
-              </select>
+              </Select>
               {assignRoleError && (
                 <p id="assign-role-error" className="mt-1 text-[12px] text-hazard-crimson-700">
                   {assignRoleError}
@@ -795,7 +796,7 @@ export function MembershipsPage() {
                 >
                   Contractor organisation <span aria-hidden="true">*</span>
                 </label>
-                <select
+                <Select
                   ref={assignContractorRef}
                   id="assign-contractor"
                   name="contractor_id"
@@ -807,7 +808,7 @@ export function MembershipsPage() {
                   }}
                   aria-invalid={assignContractorError ? 'true' : 'false'}
                   aria-describedby={assignContractorError ? 'assign-contractor-error' : undefined}
-                  className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
                 >
                   <option value="" disabled>
                     Select an active contractor...
@@ -817,7 +818,7 @@ export function MembershipsPage() {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {assignContractorError && (
                   <p
                     id="assign-contractor-error"
@@ -829,26 +830,26 @@ export function MembershipsPage() {
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
               disabled={assignMutation.isPending}
-              className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 py-2 text-[14px] font-semibold text-drafting-0 hover:opacity-95 disabled:opacity-60"
+              variant="primary" className="w-full"
             >
               {assignMutation.isPending ? 'Assigning membership...' : 'Assign project role'}
-            </button>
+            </Button>
           </form>
-        </div>
+        </Card>
       </div>
 
       {/* Native <dialog> confirmation modal for membership lifecycle changes */}
-      <dialog
+      <Dialog
         ref={confirmDialogRef}
         aria-labelledby="confirm-dialog-title"
         onCancel={(e) => {
           e.preventDefault()
           setPendingConfirm(null)
         }}
-        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
       >
         {pendingConfirm && (
           <div>
@@ -863,22 +864,22 @@ export function MembershipsPage() {
                 : `Reactivating ${pendingConfirm.membership.user_display_name} (${pendingConfirm.membership.role_code}) restores their project access under the configured role and contractor link.`}
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => setPendingConfirm(null)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+                variant="secondary"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={deactivateMutation.isPending || updateMutation.isPending}
                 onClick={handleConfirmLifecycleAction}
                 className={
                   pendingConfirm.mode === 'deactivate'
-                    ? 'inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
-                    : 'inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
+                    ? 'inline-flex min-h-11 items-center rounded-control border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
+                    : 'inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
                 }
               >
                 {pendingConfirm.mode === 'deactivate'
@@ -888,11 +889,11 @@ export function MembershipsPage() {
                   : updateMutation.isPending
                     ? 'Reactivating...'
                     : 'Confirm reactivation'}
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </dialog>
+      </Dialog>
     </section>
   )
 }

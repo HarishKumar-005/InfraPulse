@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Dialog, Select, Table, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -282,11 +283,12 @@ export function WorkPackagesAndReservationsPanel({
   return (
     <section
       aria-labelledby={`${baseId}-heading`}
-      className="flex min-w-0 flex-col rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+      className="atlas-panel flex min-w-0 flex-col rounded-record border border-line-300 bg-drafting-0 p-4"
     >
+      <div className="section-label"><span>01</span>Work register</div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Coordination Ledger
           </p>
           <h2 id={`${baseId}-heading`} className="text-[18px] leading-[26px] font-semibold text-graphite-900">
@@ -297,9 +299,9 @@ export function WorkPackagesAndReservationsPanel({
         <div
           role="tablist"
           aria-label="Coordination ledger view"
-          className="inline-flex rounded-[4px] border border-line-300 bg-survey-50 p-1"
+          className="inline-flex rounded-control border border-line-300 bg-survey-50 p-1"
         >
-          <button
+          <Button
             type="button"
             role="tab"
             id={`${baseId}-tab-packages`}
@@ -307,15 +309,15 @@ export function WorkPackagesAndReservationsPanel({
             aria-controls={`${baseId}-panel-packages`}
             onClick={() => setActiveTab('packages')}
             className={[
-              'min-h-11 rounded-[2px] px-3 text-[12px] font-semibold lg:min-h-8',
+              'min-h-11 rounded-badge px-3 text-[12px] font-semibold lg:min-h-8',
               activeTab === 'packages'
                 ? 'bg-drafting-0 text-survey-blue-700'
                 : 'text-graphite-700 hover:text-graphite-900',
             ].join(' ')}
           >
             Work Packages ({workPackages.length})
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             role="tab"
             id={`${baseId}-tab-reservations`}
@@ -323,14 +325,14 @@ export function WorkPackagesAndReservationsPanel({
             aria-controls={`${baseId}-panel-reservations`}
             onClick={() => setActiveTab('reservations')}
             className={[
-              'min-h-11 rounded-[2px] px-3 text-[12px] font-semibold lg:min-h-8',
+              'min-h-11 rounded-badge px-3 text-[12px] font-semibold lg:min-h-8',
               activeTab === 'reservations'
                 ? 'bg-drafting-0 text-survey-blue-700'
                 : 'text-graphite-700 hover:text-graphite-900',
             ].join(' ')}
           >
             Reservations ({reservations.length})
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -342,27 +344,27 @@ export function WorkPackagesAndReservationsPanel({
           className="mt-3 min-w-0 space-y-3"
         >
           {executionNotice && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
+              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
             >
               {executionNotice}
-            </div>
+            </Alert>
           )}
 
           {(executionError || executionGenericError) && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
             >
               {executionError ? (
                 <>
-                  <p className="tabular-nums-mono text-[11px] font-semibold uppercase tracking-wide">
+                  <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide">
                     HTTP {executionError.status || 'ERROR'} · {executionError.code}
                   </p>
                   <p className="mt-1 font-medium text-graphite-900">{executionError.message}</p>
                   {executionError.details.length > 0 && (
-                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-graphite-900">
+                    <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[12px] text-graphite-900">
                       {executionError.details.map((item, idx) => {
                         const label = item.title ?? item.message ?? `Prerequisite ${idx + 1}`
                         const st = item.status ? ` [${item.status}]` : ''
@@ -379,7 +381,7 @@ export function WorkPackagesAndReservationsPanel({
               ) : (
                 <p>{executionGenericError}</p>
               )}
-            </div>
+            </Alert>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -390,11 +392,11 @@ export function WorkPackagesAndReservationsPanel({
               >
                 Work-package status
               </label>
-              <select
+              <Select
                 id={`${baseId}-wp-status-filter`}
                 value={wpStatusFilter}
                 onChange={(e) => onWpStatusFilterChange(e.target.value as WorkPackageStatus | '')}
-                className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+                className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
               >
                 <option value="">All statuses</option>
                 {WORK_PACKAGE_STATUS_OPTIONS.map((statusOption) => (
@@ -402,23 +404,23 @@ export function WorkPackagesAndReservationsPanel({
                     {statusOption}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 
           {workPackagesLoading && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700"
+              className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700"
             >
               Loading work packages...
-            </div>
+            </Alert>
           )}
 
           {workPackagesError != null && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
             >
               <p className="font-semibold">Unable to load work packages</p>
               <p className="mt-1 text-graphite-900">
@@ -426,18 +428,18 @@ export function WorkPackagesAndReservationsPanel({
                   ? workPackagesError.message
                   : 'Unexpected error while loading work packages.'}
               </p>
-              <button
+              <Button
                 type="button"
                 onClick={onRetryWorkPackages}
-                className="mt-3 inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 lg:min-h-8"
+                variant="danger-outline" className="mt-3"
               >
                 Retry work packages
-              </button>
-            </div>
+              </Button>
+            </Alert>
           )}
 
           {!workPackagesLoading && !workPackagesError && workPackages.length === 0 && (
-            <div className="rounded-[4px] border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
+            <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
               {wpStatusFilter
                 ? `No authorised work packages found with status '${wpStatusFilter}'.`
                 : 'No authorised work packages have been submitted for this project yet.'}
@@ -449,9 +451,9 @@ export function WorkPackagesAndReservationsPanel({
               tabIndex={0}
               role="region"
               aria-labelledby={`${baseId}-wp-table-caption`}
-              className="responsive-table-wrapper rounded-[4px] border border-line-300"
+              className="responsive-table-wrapper rounded-control border border-line-300"
             >
-              <table className="responsive-data-table text-left text-[13px]">
+              <Table className="responsive-data-table text-left text-[13px]">
                 <caption id={`${baseId}-wp-table-caption`} className="visually-hidden">
                   Authorised project work packages, lifecycle status, reservation state, and IST schedule
                 </caption>
@@ -488,11 +490,12 @@ export function WorkPackagesAndReservationsPanel({
                     return (
                       <tr
                         key={wp.id}
+                        aria-selected={isSelected}
                         className={isSelected ? 'bg-survey-blue-100/50' : 'bg-drafting-0'}
                       >
                         <th scope="row" className="px-3 py-2.5 align-top font-semibold text-graphite-900">
                           <div>{wp.title}</div>
-                          <div className="mt-0.5 tabular-nums-mono text-[11px] font-normal text-graphite-500">
+                          <div className="mt-0.5 tabular-nums-mono text-[12px] font-normal text-graphite-500">
                             {wp.id}
                           </div>
                         </th>
@@ -504,28 +507,28 @@ export function WorkPackagesAndReservationsPanel({
                           <div className="tabular-nums-mono text-[12px] font-medium text-graphite-900">
                             {wp.activity_code}
                           </div>
-                          <div className="text-[11px] text-graphite-700">{wp.activity_name}</div>
-                          <div className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
+                          <div className="text-[12px] text-graphite-700">{wp.activity_name}</div>
+                          <div className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
                             {formatAppDateTime(wp.planned_start_at)} → {formatAppDateTime(wp.planned_end_at)}
                           </div>
                         </td>
                         <td data-label="Status & Readiness" className="px-3 py-2.5 align-top">
                           <div className="flex flex-col items-start gap-1">
-                            <span
-                              className={`inline-block rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold ${statusBadge.classes}`}
+                            <Badge
+                              className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadge.classes}`}
                             >
                               [{statusBadge.prefix}] {statusBadge.label}
-                            </span>
+                            </Badge>
                             {resBadge && (
-                              <span
-                                className={`inline-block rounded-[2px] border px-1.5 py-0.5 text-[11px] font-semibold ${resBadge.classes}`}
+                              <Badge
+                                className={`inline-block rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${resBadge.classes}`}
                               >
                                 RES: {resBadge.label}
-                              </span>
+                              </Badge>
                             )}
                             {readinessForRow && (
                               <>
-                                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                                <span className="tabular-nums-mono text-[12px] text-graphite-700">
                                   Prerequisites: {readinessForRow.accepted_predecessor_count}/
                                   {readinessForRow.predecessor_count} accepted
                                   {readinessForRow.blocking_predecessors.length > 0
@@ -533,7 +536,7 @@ export function WorkPackagesAndReservationsPanel({
                                     : ''}
                                 </span>
                                 {readinessForRow.blocking_predecessors.length > 0 && (
-                                  <span className="text-[11px] font-medium text-hazard-crimson-700">
+                                  <span className="text-[12px] font-medium text-hazard-crimson-700">
                                     Blocked by:{' '}
                                     {readinessForRow.blocking_predecessors
                                       .map((item) => `${item.title} (${item.status})`)
@@ -557,7 +560,7 @@ export function WorkPackagesAndReservationsPanel({
                                 activeTransition.action === action
                               if (action === 'start') {
                                 return (
-                                  <button
+                                  <Button
                                     type="button"
                                     disabled={executionMutation.isPending}
                                     onClick={() =>
@@ -566,14 +569,14 @@ export function WorkPackagesAndReservationsPanel({
                                         action: 'start',
                                       })
                                     }
-                                    className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-2.5 text-[12px] font-semibold text-drafting-0 hover:bg-survey-blue-700/90 disabled:opacity-60 lg:min-h-8"
+                                    variant="primary"
                                   >
                                     {isThisPending ? 'Starting...' : 'Start Work'}
-                                  </button>
+                                  </Button>
                                 )
                               }
                               return (
-                                <button
+                                <Button
                                   type="button"
                                   disabled={executionMutation.isPending}
                                   onClick={() =>
@@ -582,33 +585,33 @@ export function WorkPackagesAndReservationsPanel({
                                       action: 'submit-for-evidence',
                                     })
                                   }
-                                  className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 disabled:opacity-60 lg:min-h-8"
+                                  variant="outline"
                                 >
                                   {isThisPending ? 'Submitting...' : 'Mark Work Completed'}
-                                </button>
+                                </Button>
                               )
                             })()}
-                            <button
+                            <Button
                               type="button"
                               aria-pressed={isSelected}
                               onClick={() => onSelectWorkPackage(wp.id)}
                               className={[
-                                'inline-flex min-h-11 items-center rounded-[4px] border px-2.5 text-[12px] font-semibold lg:min-h-8',
+                                'inline-flex min-h-11 items-center rounded-control border px-2.5 text-[12px] font-semibold lg:min-h-8',
                                 isSelected
                                   ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
                                   : 'border-line-300 bg-drafting-0 text-graphite-900 hover:bg-survey-50',
                               ].join(' ')}
                             >
                               {isSelected ? 'Selected' : 'Inspect'}
-                            </button>
+                            </Button>
                             {availableZoneIds.has(wp.work_zone_id) && (
-                              <button
+                              <Button
                                 type="button"
                                 onClick={() => onFocusZone(wp.work_zone_id)}
-                                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[12px] font-semibold text-graphite-700 hover:bg-survey-50 lg:min-h-8"
+                                variant="secondary"
                               >
                                 Focus zone
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </td>
@@ -616,7 +619,7 @@ export function WorkPackagesAndReservationsPanel({
                     )
                   })}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
         </div>
@@ -630,22 +633,22 @@ export function WorkPackagesAndReservationsPanel({
           className="mt-3 min-w-0 space-y-3"
         >
           {cancelNotice && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
+              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
             >
               {cancelNotice}
-            </div>
+            </Alert>
           )}
 
           {(cancelError || cancelGenericError) && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
             >
               {cancelError ? (
                 <>
-                  <p className="tabular-nums-mono text-[11px] font-semibold uppercase tracking-wide">
+                  <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide">
                     HTTP {cancelError.status || 'ERROR'} · {cancelError.code}
                   </p>
                   <p className="mt-1 font-medium text-graphite-900">{cancelError.message}</p>
@@ -653,7 +656,7 @@ export function WorkPackagesAndReservationsPanel({
               ) : (
                 <p>{cancelGenericError}</p>
               )}
-            </div>
+            </Alert>
           )}
 
           <div className="flex items-center gap-2">
@@ -663,31 +666,31 @@ export function WorkPackagesAndReservationsPanel({
             >
               Reservation status
             </label>
-            <select
+            <Select
               id={`${baseId}-res-status-filter`}
               value={resStatusFilter}
               onChange={(e) => onResStatusFilterChange(e.target.value as ReservationStatus | '')}
-              className="min-h-11 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+              className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
             >
               <option value="">All statuses</option>
               <option value="CONFIRMED">CONFIRMED</option>
               <option value="CANCELLED">CANCELLED</option>
-            </select>
+            </Select>
           </div>
 
           {reservationsLoading && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700"
+              className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700"
             >
               Loading reservations...
-            </div>
+            </Alert>
           )}
 
           {reservationsError != null && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
             >
               <p className="font-semibold">Unable to load reservations</p>
               <p className="mt-1 text-graphite-900">
@@ -695,18 +698,18 @@ export function WorkPackagesAndReservationsPanel({
                   ? reservationsError.message
                   : 'Unexpected error while loading reservations.'}
               </p>
-              <button
+              <Button
                 type="button"
                 onClick={onRetryReservations}
-                className="mt-3 inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 lg:min-h-8"
+                variant="danger-outline" className="mt-3"
               >
                 Retry reservations
-              </button>
-            </div>
+              </Button>
+            </Alert>
           )}
 
           {!reservationsLoading && !reservationsError && reservations.length === 0 && (
-            <div className="rounded-[4px] border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
+            <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
               {resStatusFilter
                 ? `No reservations found with status '${resStatusFilter}'.`
                 : 'No reservations recorded for this project yet.'}
@@ -718,9 +721,9 @@ export function WorkPackagesAndReservationsPanel({
               tabIndex={0}
               role="region"
               aria-labelledby={`${baseId}-res-table-caption`}
-              className="responsive-table-wrapper rounded-[4px] border border-line-300"
+              className="responsive-table-wrapper rounded-control border border-line-300"
             >
-              <table className="responsive-data-table text-left text-[13px]">
+              <Table className="responsive-data-table text-left text-[13px]">
                 <caption id={`${baseId}-res-table-caption`} className="visually-hidden">
                   Project work-zone reservations, IST time windows, and status
                 </caption>
@@ -752,56 +755,56 @@ export function WorkPackagesAndReservationsPanel({
                       <tr key={res.id} className="bg-drafting-0">
                         <th scope="row" className="px-3 py-2.5 align-top font-semibold text-graphite-900">
                           <div className="tabular-nums-mono text-[12px]">RES {res.id}</div>
-                          <div className="mt-0.5 tabular-nums-mono text-[11px] font-normal text-graphite-500">
+                          <div className="mt-0.5 tabular-nums-mono text-[12px] font-normal text-graphite-500">
                             WP {res.work_package_id}
                           </div>
                         </th>
                         <td data-label="Zone & Activity" className="px-3 py-2.5 align-top">
                           <div className="font-medium text-graphite-900">{res.work_zone_name}</div>
-                          <div className="tabular-nums-mono text-[11px] text-graphite-700">
+                          <div className="tabular-nums-mono text-[12px] text-graphite-700">
                             {res.activity_code} — {res.activity_name}
                           </div>
                         </td>
                         <td data-label="Reserved IST Window" className="px-3 py-2.5 align-top">
-                          <div className="tabular-nums-mono text-[11px] text-graphite-900">
+                          <div className="tabular-nums-mono text-[12px] text-graphite-900">
                             {formatAppDateTime(res.start_at)} → {formatAppDateTime(res.end_at)}
                           </div>
                           {res.cancellation_reason && (
-                            <p className="mt-0.5 text-[11px] text-graphite-700">
+                            <p className="mt-0.5 text-[12px] text-graphite-700">
                               Reason: {res.cancellation_reason}
                             </p>
                           )}
                         </td>
                         <td data-label="Status" className="px-3 py-2.5 align-top">
-                          <span
-                            className={`inline-block rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold ${badge.classes}`}
+                          <Badge
+                            className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${badge.classes}`}
                           >
                             [{badge.prefix}] {badge.label}
-                          </span>
+                          </Badge>
                         </td>
                         <td data-label="Actions" className="px-3 py-2.5 align-top">
                           <div className="flex flex-wrap gap-1.5">
                             {availableZoneIds.has(res.work_zone_id) && (
-                              <button
+                              <Button
                                 type="button"
                                 onClick={() => onFocusZone(res.work_zone_id)}
-                                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+                                variant="secondary"
                               >
                                 Focus zone
-                              </button>
+                              </Button>
                             )}
                             {canCancel && (
-                              <button
+                              <Button
                                 type="button"
                                 onClick={() => {
                                   setCancelReason('')
                                   setCancelReasonError(null)
                                   setPendingCancelRes(res)
                                 }}
-                                className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100 lg:min-h-8"
+                                variant="danger-outline"
                               >
                                 Cancel reservation
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </td>
@@ -809,21 +812,21 @@ export function WorkPackagesAndReservationsPanel({
                     )
                   })}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
         </div>
       )}
 
       {/* Native confirmation modal for explicit reservation cancellation */}
-      <dialog
+      <Dialog
         ref={cancelDialogRef}
         aria-labelledby={cancelDialogTitleId}
         onCancel={(e) => {
           e.preventDefault()
           setPendingCancelRes(null)
         }}
-        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
       >
         {pendingCancelRes && (
           <form onSubmit={handleConfirmCancel} noValidate>
@@ -846,7 +849,7 @@ export function WorkPackagesAndReservationsPanel({
               >
                 Cancellation reason <span aria-hidden="true">*</span>
               </label>
-              <textarea
+              <Textarea
                 ref={reasonRef}
                 id={`${baseId}-cancel-reason`}
                 name="cancellation_reason"
@@ -863,7 +866,7 @@ export function WorkPackagesAndReservationsPanel({
                 }}
                 aria-invalid={cancelReasonError ? 'true' : 'false'}
                 aria-describedby={cancelReasonError ? `${baseId}-cancel-reason-err` : undefined}
-                className="mt-1 block w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
               />
               {cancelReasonError && (
                 <p
@@ -876,25 +879,25 @@ export function WorkPackagesAndReservationsPanel({
             </div>
 
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => setPendingCancelRes(null)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+                variant="secondary"
               >
                 Keep reservation
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={cancelMutation.isPending}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                variant="danger"
               >
                 {cancelMutation.isPending ? 'Cancelling...' : 'Confirm cancel'}
-              </button>
+              </Button>
             </div>
           </form>
         )}
-      </dialog>
+      </Dialog>
     </section>
   )
 }

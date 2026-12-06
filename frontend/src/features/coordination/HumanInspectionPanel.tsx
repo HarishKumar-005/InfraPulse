@@ -1,3 +1,5 @@
+import { ScreeningAdvisory } from '../../components/ui/ScreeningAdvisory'
+import { Alert, Badge, Button, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -345,45 +347,46 @@ export function HumanInspectionPanel({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+      className="atlas-panel flex flex-col gap-3 rounded-record border border-line-300 bg-drafting-0 p-4"
     >
+      <div className="section-label"><span>04</span>Quality inspection</div>
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line-200 pb-3">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Evidence Review &amp; Quality Sign-Off Split-Pane
           </p>
           <h2 id={headingId} className="text-[18px] font-semibold text-graphite-900">
             {selectedWorkPackage.title}
           </h2>
-          <p className="mt-0.5 tabular-nums-mono text-[11px] text-graphite-700">
+          <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
             WP {selectedWorkPackage.id} · {selectedWorkPackage.activity_code} ·{' '}
             {selectedWorkPackage.contractor_name} ·{' '}
             {formatAppDateTime(selectedWorkPackage.planned_start_at)}
           </p>
         </div>
-        <span
-          className={`inline-block rounded-[2px] border px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold ${statusBadge.classes}`}
+        <Badge
+          className={`inline-block rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold ${statusBadge.classes}`}
         >
           {statusBadge.prefix}: {statusBadge.label}
-        </span>
+        </Badge>
       </div>
 
       {historyQuery.isError && (
-        <div
+        <Alert
           role="alert"
-          className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12px] text-hazard-crimson-700"
+          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12px] text-hazard-crimson-700"
         >
           Unable to load submission cycle history. Historical cycles may be temporarily unavailable.
-        </div>
+        </Alert>
       )}
 
       {/* Chronological Submission Cycle Selector (multi-cycle rework lineage) */}
       {cycles.length > 0 && (
         <div
           aria-label="Submission cycles"
-          className="flex flex-wrap items-center gap-2 rounded-[4px] border border-line-200 bg-paper-100 p-2.5"
+          className="flex flex-wrap items-center gap-2 rounded-control border border-line-200 bg-paper-100 p-2.5"
         >
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+          <span className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
             Submission History:
           </span>
           {cycles.map((cycle) => {
@@ -392,7 +395,7 @@ export function HumanInspectionPanel({
               ? ` · ${cycle.human_decision.decision}`
               : ''
             return (
-              <button
+              <Button
                 key={cycle.submission_id}
                 type="button"
                 aria-pressed={isSelectedCycle}
@@ -401,7 +404,7 @@ export function HumanInspectionPanel({
                   setActiveSlideIndex(0)
                 }}
                 className={[
-                  'inline-flex min-h-11 items-center rounded-[4px] border px-2.5 tabular-nums-mono text-[11px] font-semibold lg:min-h-8',
+                  'inline-flex min-h-11 items-center rounded-control border px-2.5 tabular-nums-mono text-[12px] font-semibold lg:min-h-8',
                   isSelectedCycle
                     ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
                     : cycle.status === 'SUPERSEDED'
@@ -411,25 +414,25 @@ export function HumanInspectionPanel({
               >
                 Submission #{cycle.submission_number} · {cycle.status}
                 {decisionTag}
-              </button>
+              </Button>
             )
           })}
         </div>
       )}
 
       {/* Responsive Split-Pane: Left = Original Evidence Canvas, Right = Human Inspection Ledger */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="inspection-layout">
         {/* A. Original Evidence Canvas */}
         <div
           aria-label="Submitted evidence viewer"
-          className="flex flex-col gap-3 rounded-[4px] border border-line-300 bg-survey-50 p-3"
+          className="flex flex-col gap-3 rounded-control border border-line-300 bg-survey-50 p-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900">
                 Original Evidence Canvas
               </h3>
-              <p className="text-[11px] text-graphite-700">
+              <p className="text-[12px] text-graphite-700">
                 Private authenticated photos · Reviewable independently
               </p>
             </div>
@@ -441,73 +444,73 @@ export function HumanInspectionPanel({
           </div>
 
           {checklistQuery.isPending && (
-            <div
+            <Alert
               role="status"
-              className="rounded-[4px] border border-line-200 bg-drafting-0 p-6 text-center text-[13px] text-graphite-700"
+              className="rounded-control border border-line-200 bg-drafting-0 p-6 text-center text-[13px] text-graphite-700"
             >
               Loading submitted evidence photographs...
-            </div>
+            </Alert>
           )}
 
           {checklistQuery.isError && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
             >
               Unable to load submitted evidence checklist.
-            </div>
+            </Alert>
           )}
 
           {!checklistQuery.isPending && !checklistQuery.isError && slides.length === 0 && (
-            <div className="rounded-[4px] border border-line-200 bg-drafting-0 p-6 text-center text-[13px] text-graphite-700">
+            <div className="rounded-control border border-line-200 bg-drafting-0 p-6 text-center text-[13px] text-graphite-700">
               No stored evidence photographs found for this submission cycle.
             </div>
           )}
 
           {activeSlide && (
             <>
-              <div className="rounded-[4px] border border-line-300 bg-drafting-0 p-2.5">
+              <div className="rounded-control border border-line-300 bg-drafting-0 p-2.5">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
                   <div>
                     <p className="text-[13px] font-semibold text-graphite-900">
                       {activeSlide.requirementLabel}
                     </p>
-                    <p className="tabular-nums-mono text-[11px] text-graphite-700">
+                    <p className="tabular-nums-mono text-[12px] text-graphite-700">
                       {activeSlide.requirementCode} · Submission #
                       {selectedCycle?.submission_number ?? checklist?.active_submission_number ?? 1}{' '}
                       ({selectedCycle?.status ?? checklist?.active_submission_status ?? 'SUBMITTED'})
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
                     disabled={!previewBlobUrl || previewLoading}
                     onClick={() => setFullViewOpen(true)}
-                    className="inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-3 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 disabled:opacity-50 lg:min-h-8"
+                    variant="outline"
                   >
                     Open full-size original
-                  </button>
+                  </Button>
                 </div>
 
                 {previewLoading && (
-                  <div
+                  <Alert
                     role="status"
-                    className="flex min-h-[240px] items-center justify-center rounded-[4px] bg-paper-100 p-4 text-[13px] text-graphite-700"
+                    className="flex min-h-[240px] items-center justify-center rounded-control bg-paper-100 p-4 text-[13px] text-graphite-700"
                   >
                     Fetching authenticated image and verifying SHA-256 checksum...
-                  </div>
+                  </Alert>
                 )}
 
                 {previewError && (
-                  <div
+                  <Alert
                     role="alert"
-                    className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+                    className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
                   >
                     {previewError}
-                  </div>
+                  </Alert>
                 )}
 
                 {previewBlobUrl && !previewLoading && !previewError && (
-                  <div className="flex min-h-[240px] items-center justify-center overflow-hidden rounded-[4px] border border-line-200 bg-paper-100 p-2">
+                  <div className="photo-canvas flex min-h-[240px] items-center justify-center overflow-hidden rounded-control border border-line-200 p-2">
                     <img
                       src={previewBlobUrl}
                       alt={`${activeSlide.requirementLabel}: ${activeSlide.item.original_filename}`}
@@ -516,7 +519,7 @@ export function HumanInspectionPanel({
                   </div>
                 )}
 
-                <div className="mt-2.5 grid grid-cols-1 gap-1 rounded-[4px] border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[11px] text-graphite-700 sm:grid-cols-2">
+                <div className="mt-2.5 grid grid-cols-1 gap-1 rounded-control border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[12px] text-graphite-700 sm:grid-cols-2">
                   <p className="truncate font-semibold text-graphite-900">
                     File: {activeSlide.item.original_filename}
                   </p>
@@ -535,44 +538,44 @@ export function HumanInspectionPanel({
               {/* Navigation between multiple photographs */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
                     disabled={boundedIndex <= 0}
                     onClick={() => setActiveSlideIndex((i) => Math.max(0, i - 1))}
-                    className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+                    variant="secondary"
                   >
                     Previous photo
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     disabled={boundedIndex >= slides.length - 1}
                     onClick={() =>
                       setActiveSlideIndex((i) => Math.min(slides.length - 1, i + 1))
                     }
-                    className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 disabled:opacity-50 lg:min-h-8"
+                    variant="secondary"
                   >
                     Next photo
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="Evidence items">
                   {slides.map((slide, idx) => {
                     const isCurrent = idx === boundedIndex
                     return (
-                      <button
+                      <Button
                         key={slide.item.id}
                         type="button"
                         aria-pressed={isCurrent}
                         onClick={() => setActiveSlideIndex(idx)}
                         className={[
-                          'inline-flex min-h-11 items-center rounded-[4px] border px-2.5 tabular-nums-mono text-[11px] font-semibold lg:min-h-8',
+                          'inline-flex min-h-11 items-center rounded-control border px-2.5 tabular-nums-mono text-[12px] font-semibold lg:min-h-8',
                           isCurrent
                             ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
                             : 'border-line-300 bg-drafting-0 text-graphite-900 hover:bg-survey-50',
                         ].join(' ')}
                       >
                         {idx + 1}. {slide.requirementCode}
-                      </button>
+                      </Button>
                     )
                   })}
                 </div>
@@ -583,21 +586,22 @@ export function HumanInspectionPanel({
 
         {/* B. Physically Separate Human Inspection Sign-Off Ledger (extensible column for Day 15 AI pane above) */}
         <div className="flex flex-col gap-3">
+          <ScreeningAdvisory />
           <div
             aria-label="Human inspection decision ledger"
-            className="flex flex-col gap-3 rounded-[4px] border border-graphite-900 bg-drafting-0 p-4"
+            className="flex flex-col gap-3 rounded-control border border-graphite-900 bg-drafting-0 p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
               <h3 className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900">
                 HUMAN INSPECTION DECISION
               </h3>
-              <span className="rounded-[2px] border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
                 QUALITY_INSPECTOR AUTHORITY
-              </span>
+              </Badge>
             </div>
 
             {isViewingHistoricalCycle && selectedCycle ? (
-              <div className="rounded-[4px] border border-line-200 bg-survey-50 p-2.5 text-[12px]">
+              <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-graphite-900">
                     Historical Submission Snapshot
@@ -606,7 +610,7 @@ export function HumanInspectionPanel({
                     {selectedCycle.evidence_items.length} file(s) stored
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-graphite-700">
+                <p className="mt-1 text-[12px] text-graphite-700">
                   Submission #{selectedCycle.submission_number} ({selectedCycle.status}) · Read-only
                   cycle snapshot
                   {checklist
@@ -616,7 +620,7 @@ export function HumanInspectionPanel({
               </div>
             ) : (
               checklist && (
-                <div className="rounded-[4px] border border-line-200 bg-survey-50 p-2.5 text-[12px]">
+                <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12px]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-graphite-900">
                       Evidence Checklist Coverage
@@ -626,7 +630,7 @@ export function HumanInspectionPanel({
                       {checklist.completeness_percent}%)
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-graphite-700">
+                  <p className="mt-1 text-[12px] text-graphite-700">
                     Active Submission #
                     {selectedCycle?.submission_number ?? checklist.active_submission_number ?? 1} ·
                     Independent of automated AI screening
@@ -636,10 +640,10 @@ export function HumanInspectionPanel({
             )}
 
             {decisionSuccess && (
-              <div
+              <Alert
                 role="status"
                 className={[
-                  'rounded-[4px] border p-3 text-[12px]',
+                  'rounded-control border p-3 text-[12px]',
                   decisionSuccess.status === 'ACCEPTED'
                     ? 'border-approval-pine-700 bg-approval-pine-100 text-graphite-900'
                     : 'border-hazard-crimson-700 bg-hazard-crimson-100 text-graphite-900',
@@ -650,26 +654,26 @@ export function HumanInspectionPanel({
                   {formatAppDateTime(decisionSuccess.transitioned_at)}.
                 </p>
                 {decisionSuccess.downstream_readiness_updated.length > 0 && (
-                  <p className="mt-1 tabular-nums-mono text-[11px]">
+                  <p className="mt-1 tabular-nums-mono text-[12px]">
                     Downstream readiness updated:{' '}
                     {decisionSuccess.downstream_readiness_updated
                       .map((item) => `${item.work_package_id} → ${item.status}`)
                       .join(', ')}
                   </p>
                 )}
-              </div>
+              </Alert>
             )}
 
             {(decisionApiError || decisionGenericError || clientValidationError) && (
-              <div
+              <Alert
                 role="alert"
-                className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+                className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
               >
                 {clientValidationError ? (
                   <p className="font-medium text-graphite-900">{clientValidationError}</p>
                 ) : decisionApiError ? (
                   <>
-                    <p className="tabular-nums-mono text-[11px] font-semibold">
+                    <p className="tabular-nums-mono text-[12px] font-semibold">
                       {decisionApiError.code}
                     </p>
                     <p className="mt-0.5 font-medium text-graphite-900">
@@ -679,42 +683,42 @@ export function HumanInspectionPanel({
                 ) : (
                   <p>{decisionGenericError}</p>
                 )}
-              </div>
+              </Alert>
             )}
 
             {/* Persisted Human Decision Ledger Readout */}
             {decisionsQuery.isPending && (
-              <div
+              <Alert
                 role="status"
-                className="rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700"
+                className="rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700"
               >
                 Loading recorded human inspection ledger...
-              </div>
+              </Alert>
             )}
 
             {decisionsQuery.isError && (
-              <div
+              <Alert
                 role="alert"
-                className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+                className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
               >
                 Unable to load inspection decision history.
-              </div>
+              </Alert>
             )}
 
             {latestDecision && (
               <div
                 aria-label="Recorded human inspection decision"
                 className={[
-                  'rounded-[4px] border p-3',
+                  'rounded-control border p-3',
                   latestDecision.decision === 'ACCEPTED'
                     ? 'border-approval-pine-700 bg-approval-pine-100'
                     : 'border-hazard-crimson-700 bg-hazard-crimson-100',
                 ].join(' ')}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
+                  <Badge
                     className={[
-                      'inline-block rounded-[2px] border px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold',
+                      'inline-block rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold',
                       latestDecision.decision === 'ACCEPTED'
                         ? 'border-approval-pine-700 bg-drafting-0 text-approval-pine-700'
                         : 'border-hazard-crimson-700 bg-drafting-0 text-hazard-crimson-700',
@@ -723,8 +727,8 @@ export function HumanInspectionPanel({
                     {latestDecision.decision === 'ACCEPTED'
                       ? 'SIGNED · ACCEPTED'
                       : 'REJECTED · REWORK_REQUIRED'}
-                  </span>
-                  <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                  </Badge>
+                  <span className="tabular-nums-mono text-[12px] text-graphite-700">
                     {formatAppDateTime(latestDecision.decided_at)}
                   </span>
                 </div>
@@ -732,14 +736,14 @@ export function HumanInspectionPanel({
                 <p className="mt-2 text-[12px] font-semibold text-graphite-900">
                   Inspector: {latestDecision.inspector_name}
                 </p>
-                <p className="tabular-nums-mono text-[11px] text-graphite-700">
+                <p className="tabular-nums-mono text-[12px] text-graphite-700">
                   Inspector ID: {latestDecision.inspector_id} · Evidence refs:{' '}
                   {latestDecision.evidence_ids.length}
                 </p>
 
                 {latestDecision.rework_reasons.length > 0 && (
                   <div className="mt-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
+                    <p className="text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
                       Rework Reasons
                     </p>
                     <ul className="mt-1 list-disc pl-4 text-[12px] text-graphite-900">
@@ -751,7 +755,7 @@ export function HumanInspectionPanel({
                 )}
 
                 {latestDecision.comments && (
-                  <div className="mt-2 rounded-[4px] border border-line-200 bg-drafting-0 p-2 text-[12px] text-graphite-900">
+                  <div className="mt-2 rounded-control border border-line-200 bg-drafting-0 p-2 text-[12px] text-graphite-900">
                     <span className="font-semibold">Remarks: </span>
                     {latestDecision.comments}
                   </div>
@@ -761,22 +765,22 @@ export function HumanInspectionPanel({
 
             {/* Actionable Decision Form — STRICTLY for active QUALITY_INSPECTOR on UNDER_INSPECTION */}
             {isViewingHistoricalCycle && latestCycle && selectedCycle && (
-              <div className="rounded-[4px] border border-line-300 bg-paper-100 p-3 text-[12px] text-graphite-900">
+              <div className="rounded-control border border-line-300 bg-paper-100 p-3 text-[12px] text-graphite-900">
                 <p className="font-semibold">
                   Viewing Historical Cycle (Submission #{selectedCycle.submission_number} ·{' '}
                   {selectedCycle.status})
                 </p>
                 {selectedWorkPackage.status === 'UNDER_INSPECTION' && myRoleCode === 'QUALITY_INSPECTOR' && (
-                  <button
+                  <Button
                     type="button"
                     onClick={() => {
                       setSelectedCycleId(latestCycle.submission_id)
                       setActiveSlideIndex(0)
                     }}
-                    className="mt-2 inline-flex min-h-11 items-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-3 text-[12px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 lg:min-h-8"
+                    variant="outline" className="mt-2"
                   >
                     Switch to active Submission #{latestCycle.submission_number}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -788,8 +792,8 @@ export function HumanInspectionPanel({
                     Select Authoritative Outcome
                   </legend>
 
-                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[4px] border border-survey-blue-700/60 bg-survey-blue-100/50 p-2.5 text-[13px] text-graphite-900">
-                    <input
+                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control border border-survey-blue-700/60 bg-survey-blue-100/50 p-2.5 text-[13px] text-graphite-900">
+                    <Input
                       type="radio"
                       name={`inspection-outcome-${wpId}`}
                       value="ACCEPTED"
@@ -805,15 +809,15 @@ export function HumanInspectionPanel({
                       <span className="block font-semibold text-survey-blue-700">
                         ACCEPTED — Approve Completed Work
                       </span>
-                      <span className="block text-[11px] text-graphite-700">
+                      <span className="block text-[12px] text-graphite-700">
                         Transitions package UNDER_INSPECTION → ACCEPTED and unblocks eligible
                         downstream packages.
                       </span>
                     </span>
                   </label>
 
-                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[4px] border border-hazard-crimson-700/60 bg-hazard-crimson-100/50 p-2.5 text-[13px] text-graphite-900">
-                    <input
+                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control border border-hazard-crimson-700/60 bg-hazard-crimson-100/50 p-2.5 text-[13px] text-graphite-900">
+                    <Input
                       type="radio"
                       name={`inspection-outcome-${wpId}`}
                       value="REWORK_REQUIRED"
@@ -829,7 +833,7 @@ export function HumanInspectionPanel({
                       <span className="block font-semibold text-hazard-crimson-700">
                         REWORK_REQUIRED — Reject &amp; Flag Defects
                       </span>
-                      <span className="block text-[11px] text-graphite-700">
+                      <span className="block text-[12px] text-graphite-700">
                         Transitions package UNDER_INSPECTION → REWORK_REQUIRED with recorded
                         corrective defects.
                       </span>
@@ -845,7 +849,7 @@ export function HumanInspectionPanel({
                     >
                       Rework Reason / Defect Findings (Required)
                     </label>
-                    <textarea
+                    <Textarea
                       id={reasonInputId}
                       rows={3}
                       value={reworkReasonText}
@@ -857,7 +861,7 @@ export function HumanInspectionPanel({
                           setClientValidationError(null)
                         }
                       }}
-                      className="w-full rounded-[4px] border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
+                      className="w-full rounded-control border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
                     />
                   </div>
                 )}
@@ -869,23 +873,23 @@ export function HumanInspectionPanel({
                   >
                     Inspection Remarks {selectedOutcome === 'ACCEPTED' ? '(Optional)' : '(Optional additional note)'}
                   </label>
-                  <textarea
+                  <Textarea
                     id={remarksInputId}
                     rows={2}
                     value={inspectionComments}
                     disabled={decisionMutation.isPending}
                     placeholder="Optional inspector notes for the permanent ledger..."
                     onChange={(e) => setInspectionComments(e.target.value)}
-                    className="w-full rounded-[4px] border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
+                    className="w-full rounded-control border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
                   />
                 </div>
 
-                <button
+                <Button
                   type="button"
                   disabled={decisionMutation.isPending}
                   onClick={handleOpenConfirm}
                   className={[
-                    'inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border px-4 text-[13px] font-semibold text-drafting-0 disabled:opacity-50 lg:min-h-9',
+                    'inline-flex min-h-11 w-full items-center justify-center rounded-control border px-4 text-[13px] font-semibold text-drafting-0 disabled:opacity-50 lg:min-h-9',
                     selectedOutcome === 'ACCEPTED'
                       ? 'border-survey-blue-700 bg-survey-blue-700 hover:bg-survey-blue-700/90'
                       : 'border-hazard-crimson-700 bg-hazard-crimson-700 hover:bg-hazard-crimson-700/90',
@@ -894,10 +898,10 @@ export function HumanInspectionPanel({
                   {decisionMutation.isPending
                     ? 'Recording decision...'
                     : 'Record inspection decision'}
-                </button>
+                </Button>
               </div>
             ) : (
-              <div className="rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700">
+              <div className="rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700">
                 {selectedWorkPackage.status === 'UNDER_INSPECTION'
                   ? !isProjectActive
                     ? 'Project is ARCHIVED; inspection decisions are locked.'
@@ -910,14 +914,14 @@ export function HumanInspectionPanel({
 
             {decisionsQuery.data && decisionsQuery.data.decisions.length > 1 && (
               <div className="border-t border-line-200 pt-3">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
                   Chronological Decision History ({decisionsQuery.data.decisions.length})
                 </p>
                 <ul className="mt-1.5 flex flex-col gap-1.5">
                   {[...decisionsQuery.data.decisions].reverse().map((dec, idx) => (
                     <li
                       key={dec.id}
-                      className="rounded-[4px] border border-line-200 bg-survey-50 px-2.5 py-1.5 text-[11px] text-graphite-900"
+                      className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-[12px] text-graphite-900"
                     >
                       <span className="tabular-nums-mono font-semibold">
                         #{idx + 1} · {dec.decision}
@@ -937,11 +941,11 @@ export function HumanInspectionPanel({
               className="border-t border-line-200 pt-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-700">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
                   Inspection Timeline (Read-Only)
                 </p>
                 {timelineQuery.data && (
-                  <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                  <span className="tabular-nums-mono text-[12px] text-graphite-700">
                     {timelineQuery.data.total_cycles} cycle(s) ·{' '}
                     {timelineQuery.data.timeline.length} event(s)
                   </span>
@@ -955,12 +959,12 @@ export function HumanInspectionPanel({
               )}
 
               {timelineQuery.isError && (
-                <div
+                <Alert
                   role="alert"
-                  className="mt-1.5 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-2 text-[12px] text-hazard-crimson-700"
+                  className="mt-1.5 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2 text-[12px] text-hazard-crimson-700"
                 >
                   Unable to load inspection timeline.
-                </div>
+                </Alert>
               )}
 
               {!timelineQuery.isPending &&
@@ -996,22 +1000,22 @@ export function HumanInspectionPanel({
                       return (
                         <li
                           key={entry.entry_id}
-                          className="rounded-[4px] border border-line-200 bg-survey-50 p-2 text-[11px] text-graphite-900"
+                          className="rounded-control border border-line-200 bg-survey-50 p-2 text-[12px] text-graphite-900"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`inline-block rounded-[2px] border px-1.5 py-0.5 tabular-nums-mono text-[10px] font-semibold ${kindBadge}`}
+                              <Badge
+                                className={`inline-block rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold ${kindBadge}`}
                               >
                                 {kindLabel}
-                              </span>
+                              </Badge>
                               {entry.submission_number !== null && (
-                                <span className="rounded-[2px] border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[10px] font-semibold text-graphite-700">
+                                <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
                                   Cycle #{entry.submission_number}
-                                </span>
+                                </Badge>
                               )}
                             </div>
-                            <span className="tabular-nums-mono text-[10px] text-graphite-700">
+                            <span className="tabular-nums-mono text-[12px] text-graphite-700">
                               {formatAppDateTime(entry.occurred_at)}
                             </span>
                           </div>
@@ -1042,7 +1046,7 @@ export function HumanInspectionPanel({
       </div>
 
       {/* Confirmation Dialog — requires explicit operator confirmation */}
-      <dialog
+      <Dialog
         ref={confirmDialogRef}
         aria-labelledby={confirmDialogTitleId}
         onCancel={(e) => {
@@ -1051,7 +1055,7 @@ export function HumanInspectionPanel({
             setConfirmOpen(false)
           }
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-[6px] border border-graphite-900 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-record border border-graphite-900 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
       >
         <h2 id={confirmDialogTitleId} className="text-[16px] font-semibold text-graphite-900">
           Confirm Quality Inspection Decision
@@ -1077,7 +1081,7 @@ export function HumanInspectionPanel({
         </p>
 
         {draftPreview.rework_reasons && draftPreview.rework_reasons.length > 0 && (
-          <div className="mt-2.5 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12px] text-graphite-900">
+          <div className="mt-2.5 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12px] text-graphite-900">
             <p className="font-semibold text-hazard-crimson-700">Recorded Rework Reasons:</p>
             <ul className="mt-1 list-disc pl-4">
               {draftPreview.rework_reasons.map((r, i) => (
@@ -1088,47 +1092,47 @@ export function HumanInspectionPanel({
         )}
 
         {draftPreview.comments && (
-          <div className="mt-2 rounded-[4px] border border-line-200 bg-survey-50 p-2 text-[12px] text-graphite-900">
+          <div className="mt-2 rounded-control border border-line-200 bg-survey-50 p-2 text-[12px] text-graphite-900">
             <span className="font-semibold">Remarks: </span>
             {draftPreview.comments}
           </div>
         )}
 
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button
+          <Button
             type="button"
             autoFocus
             disabled={decisionMutation.isPending}
             onClick={() => setConfirmOpen(false)}
-            className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
+            variant="secondary"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             disabled={decisionMutation.isPending}
             onClick={() => decisionMutation.mutate()}
             className={[
-              'inline-flex min-h-11 items-center rounded-[4px] border px-4 text-[13px] font-semibold text-drafting-0 disabled:opacity-50 lg:min-h-9',
+              'inline-flex min-h-11 items-center rounded-control border px-4 text-[13px] font-semibold text-drafting-0 disabled:opacity-50 lg:min-h-9',
               selectedOutcome === 'ACCEPTED'
                 ? 'border-survey-blue-700 bg-survey-blue-700 hover:bg-survey-blue-700/90'
                 : 'border-hazard-crimson-700 bg-hazard-crimson-700 hover:bg-hazard-crimson-700/90',
             ].join(' ')}
           >
             {decisionMutation.isPending ? 'Submitting...' : 'Confirm Decision'}
-          </button>
+          </Button>
         </div>
-      </dialog>
+      </Dialog>
 
       {/* Independent Full-Size Original Evidence Lightbox */}
-      <dialog
+      <Dialog
         ref={fullViewDialogRef}
         aria-labelledby={fullViewTitleId}
         onCancel={(e) => {
           e.preventDefault()
           setFullViewOpen(false)
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-3xl rounded-[6px] border border-line-300 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-3xl rounded-record border border-line-300 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
       >
         {activeSlide && (
           <div className="flex flex-col gap-3">
@@ -1137,22 +1141,22 @@ export function HumanInspectionPanel({
                 <h2 id={fullViewTitleId} className="truncate text-[16px] font-semibold text-graphite-900">
                   Original Photograph — {activeSlide.item.original_filename}
                 </h2>
-                <p className="tabular-nums-mono text-[11px] text-graphite-700">
+                <p className="tabular-nums-mono text-[12px] text-graphite-700">
                   {activeSlide.requirementCode} · {activeSlide.item.width}×
                   {activeSlide.item.height}px · SHA-256: {activeSlide.item.sha256}
                 </p>
               </div>
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => setFullViewOpen(false)}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-9"
+                variant="secondary" className="shrink-0"
               >
                 Close
-              </button>
+              </Button>
             </div>
             {previewBlobUrl && (
-              <div className="overflow-auto rounded-[4px] border border-line-200 bg-paper-100 p-2">
+              <div className="overflow-auto rounded-control border border-line-200 bg-paper-100 p-2">
                 <img
                   src={previewBlobUrl}
                   alt={`Full-size original ${activeSlide.item.original_filename}`}
@@ -1162,7 +1166,7 @@ export function HumanInspectionPanel({
             )}
           </div>
         )}
-      </dialog>
+      </Dialog>
     </section>
   )
 }

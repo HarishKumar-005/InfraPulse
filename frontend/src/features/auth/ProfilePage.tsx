@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Card, Input } from '../../components/ui/Primitives'
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -92,7 +93,7 @@ export function ProfilePage() {
   return (
     <section
       aria-labelledby="profile-heading"
-      className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 lg:p-6"
+      className="atlas-page flex flex-1 flex-col"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-300 pb-4">
         <div>
@@ -103,23 +104,23 @@ export function ProfilePage() {
             Operator Profile
           </h1>
         </div>
-        <button
+        <Button
           type="button"
           onClick={() => void logout('Signed out of InfraPulse.')}
-          className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+          variant="secondary"
         >
           Sign out
-        </button>
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Account summary & display name update */}
-        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4">
+        <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
           <h2 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
             Identity &amp; Display Name
           </h2>
 
-          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[13px] sm:grid-cols-2">
+          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-control border border-line-200 bg-survey-50 p-3 text-[13px] sm:grid-cols-2">
             <div>
               <dt className="text-[12px] font-semibold text-graphite-700">Email</dt>
               <dd className="mt-0.5 break-all text-graphite-900 tabular-nums-mono">{user.email}</dd>
@@ -127,9 +128,9 @@ export function ProfilePage() {
             <div>
               <dt className="text-[12px] font-semibold text-graphite-700">Account Status</dt>
               <dd className="mt-0.5">
-                <span className="inline-block rounded-[2px] border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
                   {user.is_active ? 'ACTIVE' : 'INACTIVE'}
-                </span>
+                </Badge>
               </dd>
             </div>
             <div>
@@ -147,21 +148,21 @@ export function ProfilePage() {
           </dl>
 
           {profileStatus && (
-            <div
+            <Alert
               role="status"
-              className="mt-4 rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+              className="mt-4 rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
             >
               {profileStatus}
-            </div>
+            </Alert>
           )}
 
           {profileError && (
-            <div
+            <Alert
               role="alert"
-              className="mt-4 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              className="mt-4 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
               {profileError}
-            </div>
+            </Alert>
           )}
 
           <form onSubmit={handleProfileSubmit} noValidate className="mt-4 space-y-4">
@@ -172,7 +173,7 @@ export function ProfilePage() {
               >
                 Display name <span aria-hidden="true">*</span>
               </label>
-              <input
+              <Input
                 ref={displayNameRef}
                 id="profile-display-name"
                 name="display_name"
@@ -185,46 +186,46 @@ export function ProfilePage() {
                   if (profileError) setProfileError(null)
                 }}
                 aria-invalid={Boolean(profileError)}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
               />
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={profileMutation.isPending}
-              className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 py-2 text-[14px] font-semibold text-drafting-0 hover:opacity-95 disabled:opacity-60"
+              variant="primary"
             >
               {profileMutation.isPending ? 'Saving profile...' : 'Save profile'}
-            </button>
+            </Button>
           </form>
-        </div>
+        </Card>
 
         {/* Password change */}
-        <div className="rounded-[6px] border border-line-300 bg-drafting-0 p-4">
+        <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
               Change Password
             </h2>
-            <button
+            <Button
               type="button"
               aria-pressed={showPasswords}
               onClick={() => setShowPasswords((prev) => !prev)}
-              className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-line-300 bg-survey-50 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-paper-100"
+              variant="secondary"
             >
               {showPasswords ? 'Hide passwords' : 'Show passwords'}
-            </button>
+            </Button>
           </div>
           <p className="mt-1 text-[13px] text-graphite-700">
             Changing your password revokes your current access token and requires signing in again.
           </p>
 
           {passwordError && (
-            <div
+            <Alert
               role="alert"
-              className="mt-4 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              className="mt-4 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
               {passwordError}
-            </div>
+            </Alert>
           )}
 
           <form onSubmit={handlePasswordSubmit} noValidate className="mt-4 space-y-4">
@@ -235,7 +236,7 @@ export function ProfilePage() {
               >
                 Current password <span aria-hidden="true">*</span>
               </label>
-              <input
+              <Input
                 ref={currentPwRef}
                 id="current-password"
                 name="current_password"
@@ -247,7 +248,7 @@ export function ProfilePage() {
                   setCurrentPassword(e.target.value)
                   if (passwordError) setPasswordError(null)
                 }}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
               />
             </div>
 
@@ -258,7 +259,7 @@ export function ProfilePage() {
               >
                 New password <span aria-hidden="true">*</span>
               </label>
-              <input
+              <Input
                 ref={newPwRef}
                 id="new-password"
                 name="new_password"
@@ -273,7 +274,7 @@ export function ProfilePage() {
                   setNewPassword(e.target.value)
                   if (passwordError) setPasswordError(null)
                 }}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
               />
               <p id="new-password-help" className="mt-1 text-[12px] text-graphite-500">
                 12 to 128 characters.
@@ -287,7 +288,7 @@ export function ProfilePage() {
               >
                 Confirm new password <span aria-hidden="true">*</span>
               </label>
-              <input
+              <Input
                 ref={confirmPwRef}
                 id="confirm-new-password"
                 name="confirm_new_password"
@@ -301,19 +302,19 @@ export function ProfilePage() {
                   setConfirmPassword(e.target.value)
                   if (passwordError) setPasswordError(null)
                 }}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
               />
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={passwordMutation.isPending}
-              className="inline-flex min-h-11 items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-4 py-2 text-[14px] font-semibold text-drafting-0 hover:opacity-95 disabled:opacity-60"
+              variant="primary"
             >
               {passwordMutation.isPending ? 'Updating password...' : 'Update password'}
-            </button>
+            </Button>
           </form>
-        </div>
+        </Card>
       </div>
     </section>
   )

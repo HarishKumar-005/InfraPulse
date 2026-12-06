@@ -1,3 +1,4 @@
+import { Alert, Button, Input, Select, Textarea } from '../../components/ui/Primitives'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -275,10 +276,11 @@ export function WorkRequestFormPanel({
   return (
     <section
       aria-labelledby={`${formId}-heading`}
-      className="rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+      className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4"
     >
+      <div className="section-label"><span>01</span>Plan & reserve</div>
       <div className="border-b border-line-200 pb-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
           Contractor Supervisor Action
         </p>
         <h2
@@ -293,29 +295,29 @@ export function WorkRequestFormPanel({
       </div>
 
       {activitiesError != null && (
-        <div
+        <Alert
           role="alert"
-          className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12px] text-hazard-crimson-700"
+          className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12px] text-hazard-crimson-700"
         >
           <p>Unable to load active project activities.</p>
-          <button
+          <Button
             type="button"
             onClick={onRetryActivities}
-            className="mt-2 inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 lg:min-h-8"
+            variant="danger-outline" className="mt-2"
           >
             Retry activities
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       {(apiError || genericError) && (
-        <div
+        <Alert
           role="alert"
-          className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
+          className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
         >
           {apiError ? (
             <>
-              <p className="tabular-nums-mono text-[11px] font-semibold uppercase tracking-wide">
+              <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide">
                 HTTP {apiError.status || 'ERROR'} · {apiError.code}
               </p>
               <p className="mt-1 font-medium text-graphite-900">{apiError.message}</p>
@@ -335,7 +337,7 @@ export function WorkRequestFormPanel({
           ) : (
             <p>{genericError}</p>
           )}
-        </div>
+        </Alert>
       )}
 
       <form
@@ -351,7 +353,7 @@ export function WorkRequestFormPanel({
           >
             Work-package title <span aria-hidden="true">*</span>
           </label>
-          <input
+          <Input
             ref={titleRef}
             id={`${formId}-title`}
             name="title"
@@ -373,7 +375,7 @@ export function WorkRequestFormPanel({
             onBlur={() => handleBlur('title')}
             aria-invalid={fieldErrors.title ? 'true' : 'false'}
             aria-describedby={fieldErrors.title ? `${formId}-title-err` : undefined}
-            className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
           />
           {fieldErrors.title && (
             <p id={`${formId}-title-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -389,14 +391,14 @@ export function WorkRequestFormPanel({
           >
             Description (optional)
           </label>
-          <textarea
+          <Textarea
             id={`${formId}-description`}
             name="description"
             rows={2}
             maxLength={2000}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="mt-1 block w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+            className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
           />
         </div>
 
@@ -407,7 +409,7 @@ export function WorkRequestFormPanel({
           >
             Active work zone <span aria-hidden="true">*</span>
           </label>
-          <select
+          <Select
             ref={zoneRef}
             id={`${formId}-zone`}
             name="work_zone_id"
@@ -426,7 +428,7 @@ export function WorkRequestFormPanel({
             onBlur={() => handleBlur('workZoneId')}
             aria-invalid={fieldErrors.workZoneId ? 'true' : 'false'}
             aria-describedby={fieldErrors.workZoneId ? `${formId}-zone-err` : undefined}
-            className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
           >
             <option value="">
               {activeZones.length === 0 ? 'No ACTIVE zones available' : 'Select active work zone'}
@@ -436,7 +438,7 @@ export function WorkRequestFormPanel({
                 {zone.properties.name}
               </option>
             ))}
-          </select>
+          </Select>
           {fieldErrors.workZoneId && (
             <p id={`${formId}-zone-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
               {fieldErrors.workZoneId}
@@ -451,7 +453,7 @@ export function WorkRequestFormPanel({
           >
             Active activity <span aria-hidden="true">*</span>
           </label>
-          <select
+          <Select
             ref={activityRef}
             id={`${formId}-activity`}
             name="activity_type_id"
@@ -471,7 +473,7 @@ export function WorkRequestFormPanel({
             onBlur={() => handleBlur('activityTypeId')}
             aria-invalid={fieldErrors.activityTypeId ? 'true' : 'false'}
             aria-describedby={fieldErrors.activityTypeId ? `${formId}-activity-err` : undefined}
-            className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900 disabled:bg-survey-50"
+            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900 disabled:bg-survey-50"
           >
             <option value="">
               {activitiesLoading ? 'Loading activities...' : 'Select activity type'}
@@ -481,7 +483,7 @@ export function WorkRequestFormPanel({
                 {act.code} — {act.name}
               </option>
             ))}
-          </select>
+          </Select>
           {fieldErrors.activityTypeId && (
             <p id={`${formId}-activity-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
               {fieldErrors.activityTypeId}
@@ -497,7 +499,7 @@ export function WorkRequestFormPanel({
             >
               Planned start (IST — Asia/Kolkata → UTC) <span aria-hidden="true">*</span>
             </label>
-            <input
+            <Input
               ref={startRef}
               id={`${formId}-start`}
               name="planned_start"
@@ -520,7 +522,7 @@ export function WorkRequestFormPanel({
               onBlur={() => handleBlur('plannedStart')}
               aria-invalid={fieldErrors.plannedStart ? 'true' : 'false'}
               aria-describedby={fieldErrors.plannedStart ? `${formId}-start-err` : undefined}
-              className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+              className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
             />
             {fieldErrors.plannedStart && (
               <p id={`${formId}-start-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -536,7 +538,7 @@ export function WorkRequestFormPanel({
             >
               Planned end (IST — Asia/Kolkata → UTC) <span aria-hidden="true">*</span>
             </label>
-            <input
+            <Input
               ref={endRef}
               id={`${formId}-end`}
               name="planned_end"
@@ -556,7 +558,7 @@ export function WorkRequestFormPanel({
               onBlur={() => handleBlur('plannedEnd')}
               aria-invalid={fieldErrors.plannedEnd ? 'true' : 'false'}
               aria-describedby={fieldErrors.plannedEnd ? `${formId}-end-err` : undefined}
-              className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+              className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
             />
             {fieldErrors.plannedEnd && (
               <p id={`${formId}-end-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -567,7 +569,7 @@ export function WorkRequestFormPanel({
         </div>
 
         {(startUtcPreview || endUtcPreview) && (
-          <div className="space-y-0.5 rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[11px] text-graphite-700 tabular-nums-mono">
+          <div className="space-y-0.5 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700 tabular-nums-mono">
             <div>
               IST (Asia/Kolkata): {startUtcPreview ? formatAppDateTime(startUtcPreview) : '—'} →{' '}
               {endUtcPreview ? formatAppDateTime(endUtcPreview) : '—'}
@@ -580,22 +582,22 @@ export function WorkRequestFormPanel({
         )}
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button
+          <Button
             type="button"
             disabled={isBusy}
             onClick={handleCheckAvailability}
-            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[4px] border border-survey-blue-700 bg-drafting-0 px-3 py-2 text-[13px] font-semibold text-survey-blue-700 hover:bg-survey-blue-100 disabled:opacity-60"
+            variant="outline" className="flex-1"
           >
             {previewMutation.isPending ? 'Checking...' : 'Check availability'}
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="submit"
             disabled={isBusy}
-            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 py-2 text-[13px] font-semibold text-drafting-0 hover:opacity-95 disabled:opacity-60"
+            variant="primary" className="flex-1"
           >
             {submitMutation.isPending ? 'Submitting work request...' : 'Create work package'}
-          </button>
+          </Button>
         </div>
       </form>
     </section>

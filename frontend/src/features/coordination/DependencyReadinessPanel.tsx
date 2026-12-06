@@ -1,3 +1,4 @@
+import { Alert, Badge, Button, Dialog, Input, Select } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -227,7 +228,7 @@ export function DependencyReadinessPanel({
     return (
       <section
         aria-labelledby={headingId}
-        className="rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+        className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4"
       >
         <h2 id={headingId} className="text-[16px] font-semibold text-graphite-900">
           Dependencies &amp; Readiness
@@ -273,37 +274,38 @@ export function DependencyReadinessPanel({
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-[6px] border border-line-300 bg-drafting-0 p-4"
+      className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4"
     >
+      <div className="section-label"><span>02</span>Readiness & dependencies</div>
       <div className="border-b border-line-200 pb-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
           DAG Readiness, Impact Graph &amp; Prerequisites
         </p>
         <h2 id={headingId} className="text-[16px] leading-[24px] font-semibold text-graphite-900">
           {selectedWorkPackage.title}
         </h2>
-        <p className="tabular-nums-mono text-[11px] text-graphite-700">
+        <p className="tabular-nums-mono text-[12px] text-graphite-700">
           WP {selectedWorkPackage.id}
         </p>
       </div>
 
       {statusNotice && (
-        <div
+        <Alert
           role="status"
-          className="mt-3 rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
+          className="mt-3 rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
         >
           {statusNotice}
-        </div>
+        </Alert>
       )}
 
       {(mutationApiError || mutationGenericError) && (
-        <div
+        <Alert
           role="alert"
-          className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+          className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
         >
           {mutationApiError ? (
             <>
-              <p className="tabular-nums-mono text-[11px] font-semibold uppercase tracking-wide">
+              <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide">
                 HTTP {mutationApiError.status || 'ERROR'} · {mutationApiError.code}
               </p>
               <p className="mt-1 font-medium text-graphite-900">{mutationApiError.message}</p>
@@ -311,22 +313,22 @@ export function DependencyReadinessPanel({
           ) : (
             <p>{mutationGenericError}</p>
           )}
-        </div>
+        </Alert>
       )}
 
       {(readinessQuery.isPending || dependenciesQuery.isPending) && (
-        <div
+        <Alert
           role="status"
-          className="mt-3 rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[13px] text-graphite-700"
+          className="mt-3 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[13px] text-graphite-700"
         >
           Loading work-package readiness and dependency graph...
-        </div>
+        </Alert>
       )}
 
       {(readinessQuery.isError || dependenciesQuery.isError) && (
-        <div
+        <Alert
           role="alert"
-          className="mt-3 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
+          className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
         >
           <p className="font-semibold">Unable to load readiness details</p>
           <p className="mt-1 text-graphite-900">
@@ -334,34 +336,34 @@ export function DependencyReadinessPanel({
               ? ((readinessQuery.error ?? dependenciesQuery.error) as ApiError).message
               : 'Request failed.'}
           </p>
-        </div>
+        </Alert>
       )}
 
       {resolvedReadiness && (
         <div className="mt-3 space-y-4">
           {!resolvedReadiness.isConsistent && resolvedReadiness.inconsistencyReason && (
-            <div
+            <Alert
               role="alert"
-              className="rounded-[4px] border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12px] text-fault-rust-700"
+              className="rounded-control border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12px] text-fault-rust-700"
             >
               <p className="font-semibold">Readiness State Mismatch Detected</p>
               <p className="mt-0.5 text-graphite-900">{resolvedReadiness.inconsistencyReason}</p>
-            </div>
+            </Alert>
           )}
 
           {/* Readiness summary */}
-          <dl className="grid grid-cols-2 gap-2 rounded-[4px] border border-line-200 bg-survey-50 p-3 text-[12px]">
+          <dl className="grid grid-cols-2 gap-2 rounded-control border border-line-200 bg-survey-50 p-3 text-[12px]">
             <div>
               <dt className="font-semibold text-graphite-700">Readiness Status</dt>
               <dd className="mt-1">
                 {(() => {
                   const badge = workPackageStatusVisual(resolvedReadiness.status)
                   return (
-                    <span
-                      className={`inline-block rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold ${badge.classes}`}
+                    <Badge
+                      className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${badge.classes}`}
                     >
                       [{badge.prefix}] {badge.label}
-                    </span>
+                    </Badge>
                   )
                 })()}
               </dd>
@@ -390,7 +392,7 @@ export function DependencyReadinessPanel({
             <div
               role="region"
               aria-label="Unaccepted blocking prerequisites"
-              className="rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100/60 p-3 text-[12px]"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100/60 p-3 text-[12px]"
             >
               <p className="font-semibold text-hazard-crimson-700">
                 Unaccepted Prerequisites Blocking Start (
@@ -404,17 +406,17 @@ export function DependencyReadinessPanel({
                 {resolvedReadiness.blockingPredecessors.map((blocker) => (
                   <li
                     key={blocker.work_package_id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-hazard-crimson-700/40 bg-drafting-0 px-2.5 py-1.5"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-badge border border-hazard-crimson-700/40 bg-drafting-0 px-2.5 py-1.5"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-graphite-900">{blocker.title}</p>
-                      <p className="tabular-nums-mono text-[11px] text-graphite-700">
+                      <p className="tabular-nums-mono text-[12px] text-graphite-700">
                         {blocker.work_package_id}
                       </p>
                     </div>
-                    <span className="tabular-nums-mono rounded-[2px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-1.5 py-0.5 text-[11px] font-semibold text-hazard-crimson-700">
+                    <Badge className="tabular-nums-mono rounded-badge border border-hazard-crimson-700 bg-hazard-crimson-100 px-1.5 py-0.5 text-[12px] font-semibold text-hazard-crimson-700">
                       {blocker.status}
-                    </span>
+                    </Badge>
                   </li>
                 ))}
               </ul>
@@ -422,13 +424,13 @@ export function DependencyReadinessPanel({
           )}
 
           {/* Transitive Dependency Impact Graph */}
-          <div className="rounded-[4px] border border-line-300 bg-survey-50 p-3">
+          <div className="rounded-control border border-line-300 bg-survey-50 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
               <h3 className="text-[13px] font-semibold text-graphite-900">
                 Dependency Impact Graph
               </h3>
               {impactGraphQuery.data && (
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-[12px] text-graphite-700">
                   Ancestors: {impactGraphQuery.data.summary.ancestor_count} · Descendants:{' '}
                   {impactGraphQuery.data.summary.descendant_count}
                 </span>
@@ -440,7 +442,7 @@ export function DependencyReadinessPanel({
             )}
 
             {impactGraphQuery.isError && (
-              <p className="mt-2 rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 py-2 text-[12px] text-graphite-700">
+              <p className="mt-2 rounded-control border border-line-300 bg-drafting-0 px-2.5 py-2 text-[12px] text-graphite-700">
                 {impactGraphQuery.error instanceof ApiError && impactGraphQuery.error.status === 403
                   ? 'Complete dependency impact graph includes packages outside your contractor or assignment scope.'
                   : impactGraphQuery.error instanceof ApiError
@@ -461,11 +463,11 @@ export function DependencyReadinessPanel({
                         : `Downstream Descendants (${tierNodes.length})`
                   return (
                     <div key={tier}>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                      <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
                         {tierLabel}
                       </p>
                       {tierNodes.length === 0 ? (
-                        <p className="mt-0.5 text-[11px] text-graphite-500">None</p>
+                        <p className="mt-0.5 text-[12px] text-graphite-500">None</p>
                       ) : (
                         <ul className="mt-1 space-y-1">
                           {tierNodes.map((node) => {
@@ -474,24 +476,24 @@ export function DependencyReadinessPanel({
                               <li
                                 key={node.work_package_id}
                                 className={[
-                                  'flex flex-wrap items-center justify-between gap-2 rounded-[4px] border px-2.5 py-1.5',
+                                  'flex flex-wrap items-center justify-between gap-2 rounded-control border px-2.5 py-1.5',
                                   tier === 'ROOT'
                                     ? 'border-survey-blue-700 bg-survey-blue-100/50'
                                     : 'border-line-200 bg-drafting-0',
                                 ].join(' ')}
                               >
-                                <button
+                                <Button
                                   type="button"
                                   onClick={() => onSelectWorkPackage(node.work_package_id)}
-                                  className="inline-flex min-h-11 items-center text-left font-semibold text-survey-blue-700 hover:underline lg:min-h-0"
+                                  variant="outline" className="text-left"
                                 >
                                   {node.title}
-                                </button>
-                                <span
-                                  className={`rounded-[2px] border px-1.5 py-0.5 text-[11px] font-semibold ${badge.classes}`}
+                                </Button>
+                                <Badge
+                                  className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${badge.classes}`}
                                 >
                                   [{badge.prefix}] {badge.label}
-                                </span>
+                                </Badge>
                               </li>
                             )
                           })}
@@ -503,10 +505,10 @@ export function DependencyReadinessPanel({
 
                 {impactGraphQuery.data.edges.length > 0 && (
                   <div className="border-t border-line-200 pt-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                    <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
                       Directed Links ({impactGraphQuery.data.edges.length})
                     </p>
-                    <ul className="mt-1 space-y-1 tabular-nums-mono text-[11px] text-graphite-700">
+                    <ul className="mt-1 space-y-1 tabular-nums-mono text-[12px] text-graphite-700">
                       {impactGraphQuery.data.edges.map((edge) => {
                         const predNode = impactGraphQuery.data.nodes.find(
                           (n) => n.work_package_id === edge.predecessor_work_package_id,
@@ -537,7 +539,7 @@ export function DependencyReadinessPanel({
                   Direct Predecessors ({depsData.predecessors.length})
                 </h3>
                 {depsData.predecessors.length === 0 ? (
-                  <p className="mt-1 rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
+                  <p className="mt-1 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
                     No prerequisite work packages configured.
                   </p>
                 ) : (
@@ -549,28 +551,28 @@ export function DependencyReadinessPanel({
                       return (
                         <li
                           key={edge.dependency_id}
-                          className="rounded-[4px] border border-line-300 bg-drafting-0 p-2.5 text-[12px]"
+                          className="rounded-control border border-line-300 bg-drafting-0 p-2.5 text-[12px]"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <button
+                              <Button
                                 type="button"
                                 onClick={() => onSelectWorkPackage(edge.related_work_package_id)}
-                                className="inline-flex min-h-11 items-center text-left font-semibold text-survey-blue-700 hover:underline lg:min-h-0"
+                                variant="outline" className="text-left"
                               >
                                 {edge.related_work_package_title}
-                              </button>
-                              <p className="tabular-nums-mono text-[11px] text-graphite-500">
+                              </Button>
+                              <p className="tabular-nums-mono text-[12px] text-graphite-500">
                                 {edge.related_work_package_id} · {edge.related_contractor_name}
                               </p>
                             </div>
                             <div className="flex shrink-0 flex-col items-end gap-1">
-                              <span
-                                className={`rounded-[2px] border px-1.5 py-0.5 text-[11px] font-semibold ${relBadge.classes}`}
+                              <Badge
+                                className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${relBadge.classes}`}
                               >
                                 [{relBadge.prefix}] {relBadge.label}
-                              </span>
-                              <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                              </Badge>
+                              <span className="tabular-nums-mono text-[12px] text-graphite-700">
                                 {edge.is_mandatory ? 'MANDATORY' : 'OPTIONAL'}
                                 {isUnacceptedMandatory ? ' · UNACCEPTED' : ''}
                               </span>
@@ -579,14 +581,14 @@ export function DependencyReadinessPanel({
 
                           {canManageDependencies && (
                             <div className="mt-2 flex justify-end border-t border-line-200 pt-2">
-                              <button
+                              <Button
                                 type="button"
                                 onClick={() => setPendingDeleteEdge(edge)}
                                 disabled={removeMutation.isPending}
-                                className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-drafting-0 px-2.5 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100 lg:min-h-8"
+                                variant="danger-outline"
                               >
                                 Remove prerequisite
-                              </button>
+                              </Button>
                             </div>
                           )}
                         </li>
@@ -602,7 +604,7 @@ export function DependencyReadinessPanel({
                   Downstream Successors ({depsData.successors.length})
                 </h3>
                 {depsData.successors.length === 0 ? (
-                  <p className="mt-1 rounded-[4px] border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
+                  <p className="mt-1 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
                     No downstream work packages depend on this package.
                   </p>
                 ) : (
@@ -612,25 +614,25 @@ export function DependencyReadinessPanel({
                       return (
                         <li
                           key={edge.dependency_id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-line-200 bg-survey-50 px-2.5 py-2 text-[12px]"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-200 bg-survey-50 px-2.5 py-2 text-[12px]"
                         >
                           <div className="min-w-0">
-                            <button
+                            <Button
                               type="button"
                               onClick={() => onSelectWorkPackage(edge.related_work_package_id)}
-                              className="inline-flex min-h-11 items-center text-left font-semibold text-survey-blue-700 hover:underline lg:min-h-0"
+                              variant="outline" className="text-left"
                             >
                               {edge.related_work_package_title}
-                            </button>
-                            <p className="tabular-nums-mono text-[11px] text-graphite-500">
+                            </Button>
+                            <p className="tabular-nums-mono text-[12px] text-graphite-500">
                               {edge.related_work_package_id}
                             </p>
                           </div>
-                          <span
-                            className={`rounded-[2px] border px-1.5 py-0.5 text-[11px] font-semibold ${relBadge.classes}`}
+                          <Badge
+                            className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${relBadge.classes}`}
                           >
                             [{relBadge.prefix}] {relBadge.label}
-                          </span>
+                          </Badge>
                         </li>
                       )
                     })}
@@ -646,7 +648,7 @@ export function DependencyReadinessPanel({
               onSubmit={handleAddSubmit}
               noValidate
               aria-label="Add prerequisite dependency"
-              className="space-y-3 rounded-[4px] border border-survey-blue-700 bg-survey-50 p-3"
+              className="space-y-3 rounded-control border border-survey-blue-700 bg-survey-50 p-3"
             >
               <h3 className="text-[13px] font-semibold text-graphite-900">
                 Add Prerequisite Work Package
@@ -659,7 +661,7 @@ export function DependencyReadinessPanel({
                 >
                   Prerequisite package <span aria-hidden="true">*</span>
                 </label>
-                <select
+                <Select
                   ref={predSelectRef}
                   id={`${headingId}-pred-select`}
                   name="predecessor_work_package_id"
@@ -670,7 +672,7 @@ export function DependencyReadinessPanel({
                   }}
                   aria-invalid={formValidationError ? 'true' : 'false'}
                   aria-describedby={formValidationError ? `${headingId}-pred-err` : undefined}
-                  className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900"
+                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900"
                 >
                   <option value="">
                     {candidatePackages.length === 0
@@ -682,7 +684,7 @@ export function DependencyReadinessPanel({
                       {pkg.title} ({pkg.status})
                     </option>
                   ))}
-                </select>
+                </Select>
                 {formValidationError && (
                   <p
                     id={`${headingId}-pred-err`}
@@ -697,7 +699,7 @@ export function DependencyReadinessPanel({
                 htmlFor={`${headingId}-mandatory`}
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[12px] font-medium text-graphite-900 lg:min-h-0"
               >
-                <input
+                <Input
                   id={`${headingId}-mandatory`}
                   type="checkbox"
                   checked={isMandatory}
@@ -707,27 +709,27 @@ export function DependencyReadinessPanel({
                 <span>Mandatory acceptance gate before READY_TO_START</span>
               </label>
 
-              <button
+              <Button
                 type="submit"
                 disabled={addMutation.isPending}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-[4px] border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95 disabled:opacity-60"
+                variant="primary" className="w-full"
               >
                 {addMutation.isPending ? 'Adding dependency...' : 'Add prerequisite'}
-              </button>
+              </Button>
             </form>
           )}
         </div>
       )}
 
       {/* Native confirmation modal for destructive removal */}
-      <dialog
+      <Dialog
         ref={deleteDialogRef}
         aria-labelledby={dialogTitleId}
         onCancel={(e) => {
           e.preventDefault()
           setPendingDeleteEdge(null)
         }}
-        className="m-auto w-full max-w-md rounded-[6px] border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
       >
         {pendingDeleteEdge && (
           <div>
@@ -743,26 +745,26 @@ export function DependencyReadinessPanel({
               <span className="tabular-nums-mono font-semibold">READY_TO_START</span>.
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
-              <button
+              <Button
                 type="button"
                 autoFocus
                 onClick={() => setPendingDeleteEdge(null)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
+                variant="secondary"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={removeMutation.isPending}
                 onClick={() => removeMutation.mutate(pendingDeleteEdge)}
-                className="inline-flex min-h-11 items-center rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60"
+                variant="danger"
               >
                 {removeMutation.isPending ? 'Removing...' : 'Confirm remove'}
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </dialog>
+      </Dialog>
     </section>
   )
 }

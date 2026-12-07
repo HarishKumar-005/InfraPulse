@@ -59,9 +59,9 @@ export function MapOverviewPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {projects.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 max-w-full items-center gap-2">
               <label
                 htmlFor="map-overview-project-select"
                 className="text-[12px] font-semibold text-graphite-700"
@@ -75,7 +75,7 @@ export function MapOverviewPage() {
                   setSelectedProjectId(e.target.value)
                   setSelectedZoneId(null)
                 }}
-                className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+                className="min-h-11 min-w-0 max-w-full flex-1 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
               >
                 {projects.map((project) => (
                   <option key={project.id} value={project.id}>
@@ -126,7 +126,7 @@ export function MapOverviewPage() {
           role="alert"
           className="mx-4 mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12px] text-hazard-crimson-700"
         >
-          Unable to load project work zones right now. The Chennai base map remains interactive below.
+          Unable to load project work zones right now. Map navigation remains available below.
         </Alert>
       )}
 
@@ -155,6 +155,7 @@ export function MapOverviewPage() {
       <div className="relative flex min-h-[460px] min-w-0 flex-1 flex-col p-4">
         <Card className="flex min-h-[440px] min-w-0 flex-1 flex-col overflow-hidden rounded-record border border-line-300 bg-drafting-0">
           <WorkZoneMap
+            key={activeProjectId}
             zones={zones}
             selectedZoneId={selectedZoneId}
             onSelectZone={setSelectedZoneId}

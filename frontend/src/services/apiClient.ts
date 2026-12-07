@@ -1,8 +1,24 @@
 import type { ApiErrorDetail, ApiErrorEnvelope } from '../types/auth'
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
-).replace(/\/+$/, '')
+export function resolveApiBaseUrl(
+  rawBaseUrl: string | undefined = import.meta.env.VITE_API_BASE_URL,
+  hostname: string | undefined = typeof window !== 'undefined' ? window.location.hostname : undefined,
+): string {
+  const configured = (rawBaseUrl?.trim() || '/api/v1').replace(/\/+$/, '')
+  const isLocalBrowser =
+    !hostname || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+
+  // Guard against stale localhost:8000 env overrides when opened via an HTTPS Dev Tunnel.
+  if (
+    !isLocalBrowser &&
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(configured)
+  ) {
+    return '/api/v1'
+  }
+  return configured
+}
+
+const API_BASE_URL = resolveApiBaseUrl()
 
 export class ApiError extends Error {
   readonly status: number

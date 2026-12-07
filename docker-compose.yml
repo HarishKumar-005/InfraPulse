@@ -140,10 +140,13 @@ services:
       dockerfile: infrastructure/docker/frontend.Dockerfile
     container_name: infrapulse-frontend
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+      VITE_API_PROXY_TARGET: ${VITE_API_PROXY_TARGET:-http://backend:8000}
       VITE_APP_TIMEZONE: ${VITE_APP_TIMEZONE:-Asia/Kolkata}
-      VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
-      VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-&copy; OpenStreetMap contributors}
+      VITE_MAP_PROVIDER: ${VITE_MAP_PROVIDER:-carto}
+      VITE_CARTO_BASEMAP_API_KEY: ${VITE_CARTO_BASEMAP_API_KEY:-}
+      VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+      VITE_MAP_ATTRIBUTION: ${VITE_MAP_ATTRIBUTION:-}
       VITE_MAP_DEFAULT_LAT: ${VITE_MAP_DEFAULT_LAT:-13.0827}
       VITE_MAP_DEFAULT_LNG: ${VITE_MAP_DEFAULT_LNG:-80.2707}
       VITE_MAP_DEFAULT_ZOOM: ${VITE_MAP_DEFAULT_ZOOM:-12}

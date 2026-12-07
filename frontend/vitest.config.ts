@@ -5,6 +5,8 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
+      // Bound concurrent jsdom instances; retain isolation and existing timeouts.
+      maxWorkers: 2,
       environment: 'jsdom',
       globals: true,
       setupFiles: ['./src/test/setup.ts'],

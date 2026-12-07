@@ -1,0 +1,110 @@
+[
+  {
+    "surface": "overview",
+    "mapHeight": 650.7999877929688,
+    "mapWidth": 1190.4000244140625,
+    "overflow": false,
+    "paths": 10,
+    "width": 1440,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "overview",
+    "mapHeight": 650.7999877929688,
+    "mapWidth": 945.6000366210938,
+    "overflow": false,
+    "paths": 10,
+    "width": 1163,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "overview",
+    "mapHeight": 484,
+    "mapWidth": 734.4000244140625,
+    "overflow": false,
+    "paths": 10,
+    "width": 768,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "overview",
+    "mapHeight": 420,
+    "mapWidth": 341.6000061035156,
+    "overflow": false,
+    "paths": 10,
+    "width": 390,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "work-zones",
+    "mapHeight": 699.6000366210938,
+    "mapWidth": 844,
+    "overflow": false,
+    "paths": 10,
+    "width": 1440,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "work-zones",
+    "mapHeight": 420,
+    "mapWidth": 964,
+    "overflow": false,
+    "paths": 10,
+    "width": 1163,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "work-zones",
+    "mapHeight": 420,
+    "mapWidth": 752.7999877929688,
+    "overflow": false,
+    "paths": 10,
+    "width": 768,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "work-zones",
+    "mapHeight": 420,
+    "mapWidth": 375.2000122070313,
+    "overflow": false,
+    "paths": 10,
+    "width": 390,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "coordination",
+    "mapHeight": 420,
+    "mapWidth": 815.2000122070312,
+    "overflow": false,
+    "paths": 10,
+    "width": 1440,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "coordination",
+    "mapHeight": 420,
+    "mapWidth": 930.4000244140624,
+    "overflow": false,
+    "paths": 10,
+    "width": 1163,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "coordination",
+    "mapHeight": 420,
+    "mapWidth": 719.2000122070312,
+    "overflow": false,
+    "paths": 10,
+    "width": 768,
+    "zoomWidth": 44
+  },
+  {
+    "surface": "coordination",
+    "mapHeight": 420,
+    "mapWidth": 341.6000061035156,
+    "overflow": false,
+    "paths": 10,
+    "width": 390,
+    "zoomWidth": 44
+  }
+]

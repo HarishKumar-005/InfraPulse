@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <form onsubmit="return check()" id="form_id">
+        <p>Enter username</p>E
+        <input type="text" id="usr">
+        <p>Enter Password</p>
+        <input type="text"id="pass">
+        <button type="submit">
+            submit
+        </button>    </form>
+    
+</body>
+
+<script>
+    function check(){
+        let usr = document.getElementById("usr").value().trim();
+        let pass = document.getElementById("pass").value();
+
+        if (usr.length() < 3 ){
+            alert("usr ong")
+        }
+
+        if(pass.length() <8){
+            alert("pass must be greater than 8 characters");
+        }
+    }
+</script>
+
+
+</html>

@@ -289,7 +289,7 @@ dialog::backdrop { background: rgb(23 47 61 / 48%); }
  .brand-caption, .nav-overline, .nav-footer { display: none; }
  .brand { font-size: 22px; }
  .brand-mark { width: 30px; height: 32px; }
- .primary-nav { flex-direction: row; gap: 8px; }
+ .primary-nav { flex-direction: row; flex-wrap: wrap; gap: 8px; }
  .nav-destination { padding: 10px 12px; min-height: 44px; }
  .app-header { padding: 12px 20px; }
  .atlas-page { padding: 24px; }

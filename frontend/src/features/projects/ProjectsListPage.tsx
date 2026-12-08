@@ -3,12 +3,14 @@ import { Icon } from '../../components/ui/Icon'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectStatus } from '../../types/project'
 import { formatAppDateTime } from '../../utils/dateTime'
 
 export function ProjectsListPage() {
+  const { user } = useAuth()
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | ''>('')
 
   const projectsQuery = useQuery({
@@ -39,8 +41,18 @@ export function ProjectsListPage() {
           </h1>
           <p className="mt-1 text-[13px] text-graphite-700">
             Showing projects where your account holds an active membership. New projects are
-            provisioned via the operator CLI.
+            provisioned by an authorised Platform Administrator.
           </p>
+          {user?.is_platform_admin && (
+            <p className="mt-2">
+              <Link
+                to="/platform-admin"
+                className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-survey-blue-700 underline underline-offset-2 hover:text-survey-blue-800"
+              >
+                Open Platform Administration
+              </Link>
+            </p>
+          )}
         </div>
 
         <div>

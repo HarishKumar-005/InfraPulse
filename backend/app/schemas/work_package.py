@@ -56,6 +56,7 @@ class WorkPackageCreateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     work_zone_id: uuid.UUID
     activity_type_id: uuid.UUID
+    assigned_engineer_id: uuid.UUID | None = None
     planned_start_at: UtcDatetime
     planned_end_at: UtcDatetime
 
@@ -95,6 +96,7 @@ class WorkPackageRead(BaseModel):
     activity_code: str
     activity_name: str
     assigned_engineer_id: uuid.UUID | None
+    assigned_engineer_name: str | None = None
     title: str
     description: str | None
     status: WorkPackageStatus
@@ -184,6 +186,7 @@ class ReservationCheckRequest(BaseModel):
 
     work_zone_id: uuid.UUID
     activity_type_id: uuid.UUID
+    assigned_engineer_id: uuid.UUID | None = None
     planned_start_at: UtcDatetime
     planned_end_at: UtcDatetime
 
@@ -238,3 +241,50 @@ class WorkPackageTransitionResponse(BaseModel):
     status: WorkPackageStatus
     transitioned_at: datetime
     mutation_status: Literal["STARTED", "SUBMITTED_FOR_EVIDENCE", "UNCHANGED"]
+
+
+AssignmentMutationStatus = Literal["ASSIGNED", "UNASSIGNED", "UNCHANGED"]
+
+
+class WorkPackageAssignEngineerRequest(BaseModel):
+    """Payload to assign, reassign, or clear a Field Engineer on a work package."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    assigned_engineer_id: uuid.UUID | None = None
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped if stripped else None
+
+
+class AssignableEngineerRead(BaseModel):
+    """Eligible active Field Engineer within the caller's project/contractor scope."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    user_id: uuid.UUID
+    display_name: str
+    email: str
+    contractor_id: uuid.UUID
+    contractor_name: str
+
+
+class AssignableEngineersListResponse(BaseModel):
+    """Scoped list of active Field Engineers eligible for work-package assignment."""
+
+    items: list[AssignableEngineerRead]
+
+
+class WorkPackageAssignEngineerResponse(BaseModel):
+    """Server-authoritative outcome of a work-package Field Engineer assignment change."""
+
+    work_package: WorkPackageRead
+    previous_assigned_engineer_id: uuid.UUID | None
+    assigned_engineer_id: uuid.UUID | None
+    mutation_status: AssignmentMutationStatus

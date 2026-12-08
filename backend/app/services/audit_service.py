@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.error_handlers import AppError
 from app.core.audit_sanitizer import sanitize_audit_details_for_read
-from app.core.permissions import Permission, ProjectAuthContext
+from app.core.permissions import (
+    Permission,
+    PlatformAuthContext,
+    PlatformPermission,
+    ProjectAuthContext,
+)
 from app.models.audit_event import AuditEvent
 from app.repositories.audit_repository import AuditRepository
 from app.schemas.audit import AuditEventListResponse, AuditEventRead
@@ -39,6 +44,7 @@ _ACTION_LABELS: dict[str, str] = {
     "ACTIVITY_COMPATIBILITY_UPDATED": "Updated activity compatibility rule",
     "ACTIVITY_COMPATIBILITY_DELETED": "Deleted activity compatibility rule",
     "WORK_PACKAGE_REQUESTED": "Submitted work package request",
+    "WORK_PACKAGE_ENGINEER_ASSIGNED": "Updated Field Engineer assignment",
     "RESERVATION_CONFIRMED": "Confirmed spatial/time work-zone reservation",
     "RESERVATION_BLOCKED": "Blocked reservation request due to conflict",
     "RESERVATION_CANCELLED": "Cancelled work-zone reservation",
@@ -52,9 +58,21 @@ _ACTION_LABELS: dict[str, str] = {
     "WORK_PACKAGE_SUBMITTED_FOR_INSPECTION": (
         "Submitted completed evidence checklist for inspection"
     ),
+    "EVIDENCE_REQUIREMENT_CREATED": "Created project evidence requirement",
+    "EVIDENCE_REQUIREMENT_UPDATED": "Updated project evidence requirement",
+    "EVIDENCE_REQUIREMENT_DEACTIVATED": "Deactivated project evidence requirement",
+    "EVIDENCE_REQUIREMENT_REACTIVATED": "Reactivated project evidence requirement",
     "HUMAN_INSPECTION_ACCEPTED": "Quality Inspector accepted work package",
     "HUMAN_INSPECTION_REWORK_REQUIRED": "Quality Inspector requested rework",
     "WORK_PACKAGE_REOPENED_FOR_REWORK": "Reopened work package for fresh rework cycle",
+    "PLATFORM_ADMIN_BOOTSTRAPPED": "Bootstrapped initial Platform Administrator",
+    "PLATFORM_ROLE_ASSIGNED": "Granted Platform Administrator privileges",
+    "PLATFORM_ROLE_DEACTIVATED": "Revoked Platform Administrator privileges",
+    "PLATFORM_PROJECT_ARCHIVED": "Archived project as Platform Administrator",
+    "PROJECT_ADMIN_INVITATION_CREATED": "Issued Project Administrator invitation",
+    "PROJECT_ADMIN_INVITATION_REVOKED": "Revoked Project Administrator invitation",
+    "PROJECT_ADMIN_INVITATION_ACCEPTED": "Accepted Project Administrator invitation",
+    "INVITED_USER_REGISTERED": "Registered invited operator account",
 }
 
 
@@ -124,6 +142,9 @@ def _build_summary(event: AuditEvent, details: dict[str, Any]) -> str:
     req_code = _safe_str(details.get("requirement_code"))
     if req_code:
         suffix_parts.append(req_code)
+    if event.action == "WORK_PACKAGE_ENGINEER_ASSIGNED":
+        new_eng = _safe_str(details.get("new_assigned_engineer_name"))
+        suffix_parts.append(f"Engineer: {new_eng or 'Unassigned'}")
     if not suffix_parts:
         return base
     return f"{base} ({' · '.join(suffix_parts)})"
@@ -183,6 +204,58 @@ class AuditService:
             project_id=auth.project_id,
         )
 
+        items = [self._to_dto(event) for event in rows]
+        return AuditEventListResponse(
+            items=items,
+            total=total,
+            limit=limit,
+            offset=offset,
+            available_actions=available_actions,
+        )
+
+    def list_platform_audit_events(
+        self,
+        session: Session,
+        *,
+        auth: PlatformAuthContext,
+        scope: str = "ALL",
+        project_id: uuid.UUID | None = None,
+        action: str | None = None,
+        actor_id: uuid.UUID | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> AuditEventListResponse:
+        if not auth.has_permission(PlatformPermission.PLATFORM_AUDIT_READ):
+            raise AppError(
+                code="PERMISSION_DENIED",
+                message="Missing required platform permission 'platform:audit:read'.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        clean_action = action.strip() if action and action.strip() else None
+        utc_start = _coerce_utc(start_date)
+        utc_end = _coerce_utc(end_date)
+        if utc_start is not None and utc_end is not None and utc_start > utc_end:
+            raise AppError(
+                code="INVALID_DATE_RANGE",
+                message="'start_date' must be earlier than or equal to 'end_date'.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+
+        rows, total = self._audit_repo.list_platform_events(
+            session,
+            scope=scope,
+            project_id=project_id,
+            action=clean_action,
+            actor_id=actor_id,
+            start_date=utc_start,
+            end_date=utc_end,
+            limit=limit,
+            offset=offset,
+        )
+        available_actions = self._audit_repo.list_distinct_platform_actions(session)
         items = [self._to_dto(event) for event in rows]
         return AuditEventListResponse(
             items=items,

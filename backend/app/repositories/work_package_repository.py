@@ -60,6 +60,7 @@ class WorkPackageRepository:
                 joinedload(WorkPackage.contractor),
                 joinedload(WorkPackage.work_zone),
                 joinedload(WorkPackage.activity_type),
+                joinedload(WorkPackage.assigned_engineer),
             )
             .where(
                 WorkPackage.id == work_package_id,
@@ -99,6 +100,7 @@ class WorkPackageRepository:
                 joinedload(WorkPackage.contractor),
                 joinedload(WorkPackage.work_zone),
                 joinedload(WorkPackage.activity_type),
+                joinedload(WorkPackage.assigned_engineer),
             )
             .where(*filters)
             .order_by(WorkPackage.created_at.desc(), WorkPackage.id.asc())

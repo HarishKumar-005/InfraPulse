@@ -40,6 +40,10 @@ class EvidenceChecklistItemRead(BaseModel):
     requirement_id: uuid.UUID
     code: str
     label: str
+    description: str | None = None
+    photo_guidance: str | None = None
+    scope: Literal["GLOBAL", "PROJECT"] = "GLOBAL"
+    overrides_global: bool = False
     is_required: bool
     display_order: int
     evidence_count: int
@@ -60,6 +64,7 @@ class WorkPackageEvidenceChecklistResponse(BaseModel):
     active_submission_number: int | None
     active_submission_status: EvidenceSubmissionStatus | None
     supersedes_submission_id: uuid.UUID | None = None
+    is_snapshot: bool = False
     is_checklist_configured: bool
     mandatory_total: int
     mandatory_satisfied: int
@@ -206,3 +211,128 @@ class WorkPackageInspectionTimelineResponse(BaseModel):
     active_submission_id: uuid.UUID | None
     total_cycles: int
     timeline: list[InspectionTimelineEntryRead]
+
+
+RequirementScope = Literal["GLOBAL", "PROJECT"]
+
+
+class EvidenceRequirementAdminRead(BaseModel):
+    """Global baseline or project-specific evidence requirement record."""
+
+    id: uuid.UUID
+    project_id: uuid.UUID | None
+    activity_type_id: uuid.UUID
+    scope: RequirementScope
+    code: str
+    label: str
+    description: str | None = None
+    photo_guidance: str | None = None
+    is_required: bool
+    display_order: int
+    is_active: bool
+    overrides_global: bool = False
+    is_overridden_by_project: bool = False
+    project_override_active: bool | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ActivityEvidenceChecklistConfigResponse(BaseModel):
+    """Inherited baseline, project overrides/additions, and effective active checklist."""
+
+    project_id: uuid.UUID
+    activity_type_id: uuid.UUID
+    activity_code: str
+    activity_name: str
+    activity_scope: RequirementScope
+    inherited_global_items: list[EvidenceRequirementAdminRead]
+    project_items: list[EvidenceRequirementAdminRead]
+    effective_items: list[EvidenceRequirementAdminRead]
+
+
+class ProjectEvidenceRequirementCreateRequest(BaseModel):
+    """Project Administrator request to add or override an activity evidence requirement."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=2, max_length=64)
+    label: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    photo_guidance: str | None = Field(default=None, max_length=1000)
+    is_required: bool = True
+    display_order: int = Field(default=1, ge=1, le=1000)
+    override_global: bool = False
+
+    @field_validator("code")
+    @classmethod
+    def _clean_code(cls, value: str) -> str:
+        import re
+
+        normalized = value.strip().upper()
+        if not re.match(r"^[A-Z0-9][A-Z0-9_]{1,63}$", normalized):
+            raise ValueError(
+                "Requirement code must be 2-64 characters of uppercase letters, digits, or '_' "
+                "starting with an alphanumeric character."
+            )
+        return normalized
+
+    @field_validator("label")
+    @classmethod
+    def _clean_label(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Requirement label must not be blank.")
+        return stripped
+
+    @field_validator("description", "photo_guidance")
+    @classmethod
+    def _clean_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped if stripped else None
+
+
+class ProjectEvidenceRequirementUpdateRequest(BaseModel):
+    """Project Administrator request to update or toggle a project-scoped requirement."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    photo_guidance: str | None = Field(default=None, max_length=1000)
+    is_required: bool | None = None
+    display_order: int | None = Field(default=None, ge=1, le=1000)
+    is_active: bool | None = None
+
+    @field_validator("label")
+    @classmethod
+    def _clean_optional_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Requirement label must not be blank.")
+        return stripped
+
+    @field_validator("description", "photo_guidance")
+    @classmethod
+    def _clean_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped if stripped else None
+
+    @model_validator(mode="after")
+    def _require_any_field(self) -> ProjectEvidenceRequirementUpdateRequest:
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one requirement field to update.")
+        return self
+
+
+class EvidenceRequirementMutationResponse(BaseModel):
+    """Result of creating, updating, or deactivating a project-specific requirement."""
+
+    requirement: EvidenceRequirementAdminRead
+    mutation_status: Literal["CREATED", "UPDATED", "DEACTIVATED", "REACTIVATED", "UNCHANGED"]
+    config: ActivityEvidenceChecklistConfigResponse

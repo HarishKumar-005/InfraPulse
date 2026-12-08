@@ -11,18 +11,28 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.error_handlers import AppError
 from app.core.config import Settings, get_settings
-from app.core.permissions import Permission, ProjectAuthContext, RoleCode
+from app.core.permissions import (
+    Permission,
+    PlatformAuthContext,
+    PlatformPermission,
+    ProjectAuthContext,
+    RoleCode,
+)
+from app.core.rate_limiter import SlidingWindowRateLimiter
 from app.db.session import get_db
 from app.models.user import User
 from app.services.activity_compatibility_service import ActivityCompatibilityService
 from app.services.audit_service import AuditService
 from app.services.auth_service import BEARER_CHALLENGE_HEADER, AuthService
 from app.services.authorization_service import AuthorizationService
+from app.services.checklist_admin_service import ChecklistAdminService
 from app.services.contractor_service import ContractorService
 from app.services.dependency_service import DependencyService
 from app.services.evidence_service import EvidenceService
 from app.services.human_inspection_service import HumanInspectionService
+from app.services.invitation_service import InvitationService
 from app.services.membership_service import MembershipService
+from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
 from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
@@ -117,6 +127,31 @@ def get_human_inspection_service() -> HumanInspectionService:
 def get_audit_service() -> AuditService:
     """Provide AuditService instance."""
     return AuditService()
+
+
+def get_checklist_admin_service() -> ChecklistAdminService:
+    """Provide ChecklistAdminService instance."""
+    return ChecklistAdminService()
+
+
+def get_platform_admin_service() -> PlatformAdminService:
+    """Provide PlatformAdminService instance."""
+    return PlatformAdminService()
+
+
+def get_invitation_service() -> InvitationService:
+    """Provide InvitationService instance."""
+    return InvitationService()
+
+
+def get_rate_limiter(request: Request) -> SlidingWindowRateLimiter:
+    """Provide FastAPI-app-scoped sliding-window rate limiter."""
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    if isinstance(limiter, SlidingWindowRateLimiter):
+        return limiter
+    limiter = SlidingWindowRateLimiter()
+    request.app.state.rate_limiter = limiter
+    return limiter
 
 
 def get_request_id(request: Request) -> str | None:
@@ -234,5 +269,24 @@ def require_contractor_scope(
                 resource_contractor_id=contractor_id,
             )
         return ctx
+
+    return _dependency
+
+
+def require_platform_permission(
+    permission: PlatformPermission,
+) -> Callable[..., PlatformAuthContext]:
+    """Dependency factory enforcing server-resolved Platform Administrator privileges."""
+
+    def _dependency(
+        current_user: Annotated[User, Depends(get_current_user)],
+        db: Annotated[Session, Depends(get_db_session)],
+        authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
+    ) -> PlatformAuthContext:
+        return authz_service.resolve_platform_context(
+            db,
+            user=current_user,
+            required_permission=permission,
+        )
 
     return _dependency

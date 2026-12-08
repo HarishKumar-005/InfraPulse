@@ -386,11 +386,38 @@ export function EvidenceChecklistPanel({
               <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
                 {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
               </Badge>
+              {item.scope && (
+                <Badge
+                  className={[
+                    'rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold',
+                    item.overrides_global
+                      ? 'border-signal-amber-700 bg-signal-amber-100 text-signal-amber-700'
+                      : item.scope === 'PROJECT'
+                        ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+                        : 'border-line-300 bg-drafting-0 text-graphite-700',
+                  ].join(' ')}
+                >
+                  {item.overrides_global
+                    ? 'PROJECT OVERRIDE'
+                    : item.scope === 'PROJECT'
+                      ? 'PROJECT CUSTOM'
+                      : 'GLOBAL BASELINE'}
+                </Badge>
+              )}
             </div>
             <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-500">
               {item.code} · {item.evidence_count} stored photo
               {item.evidence_count === 1 ? '' : 's'}
             </p>
+            {item.description && (
+              <p className="mt-1 text-[12px] text-graphite-700">{item.description}</p>
+            )}
+            {item.photo_guidance && (
+              <p className="mt-1.5 rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-[12px] text-graphite-900">
+                <span className="font-semibold text-graphite-900">Photo guidance:</span>{' '}
+                {item.photo_guidance}
+              </p>
+            )}
           </div>
           <Badge
             className={[
@@ -585,9 +612,16 @@ export function EvidenceChecklistPanel({
           ) : (
             <div className="rounded-control border border-line-200 bg-survey-50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor={progressId} className="text-[12px] font-semibold text-graphite-900">
-                  Mandatory Checklist Progress
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor={progressId} className="text-[12px] font-semibold text-graphite-900">
+                    Mandatory Checklist Progress
+                  </label>
+                  {checklist.is_snapshot && (
+                    <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
+                      LOCKED SUBMISSION SNAPSHOT
+                    </Badge>
+                  )}
+                </div>
                 <span className="tabular-nums-mono text-[12px] font-semibold text-survey-blue-700">
                   {checklist.mandatory_satisfied}/{checklist.mandatory_total} complete (
                   {checklist.completeness_percent}%)

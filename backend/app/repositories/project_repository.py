@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.project_contractor import ProjectContractor
+from app.models.project_invitation import ProjectInvitation
 from app.models.reservation import Reservation
 from app.models.role import Role
 from app.models.user_project_role import UserProjectRole
@@ -60,9 +61,14 @@ class ProjectRepository:
         return int(session.scalar(stmt) or 0)
 
     def count_confirmed_reservations(self, session: Session, *, project_id: uuid.UUID) -> int:
-        stmt = select(func.count(Reservation.id)).where(
-            Reservation.project_id == project_id,
-            Reservation.status == "CONFIRMED",
+        stmt = (
+            select(func.count(Reservation.id))
+            .join(WorkPackage, WorkPackage.id == Reservation.work_package_id)
+            .where(
+                Reservation.project_id == project_id,
+                Reservation.status == "CONFIRMED",
+                WorkPackage.status.not_in(("ACCEPTED", "CANCELLED")),
+            )
         )
         return int(session.scalar(stmt) or 0)
 
@@ -144,3 +150,98 @@ class ProjectRepository:
         session.add(project)
         session.flush()
         return project
+
+    def list_all_for_platform(
+        self,
+        session: Session,
+        *,
+        status_filter: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[tuple[Project, int, int, int, int]], int]:
+        """List all projects across the installation with admin/member/contractor/invite counts."""
+        base = select(Project.id)
+        if status_filter is not None:
+            base = base.where(Project.status == status_filter)
+        if search and search.strip():
+            pattern = f"%{search.strip().lower()}%"
+            base = base.where(
+                func.lower(Project.name).like(pattern)
+                | func.lower(func.coalesce(Project.description, "")).like(pattern)
+            )
+        total = int(session.scalar(select(func.count()).select_from(base.subquery())) or 0)
+
+        admins_subq = (
+            select(
+                UserProjectRole.project_id.label("project_id"),
+                func.count(UserProjectRole.id).label("admin_count"),
+            )
+            .join(Role, Role.id == UserProjectRole.role_id)
+            .where(
+                UserProjectRole.is_active.is_(True),
+                Role.code == "PROJECT_ADMINISTRATOR",
+            )
+            .group_by(UserProjectRole.project_id)
+            .subquery()
+        )
+        contractors_subq = (
+            select(
+                ProjectContractor.project_id.label("project_id"),
+                func.count(ProjectContractor.id).label("contractor_count"),
+            )
+            .where(ProjectContractor.is_active.is_(True))
+            .group_by(ProjectContractor.project_id)
+            .subquery()
+        )
+        members_subq = (
+            select(
+                UserProjectRole.project_id.label("project_id"),
+                func.count(UserProjectRole.id).label("member_count"),
+            )
+            .where(UserProjectRole.is_active.is_(True))
+            .group_by(UserProjectRole.project_id)
+            .subquery()
+        )
+        invites_subq = (
+            select(
+                ProjectInvitation.project_id.label("project_id"),
+                func.count(ProjectInvitation.id).label("pending_invites"),
+            )
+            .where(ProjectInvitation.status == "PENDING")
+            .group_by(ProjectInvitation.project_id)
+            .subquery()
+        )
+
+        stmt = (
+            select(
+                Project,
+                func.coalesce(admins_subq.c.admin_count, 0),
+                func.coalesce(contractors_subq.c.contractor_count, 0),
+                func.coalesce(members_subq.c.member_count, 0),
+                func.coalesce(invites_subq.c.pending_invites, 0),
+            )
+            .outerjoin(admins_subq, admins_subq.c.project_id == Project.id)
+            .outerjoin(contractors_subq, contractors_subq.c.project_id == Project.id)
+            .outerjoin(members_subq, members_subq.c.project_id == Project.id)
+            .outerjoin(invites_subq, invites_subq.c.project_id == Project.id)
+        )
+        if status_filter is not None:
+            stmt = stmt.where(Project.status == status_filter)
+        if search and search.strip():
+            pattern = f"%{search.strip().lower()}%"
+            stmt = stmt.where(
+                func.lower(Project.name).like(pattern)
+                | func.lower(func.coalesce(Project.description, "")).like(pattern)
+            )
+
+        stmt = (
+            stmt.order_by(Project.created_at.desc(), Project.name.asc())
+            .limit(limit)
+            .offset(offset)
+        )
+        rows = [
+            (row[0], int(row[1]), int(row[2]), int(row[3]), int(row[4]))
+            for row in session.execute(stmt).all()
+        ]
+        return rows, total

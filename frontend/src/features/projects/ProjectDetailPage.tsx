@@ -370,6 +370,18 @@ export function ProjectDetailPage() {
               Manage memberships
             </Link>
           )}
+          <Link
+            to={`/projects/${project.id}/activities`}
+            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
+          >
+            Activity compatibility
+          </Link>
+          <Link
+            to={`/projects/${project.id}/checklists`}
+            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
+          >
+            Activity checklists
+          </Link>
           {canReadAudit && (
             <Link
               to={`/projects/${project.id}/audit`}

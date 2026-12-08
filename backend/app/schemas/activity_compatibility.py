@@ -80,10 +80,32 @@ class ActivityCompatibilityUpsertRequest(BaseModel):
         return stripped if stripped else None
 
 
+class OverlappingReservationPairWarning(BaseModel):
+    """Existing confirmed reservation pair that overlaps in space and UTC time."""
+
+    reservation_a_id: uuid.UUID
+    work_package_a_id: uuid.UUID
+    work_package_a_title: str
+    work_zone_a_name: str
+    activity_a_code: str
+    reservation_b_id: uuid.UUID
+    work_package_b_id: uuid.UUID
+    work_package_b_title: str
+    work_zone_b_name: str
+    activity_b_code: str
+    overlap_start_at: datetime
+    overlap_end_at: datetime
+
+
 class ActivityCompatibilityUpsertResponse(ActivityCompatibilityRuleRead):
     """Response returned by idempotent PUT activity compatibility endpoint."""
 
     mutation_status: CompatibilityMutationStatus
+    overlapping_reservations_count: int = 0
+    overlapping_reservation_warnings: list[OverlappingReservationPairWarning] = Field(
+        default_factory=list
+    )
+    warning_message: str | None = None
 
 
 class ActivityCompatibilityDeleteResponse(BaseModel):
@@ -99,6 +121,29 @@ class ActivityCompatibilityDeleteResponse(BaseModel):
     activity_b_name: str
     previous_rule: CompatibilityRuleValue
     deleted: bool = True
+    overlapping_reservations_count: int = 0
+    overlapping_reservation_warnings: list[OverlappingReservationPairWarning] = Field(
+        default_factory=list
+    )
+    warning_message: str | None = None
+
+
+class ActivityCompatibilityImpactResponse(BaseModel):
+    """Read-only spatial-temporal overlap impact assessment for a symmetric pair."""
+
+    project_id: uuid.UUID
+    activity_a_id: uuid.UUID
+    activity_a_code: str
+    activity_a_name: str
+    activity_b_id: uuid.UUID
+    activity_b_code: str
+    activity_b_name: str
+    current_rule: CompatibilityRuleValue | None
+    overlapping_reservations_count: int = 0
+    overlapping_reservation_warnings: list[OverlappingReservationPairWarning] = Field(
+        default_factory=list
+    )
+    warning_message: str | None = None
 
 
 class CompatibilityResolutionResult(BaseModel):

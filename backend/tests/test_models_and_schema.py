@@ -19,10 +19,13 @@ from app.models import AuditEvent
 EXPECTED_TABLES = frozenset(
     {
         "roles",
+        "platform_roles",
         "users",
+        "user_platform_roles",
         "user_project_roles",
         "contractors",
         "project_contractors",
+        "project_invitations",
         "projects",
         "work_zones",
         "activity_types",

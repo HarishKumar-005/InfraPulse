@@ -5,12 +5,13 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, File, Form, Path, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, Path, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import (
     get_app_settings,
+    get_checklist_admin_service,
     get_db_session,
     get_evidence_service,
     get_request_id,
@@ -21,7 +22,11 @@ from app.api.v1.error_handlers import AppError
 from app.core.config import Settings
 from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.schemas.evidence import (
+    ActivityEvidenceChecklistConfigResponse,
+    EvidenceRequirementMutationResponse,
     EvidenceUploadResponse,
+    ProjectEvidenceRequirementCreateRequest,
+    ProjectEvidenceRequirementUpdateRequest,
     ReopenForReworkRequest,
     WorkPackageEvidenceChecklistResponse,
     WorkPackageInspectionSubmissionResponse,
@@ -29,6 +34,7 @@ from app.schemas.evidence import (
     WorkPackageReopenResponse,
     WorkPackageSubmissionHistoryResponse,
 )
+from app.services.checklist_admin_service import ChecklistAdminService
 from app.services.evidence_service import EvidenceService
 from app.storage.image_processor import ImageValidationError, read_upload_bounded
 
@@ -229,5 +235,105 @@ def reopen_work_package_for_rework(
         auth=auth,
         work_package_id=work_package_id,
         payload=payload,
+        request_id=request_id,
+    )
+
+
+@router.get(
+    "/activities/{activity_type_id}/evidence-requirements",
+    response_model=ActivityEvidenceChecklistConfigResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List inherited global baseline, project overrides/additions, and effective checklist",
+)
+def get_activity_evidence_requirements(
+    activity_type_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.PROJECT_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[ChecklistAdminService, Depends(get_checklist_admin_service)],
+    include_inactive: Annotated[bool, Query()] = False,
+) -> ActivityEvidenceChecklistConfigResponse:
+    return service.get_activity_checklist_config(
+        db,
+        auth=auth,
+        activity_type_id=activity_type_id,
+        include_inactive=include_inactive,
+    )
+
+
+@router.post(
+    "/activities/{activity_type_id}/evidence-requirements",
+    response_model=EvidenceRequirementMutationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a project-specific evidence requirement or baseline override (PA only)",
+)
+def create_project_evidence_requirement(
+    activity_type_id: Annotated[uuid.UUID, Path()],
+    payload: ProjectEvidenceRequirementCreateRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.PROJECT_ADMINISTRATOR)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[ChecklistAdminService, Depends(get_checklist_admin_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> EvidenceRequirementMutationResponse:
+    return service.create_project_requirement(
+        db,
+        auth=auth,
+        activity_type_id=activity_type_id,
+        payload=payload,
+        request_id=request_id,
+    )
+
+
+@router.patch(
+    "/evidence-requirements/{requirement_id}",
+    response_model=EvidenceRequirementMutationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Edit or toggle a project-specific evidence requirement (PA only)",
+)
+def update_project_evidence_requirement(
+    requirement_id: Annotated[uuid.UUID, Path()],
+    payload: ProjectEvidenceRequirementUpdateRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.PROJECT_ADMINISTRATOR)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[ChecklistAdminService, Depends(get_checklist_admin_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> EvidenceRequirementMutationResponse:
+    return service.update_project_requirement(
+        db,
+        auth=auth,
+        requirement_id=requirement_id,
+        payload=payload,
+        request_id=request_id,
+    )
+
+
+@router.delete(
+    "/evidence-requirements/{requirement_id}",
+    response_model=EvidenceRequirementMutationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Soft-deactivate a project-specific evidence requirement (PA only)",
+)
+def deactivate_project_evidence_requirement(
+    requirement_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.PROJECT_ADMINISTRATOR)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[ChecklistAdminService, Depends(get_checklist_admin_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> EvidenceRequirementMutationResponse:
+    return service.deactivate_project_requirement(
+        db,
+        auth=auth,
+        requirement_id=requirement_id,
         request_id=request_id,
     )

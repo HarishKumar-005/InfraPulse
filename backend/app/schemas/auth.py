@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.core.permissions import PlatformRoleCode
+
 
 class UserPublic(BaseModel):
     """Safe user profile schema excluding password_hash and token_version."""
@@ -17,6 +19,8 @@ class UserPublic(BaseModel):
     email: EmailStr
     display_name: str
     is_active: bool
+    is_platform_admin: bool = False
+    platform_roles: list[PlatformRoleCode] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

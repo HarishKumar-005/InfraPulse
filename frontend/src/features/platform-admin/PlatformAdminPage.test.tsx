@@ -1,0 +1,372 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppRoutes } from '../../app/App'
+import { ApiError } from '../../services/apiClient'
+import { authApi } from '../../services/authApi'
+import { invitationsApi, platformApi } from '../../services/platformApi'
+import { projectApi } from '../../services/projectApi'
+import type { UserPublic } from '../../types/auth'
+import { AuthProvider } from '../auth/AuthContext'
+
+const PROJECT_ID = '22222222-2222-4222-8222-222222222222'
+
+const REGULAR_PA_USER: UserPublic = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'pa@infrapulse.example.com',
+  display_name: 'Project Only Admin',
+  is_active: true,
+  is_platform_admin: false,
+  platform_roles: [],
+  created_at: '2026-12-03T10:00:00Z',
+  updated_at: '2026-12-03T10:00:00Z',
+}
+
+const PLATFORM_ADMIN_USER: UserPublic = {
+  id: '99999999-9999-4999-8999-999999999999',
+  email: 'platform@infrapulse.example.com',
+  display_name: 'Root Platform Admin',
+  is_active: true,
+  is_platform_admin: true,
+  platform_roles: ['PLATFORM_ADMINISTRATOR'],
+  created_at: '2026-12-03T10:00:00Z',
+  updated_at: '2026-12-03T10:00:00Z',
+}
+
+function makeDetail(name = 'OMR Metro Corridor') {
+  return {
+    project: {
+      id: PROJECT_ID,
+      name,
+      description: 'Corridor utility works',
+      status: 'ACTIVE' as const,
+      created_by: PLATFORM_ADMIN_USER.id,
+      active_admin_count: 0,
+      active_contractor_count: 0,
+      active_member_count: 0,
+      pending_invitation_count: 1,
+      created_at: '2026-12-08T10:00:00Z',
+      updated_at: '2026-12-08T10:00:00Z',
+    },
+    project_admins: [],
+    invitations: [
+      {
+        id: '77777777-7777-4777-8777-777777777777',
+        invited_email: 'lead.pa@example.com',
+        role_code: 'PROJECT_ADMINISTRATOR' as const,
+        status: 'PENDING' as const,
+        expires_at: '2026-12-11T10:00:00Z',
+        created_at: '2026-12-08T10:00:00Z',
+        accepted_at: null,
+        revoked_at: null,
+      },
+    ],
+    active_work_package_count: 0,
+    confirmed_reservation_count: 0,
+  }
+}
+
+async function renderAuthenticatedApp(user: UserPublic, initialPath: string) {
+  vi.spyOn(authApi, 'login').mockResolvedValue({
+    access_token: 'jwt-test-token',
+    token_type: 'bearer',
+    expires_in: 1800,
+    user,
+  })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  )
+
+  const userEv = userEvent.setup()
+  await userEv.type(screen.getByLabelText(/^Email/i), user.email)
+  await userEv.type(screen.getByLabelText(/^Password/i), 'Password123456')
+  await userEv.click(screen.getByRole('button', { name: /sign in/i }))
+  return { ...view, userEv }
+}
+
+describe('PlatformAdminPage & AcceptInvitationPage', () => {
+  beforeEach(() => {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+        this.setAttribute('open', 'true')
+      }
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+        this.removeAttribute('open')
+      }
+    }
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('hides Platform Admin nav for project-only users and denies /platform-admin without calling APIs', async () => {
+    const listProjectsSpy = vi.spyOn(platformApi, 'listProjects')
+    vi.spyOn(projectApi, 'list').mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 })
+
+    await renderAuthenticatedApp(REGULAR_PA_USER, '/projects')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Projects' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('link', { name: 'Platform Admin' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Open Platform Administration/i })).not.toBeInTheDocument()
+
+    // Direct navigation to /platform-admin is blocked cleanly
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.spyOn(authApi, 'login').mockResolvedValue({
+      access_token: 'jwt-test-token',
+      token_type: 'bearer',
+      expires_in: 1800,
+      user: REGULAR_PA_USER,
+    })
+    render(
+      <QueryClientProvider client={qc2}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/platform-admin']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+    const userEv2 = userEvent.setup()
+    await userEv2.type(screen.getAllByLabelText(/^Email/i)[0], REGULAR_PA_USER.email)
+    await userEv2.type(screen.getAllByLabelText(/^Password/i)[0], 'Password123456')
+    await userEv2.click(screen.getAllByRole('button', { name: /sign in/i })[0])
+
+    await waitFor(() => {
+      expect(screen.getByText(/Platform Administrator Access Required/i)).toBeInTheDocument()
+    })
+    expect(listProjectsSpy).not.toHaveBeenCalled()
+  })
+
+  it('creates project with invitation fallback link, protects last Platform Admin, and displays audit', async () => {
+    const detail = makeDetail()
+    vi.spyOn(platformApi, 'listUsers').mockResolvedValue({
+      items: [
+        {
+          id: PLATFORM_ADMIN_USER.id,
+          email: PLATFORM_ADMIN_USER.email,
+          display_name: PLATFORM_ADMIN_USER.display_name,
+          is_active: true,
+          is_platform_admin: true,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+        {
+          id: REGULAR_PA_USER.id,
+          email: REGULAR_PA_USER.email,
+          display_name: REGULAR_PA_USER.display_name,
+          is_active: true,
+          is_platform_admin: false,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+      ],
+      total: 2,
+    })
+    vi.spyOn(platformApi, 'listProjects').mockResolvedValue({
+      items: [detail.project],
+      total: 1,
+      limit: 100,
+      offset: 0,
+    })
+    vi.spyOn(platformApi, 'getProject').mockResolvedValue(detail)
+    vi.spyOn(platformApi, 'createProject').mockResolvedValue({
+      project: detail,
+      assignment_mode: 'INVITATION_ISSUED',
+      invitation_delivery_status: 'NOT_CONFIGURED',
+      invitation_delivery_error: 'SMTP delivery is not configured on this installation.',
+      one_time_invitation_url: 'http://localhost:5173/invitations/accept#token=fallback-tok-1234',
+    })
+    vi.spyOn(platformApi, 'listPlatformAdmins').mockResolvedValue({
+      items: [
+        {
+          id: 'aaaa1111-1111-4111-8111-111111111111',
+          user_id: PLATFORM_ADMIN_USER.id,
+          user_email: PLATFORM_ADMIN_USER.email,
+          user_display_name: PLATFORM_ADMIN_USER.display_name,
+          user_is_active: true,
+          role_code: 'PLATFORM_ADMINISTRATOR',
+          is_active: true,
+          assigned_by_user_id: null,
+          assigned_at: '2026-12-08T10:00:00Z',
+          deactivated_at: null,
+        },
+      ],
+      active_count: 1,
+      total: 1,
+    })
+    vi.spyOn(platformApi, 'listAuditEvents').mockResolvedValue({
+      items: [
+        {
+          id: 'ev-1',
+          project_id: null,
+          actor_user_id: PLATFORM_ADMIN_USER.id,
+          actor_display_name: PLATFORM_ADMIN_USER.display_name,
+          actor_role_code: 'CLI_OPERATOR',
+          action: 'PLATFORM_ADMIN_BOOTSTRAPPED',
+          entity_type: 'user_platform_role',
+          entity_id: 'role-1',
+          occurred_at: '2026-12-08T10:00:00Z',
+          request_id: 'req-1',
+          work_package_id: null,
+          submission_id: null,
+          human_decision_id: null,
+          previous_status: null,
+          new_status: null,
+          reason: null,
+          summary: 'Bootstrapped initial Platform Administrator',
+          details: {},
+        },
+      ],
+      total: 1,
+      limit: 25,
+      offset: 0,
+      available_actions: ['PLATFORM_ADMIN_BOOTSTRAPPED'],
+    })
+
+    const { userEv } = await renderAuthenticatedApp(PLATFORM_ADMIN_USER, '/platform-admin')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Platform Administration' })).toBeInTheDocument()
+    })
+    expect(screen.getByRole('link', { name: 'Platform Admin' })).toBeInTheDocument()
+
+    // Open Create Project modal and submit invitation onboarding
+    await userEv.click(screen.getByRole('button', { name: /\+ Create Project/i }))
+    await userEv.type(screen.getByLabelText(/Project Name/i), 'OMR Metro Corridor')
+    await userEv.click(
+      screen.getByLabelText(/Send single-use Project Administrator onboarding invitation/i),
+    )
+    await userEv.type(screen.getByLabelText(/Invited Administrator Email/i), 'lead.pa@example.com')
+    await userEv.click(screen.getByRole('button', { name: 'Create Project' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/One-Time Fallback Invitation Link/i)).toBeInTheDocument()
+    })
+    expect(
+      screen.getByDisplayValue('http://localhost:5173/invitations/accept#token=fallback-tok-1234'),
+    ).toBeInTheDocument()
+
+    // Check Platform Administrators tab protects last active admin
+    await userEv.click(screen.getByRole('tab', { name: 'Platform Administrators' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Last Admin Protected' })).toBeDisabled()
+    })
+
+    // Check System Audit Trail tab
+    await userEv.click(screen.getByRole('tab', { name: 'System Audit Trail' }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('cell', { name: 'PLATFORM_ADMIN_BOOTSTRAPPED' }),
+      ).toBeInTheDocument()
+    })
+  })
+
+  it('extracts #token= fragment safely, previews, and completes invitation-only registration', async () => {
+    window.history.replaceState(null, '', '/invitations/accept#token=secure-invite-token-999999')
+    const previewSpy = vi.spyOn(invitationsApi, 'preview').mockResolvedValue({
+      valid: true,
+      project_id: PROJECT_ID,
+      project_name: 'Phase 4 Extension',
+      role_code: 'PROJECT_ADMINISTRATOR',
+      invited_email: 'onboarded@example.com',
+      expires_at: '2026-12-11T10:00:00Z',
+    })
+    const regSpy = vi.spyOn(invitationsApi, 'registerAndAccept').mockResolvedValue({
+      project_id: PROJECT_ID,
+      project_name: 'Phase 4 Extension',
+      role_code: 'PROJECT_ADMINISTRATOR',
+      access_token: 'new-pa-jwt',
+      token_type: 'bearer',
+      expires_in: 1800,
+      user: {
+        id: '33333333-3333-4333-8333-333333333333',
+        email: 'onboarded@example.com',
+        display_name: 'Onboarded PA',
+        is_active: true,
+        is_platform_admin: false,
+        platform_roles: [],
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:00Z',
+      },
+    })
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/invitations/accept']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Project: Phase 4 Extension/i)).toBeInTheDocument()
+    })
+    expect(previewSpy).toHaveBeenCalledWith('secure-invite-token-999999')
+    expect(window.location.hash).toBe('')
+    expect(screen.getByLabelText(/Invited Email \(Fixed\)/i)).toBeDisabled()
+    expect(screen.getByLabelText(/Invited Email \(Fixed\)/i)).toHaveValue('onboarded@example.com')
+
+    const userEv = userEvent.setup()
+    await userEv.type(screen.getByLabelText(/Full Name \/ Display Name/i), 'Onboarded PA')
+    await userEv.type(screen.getByLabelText(/^Password \(minimum 12 characters\)/i), 'StrongPass!12345')
+    await userEv.type(screen.getByLabelText(/^Confirm Password/i), 'StrongPass!12345')
+    await userEv.click(
+      screen.getByRole('button', { name: /Create Account & Accept Project Admin Role/i }),
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Invitation accepted\./i)).toBeInTheDocument()
+    })
+    expect(regSpy).toHaveBeenCalledWith({
+      token: 'secure-invite-token-999999',
+      display_name: 'Onboarded PA',
+      password: 'StrongPass!12345',
+    })
+  })
+
+  it('shows non-disclosing error message for invalid or expired invitation tokens', async () => {
+    window.history.replaceState(null, '', '/invitations/accept#token=expired-or-revoked-token-111')
+    vi.spyOn(invitationsApi, 'preview').mockRejectedValue(
+      new ApiError(
+        400,
+        'INVITATION_UNAVAILABLE',
+        'This invitation could not be verified or completed with the supplied details.',
+      ),
+    )
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/invitations/accept']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'This invitation could not be verified or completed with the supplied details.',
+        ),
+      ).toBeInTheDocument()
+    })
+  })
+})

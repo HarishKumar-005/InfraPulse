@@ -16,6 +16,7 @@ from app.api.v1.dependencies import (
 from app.core.permissions import Permission, ProjectAuthContext
 from app.schemas.activity_compatibility import (
     ActivityCompatibilityDeleteResponse,
+    ActivityCompatibilityImpactResponse,
     ActivityCompatibilityListResponse,
     ActivityCompatibilityUpsertRequest,
     ActivityCompatibilityUpsertResponse,
@@ -72,6 +73,33 @@ def list_activity_compatibility_rules(
     ],
 ) -> ActivityCompatibilityListResponse:
     return service.list_compatibility_rules(db, auth=auth)
+
+
+@router.get(
+    "/activity-compatibility/{activity_a_id}/{activity_b_id}/impact",
+    response_model=ActivityCompatibilityImpactResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Inspect existing overlapping confirmed reservations for an activity pair",
+)
+def get_activity_compatibility_impact(
+    activity_a_id: Annotated[uuid.UUID, Path()],
+    activity_b_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.PROJECT_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[
+        ActivityCompatibilityService,
+        Depends(get_activity_compatibility_service),
+    ],
+) -> ActivityCompatibilityImpactResponse:
+    return service.assess_pair_impact(
+        db,
+        auth=auth,
+        activity_a_id=activity_a_id,
+        activity_b_id=activity_b_id,
+    )
 
 
 @router.put(

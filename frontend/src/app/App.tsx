@@ -6,8 +6,12 @@ import { LoginPage } from '../features/auth/LoginPage'
 import { ProfilePage } from '../features/auth/ProfilePage'
 import { ProjectContractorsPage } from '../features/contractors/ProjectContractorsPage'
 import { AuditTrailPage } from '../features/audit/AuditTrailPage'
+import { ActivityCompatibilityPage } from '../features/activities/ActivityCompatibilityPage'
+import { ChecklistsPage } from '../features/checklists/ChecklistsPage'
 import { CoordinationPage } from '../features/coordination/CoordinationPage'
+import { AcceptInvitationPage } from '../features/invitations/AcceptInvitationPage'
 import { MembershipsPage } from '../features/memberships/MembershipsPage'
+import { PlatformAdminPage } from '../features/platform-admin/PlatformAdminPage'
 import { ProjectDetailPage } from '../features/projects/ProjectDetailPage'
 import { ProjectsListPage } from '../features/projects/ProjectsListPage'
 import { MapOverviewPage } from '../features/work-zones/MapOverviewPage'
@@ -35,9 +39,11 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/invitations/accept" element={<AcceptInvitationPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<ProtectedShellLayout />}>
           <Route path="/" element={<MapOverviewPage />} />
+          <Route path="/platform-admin" element={<PlatformAdminPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/projects" element={<ProjectsListPage />} />
           <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
@@ -45,6 +51,8 @@ export function AppRoutes() {
           <Route path="/projects/:projectId/members" element={<MembershipsPage />} />
           <Route path="/projects/:projectId/work-zones" element={<WorkZonesPage />} />
           <Route path="/projects/:projectId/coordination" element={<CoordinationPage />} />
+          <Route path="/projects/:projectId/activities" element={<ActivityCompatibilityPage />} />
+          <Route path="/projects/:projectId/checklists" element={<ChecklistsPage />} />
           <Route path="/projects/:projectId/audit" element={<AuditTrailPage />} />
           <Route path="*" element={<MapOverviewPage />} />
         </Route>

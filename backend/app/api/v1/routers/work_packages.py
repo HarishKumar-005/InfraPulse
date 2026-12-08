@@ -17,12 +17,15 @@ from app.api.v1.dependencies import (
 )
 from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.schemas.work_package import (
+    AssignableEngineersListResponse,
     ReservationCancelRequest,
     ReservationCancelResponse,
     ReservationCheckRequest,
     ReservationCheckResponse,
     ReservationListResponse,
     ReservationStatus,
+    WorkPackageAssignEngineerRequest,
+    WorkPackageAssignEngineerResponse,
     WorkPackageCreateRequest,
     WorkPackageListResponse,
     WorkPackageRead,
@@ -143,6 +146,33 @@ def list_work_packages(
 
 
 @router.get(
+    "/work-packages/assignable-engineers",
+    response_model=AssignableEngineersListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List active Field Engineers eligible for work-package assignment",
+)
+def list_assignable_engineers(
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(
+            require_project_roles(
+                RoleCode.PROJECT_ADMINISTRATOR,
+                RoleCode.CONTRACTOR_SUPERVISOR,
+            )
+        ),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkRequestService, Depends(get_work_request_service)],
+    contractor_id: Annotated[uuid.UUID | None, Query()] = None,
+) -> AssignableEngineersListResponse:
+    return service.list_assignable_engineers(
+        db,
+        auth=auth,
+        contractor_id=contractor_id,
+    )
+
+
+@router.get(
     "/work-packages/{work_package_id}",
     response_model=WorkPackageRead,
     status_code=status.HTTP_200_OK,
@@ -161,6 +191,37 @@ def get_work_package(
         db,
         auth=auth,
         work_package_id=work_package_id,
+    )
+
+
+@router.patch(
+    "/work-packages/{work_package_id}/assign",
+    response_model=WorkPackageAssignEngineerResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Assign, reassign, or clear a Field Engineer on an authorised work package",
+)
+def assign_work_package_engineer(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    payload: WorkPackageAssignEngineerRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(
+            require_project_roles(
+                RoleCode.PROJECT_ADMINISTRATOR,
+                RoleCode.CONTRACTOR_SUPERVISOR,
+            )
+        ),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkRequestService, Depends(get_work_request_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> WorkPackageAssignEngineerResponse:
+    return service.assign_engineer(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        payload=payload,
+        request_id=request_id,
     )
 
 

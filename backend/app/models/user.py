@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
+    from app.models.user_platform_role import UserPlatformRole
     from app.models.user_project_role import UserProjectRole
 
 
@@ -39,5 +40,10 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     project_roles: Mapped[list[UserProjectRole]] = relationship(
         back_populates="user",
         foreign_keys="UserProjectRole.user_id",
+        cascade="all, delete-orphan",
+    )
+    platform_roles: Mapped[list[UserPlatformRole]] = relationship(
+        back_populates="user",
+        foreign_keys="UserPlatformRole.user_id",
         cascade="all, delete-orphan",
     )

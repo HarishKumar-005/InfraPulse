@@ -5,6 +5,7 @@ import { ApiError } from '../../services/apiClient'
 import { workPackageApi } from '../../services/workPackageApi'
 import type { ActivityTypeRead } from '../../types/activity'
 import type {
+  AssignableEngineerRead,
   ReservationCheckRequest,
   ReservationCheckResponse,
   WorkPackageCreateRequest,
@@ -39,6 +40,10 @@ export interface WorkRequestFormPanelProps {
   activitiesLoading: boolean
   activitiesError: unknown
   onRetryActivities: () => void
+  assignableEngineers?: AssignableEngineerRead[]
+  assignableEngineersLoading?: boolean
+  assignableEngineersError?: unknown
+  onRetryAssignableEngineers?: () => void
   onPreviewed: (preview: AvailabilityPreviewContext) => void
   onSubmitted: (result: WorkPackageSubmissionResponse) => void
 }
@@ -50,6 +55,10 @@ export function WorkRequestFormPanel({
   activitiesLoading,
   activitiesError,
   onRetryActivities,
+  assignableEngineers = [],
+  assignableEngineersLoading = false,
+  assignableEngineersError = null,
+  onRetryAssignableEngineers,
   onPreviewed,
   onSubmitted,
 }: WorkRequestFormPanelProps) {
@@ -58,6 +67,7 @@ export function WorkRequestFormPanel({
   const [description, setDescription] = useState('')
   const [workZoneId, setWorkZoneId] = useState('')
   const [activityTypeId, setActivityTypeId] = useState('')
+  const [assignedEngineerId, setAssignedEngineerId] = useState('')
   const [plannedStart, setPlannedStart] = useState('')
   const [plannedEnd, setPlannedEnd] = useState('')
 
@@ -265,6 +275,7 @@ export function WorkRequestFormPanel({
       description: description.trim() ? description.trim() : null,
       work_zone_id: workZoneId,
       activity_type_id: activityTypeId,
+      ...(assignedEngineerId ? { assigned_engineer_id: assignedEngineerId } : {}),
       planned_start_at: windowIso.startUtcIso,
       planned_end_at: windowIso.endUtcIso,
     })
@@ -484,10 +495,56 @@ export function WorkRequestFormPanel({
               </option>
             ))}
           </Select>
-          {fieldErrors.activityTypeId && (
+            {fieldErrors.activityTypeId && (
             <p id={`${formId}-activity-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
               {fieldErrors.activityTypeId}
             </p>
+          )}
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${formId}-engineer`}
+            className="block text-[12px] font-semibold text-graphite-700"
+          >
+            Assigned Field Engineer (optional)
+          </label>
+          <Select
+            id={`${formId}-engineer`}
+            name="assigned_engineer_id"
+            value={assignedEngineerId}
+            disabled={isBusy || assignableEngineersLoading}
+            onChange={(e) => setAssignedEngineerId(e.target.value)}
+            aria-describedby={`${formId}-engineer-help`}
+            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900 disabled:bg-survey-50"
+          >
+            <option value="">
+              {assignableEngineersLoading
+                ? 'Loading active Field Engineers...'
+                : 'Unassigned (assign later)'}
+            </option>
+            {assignableEngineers.map((eng) => (
+              <option key={eng.user_id} value={eng.user_id}>
+                {eng.display_name} ({eng.email})
+              </option>
+            ))}
+          </Select>
+          <p id={`${formId}-engineer-help`} className="mt-1 text-[12px] text-graphite-600">
+            {assignableEngineersError != null
+              ? 'Unable to load contractor Field Engineers.'
+              : assignableEngineers.length === 0 && !assignableEngineersLoading
+                ? 'No active FIELD_ENGINEER accounts found for your contractor.'
+                : 'Assign now or leave unassigned until ready for execution.'}
+          </p>
+          {assignableEngineersError != null && onRetryAssignableEngineers && (
+            <Button
+              type="button"
+              onClick={onRetryAssignableEngineers}
+              variant="outline"
+              className="mt-1.5"
+            >
+              Retry engineer list
+            </Button>
           )}
         </div>
 

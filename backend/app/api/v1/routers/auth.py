@@ -3,17 +3,20 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import (
     get_app_settings,
     get_auth_service,
+    get_authorization_service,
     get_current_user,
     get_db_session,
+    get_rate_limiter,
     get_request_id,
 )
 from app.core.config import Settings
+from app.core.rate_limiter import SlidingWindowRateLimiter, extract_client_ip
 from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -24,8 +27,27 @@ from app.schemas.auth import (
     UserPublic,
 )
 from app.services.auth_service import AuthService
+from app.services.authorization_service import AuthorizationService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _to_user_public(
+    db: Session,
+    authz_service: AuthorizationService,
+    user: User,
+) -> UserPublic:
+    roles = authz_service.get_active_platform_roles_for_user(db, user=user)
+    return UserPublic(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        is_active=user.is_active,
+        is_platform_admin=bool(roles),
+        platform_roles=roles,
+        created_at=user.created_at,
+        updated_at=user.updated_at,
+    )
 
 
 @router.post(
@@ -36,11 +58,20 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 )
 def login(
     payload: LoginRequest,
+    request: Request,
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_app_settings)],
+    rate_limiter: Annotated[SlidingWindowRateLimiter, Depends(get_rate_limiter)],
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
     request_id: Annotated[str | None, Depends(get_request_id)],
 ) -> LoginResponse:
+    rate_limiter.check(
+        bucket="auth_login",
+        key=extract_client_ip(request),
+        max_attempts=settings.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+        window_seconds=settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+    )
     result = auth_service.authenticate_user(
         db,
         email=str(payload.email),
@@ -52,7 +83,7 @@ def login(
         access_token=result.access_token,
         token_type="bearer",
         expires_in=result.expires_in,
-        user=UserPublic.model_validate(result.user),
+        user=_to_user_public(db, authz_service, result.user),
     )
 
 
@@ -64,8 +95,10 @@ def login(
 )
 def read_current_user(
     current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db_session)],
+    authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
 ) -> UserPublic:
-    return UserPublic.model_validate(current_user)
+    return _to_user_public(db, authz_service, current_user)
 
 
 @router.patch(
@@ -79,6 +112,7 @@ def update_current_user_profile(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db_session)],
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    authz_service: Annotated[AuthorizationService, Depends(get_authorization_service)],
     request_id: Annotated[str | None, Depends(get_request_id)],
 ) -> UserPublic:
     updated = auth_service.update_profile(
@@ -87,7 +121,7 @@ def update_current_user_profile(
         display_name=payload.display_name,
         request_id=request_id,
     )
-    return UserPublic.model_validate(updated)
+    return _to_user_public(db, authz_service, updated)
 
 
 @router.post(

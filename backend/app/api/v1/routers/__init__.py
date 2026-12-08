@@ -12,7 +12,9 @@ from app.api.v1.routers import (
     evidence,
     health,
     inspection,
+    invitations,
     memberships,
+    platform_admin,
     projects,
     work_packages,
     work_zones,
@@ -22,6 +24,8 @@ api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(projects.router)
+api_v1_router.include_router(platform_admin.router)
+api_v1_router.include_router(invitations.router)
 api_v1_router.include_router(contractors.router)
 api_v1_router.include_router(memberships.router)
 api_v1_router.include_router(work_zones.router)

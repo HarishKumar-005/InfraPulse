@@ -553,4 +553,153 @@ describe('workPackageApi', () => {
       /\/projects\/proj-1\/work-packages\/wp-1\/inspection-timeline$/,
     )
   })
+
+  it('lists scoped assignable engineers and patches work-package engineer assignment', async () => {
+    configureApiAuth(() => 'test-jwt', () => {})
+    const listPayload = {
+      items: [
+        {
+          user_id: 'fe-1',
+          display_name: 'Arjun FE',
+          email: 'fe1@example.com',
+          contractor_id: 'ctr-1',
+          contractor_name: 'Apex Civil Works Ltd',
+        },
+      ],
+    }
+    const assignPayload = {
+      work_package: {
+        ...SAMPLE_WP,
+        assigned_engineer_id: 'fe-1',
+        assigned_engineer_name: 'Arjun FE',
+      },
+      previous_assigned_engineer_id: null,
+      assigned_engineer_id: 'fe-1',
+      mutation_status: 'ASSIGNED' as const,
+    }
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(listPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(assignPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    expect(await workPackageApi.listAssignableEngineers('proj-1', 'ctr-1')).toEqual(listPayload)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/assignable-engineers\?contractor_id=ctr-1$/,
+    )
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('GET')
+
+    expect(
+      await workPackageApi.assignEngineer('proj-1', 'wp-1', {
+        assigned_engineer_id: 'fe-1',
+        reason: 'Primary shift',
+      }),
+    ).toEqual(assignPayload)
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(
+      /\/projects\/proj-1\/work-packages\/wp-1\/assign$/,
+    )
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('PATCH')
+    expect(fetchMock.mock.calls[1][1]?.body).toBe(
+      JSON.stringify({ assigned_engineer_id: 'fe-1', reason: 'Primary shift' }),
+    )
+  })
+
+  it('fetches, creates, updates, and deactivates project checklist requirements', async () => {
+    configureApiAuth(() => 'pa-jwt', () => {})
+
+    const configPayload = {
+      project_id: 'proj-1',
+      activity_type_id: 'act-1',
+      activity_code: 'ROAD_CUTTING',
+      activity_name: 'Road Cutting',
+      activity_scope: 'GLOBAL' as const,
+      inherited_global_items: [],
+      project_items: [],
+      effective_items: [],
+    }
+    const mutationPayload = {
+      requirement: {
+        id: 'req-p1',
+        project_id: 'proj-1',
+        activity_type_id: 'act-1',
+        scope: 'PROJECT' as const,
+        code: 'UTILITY_SIGN',
+        label: 'Utility Sign',
+        description: null,
+        photo_guidance: null,
+        is_required: true,
+        display_order: 4,
+        is_active: true,
+        overrides_global: false,
+        is_overridden_by_project: false,
+        project_override_active: null,
+        created_at: '2026-12-08T10:00:00Z',
+        updated_at: '2026-12-08T10:00:00Z',
+      },
+      mutation_status: 'CREATED' as const,
+      config: configPayload,
+    }
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(configPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(mutationPayload), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...mutationPayload, mutation_status: 'UPDATED' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...mutationPayload, mutation_status: 'DEACTIVATED' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    expect(await workPackageApi.getActivityChecklistConfig('proj-1', 'act-1', true)).toEqual(
+      configPayload,
+    )
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(
+      /\/projects\/proj-1\/activities\/act-1\/evidence-requirements\?include_inactive=true$/,
+    )
+
+    await workPackageApi.createProjectRequirement('proj-1', 'act-1', {
+      code: 'UTILITY_SIGN',
+      label: 'Utility Sign',
+      is_required: true,
+      display_order: 4,
+    })
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
+
+    await workPackageApi.updateProjectRequirement('proj-1', 'req-p1', {
+      label: 'Updated Sign',
+    })
+    expect(String(fetchMock.mock.calls[2][0])).toMatch(
+      /\/projects\/proj-1\/evidence-requirements\/req-p1$/,
+    )
+    expect(fetchMock.mock.calls[2][1]?.method).toBe('PATCH')
+
+    await workPackageApi.deactivateProjectRequirement('proj-1', 'req-p1')
+    expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE')
+  })
 })

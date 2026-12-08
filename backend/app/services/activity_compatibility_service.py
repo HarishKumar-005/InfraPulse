@@ -20,8 +20,10 @@ from app.models.project import Project
 from app.repositories.activity_repository import ActivityRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.reservation_repository import ReservationRepository
 from app.schemas.activity_compatibility import (
     ActivityCompatibilityDeleteResponse,
+    ActivityCompatibilityImpactResponse,
     ActivityCompatibilityListResponse,
     ActivityCompatibilityRuleRead,
     ActivityCompatibilityUpsertRequest,
@@ -29,6 +31,7 @@ from app.schemas.activity_compatibility import (
     ActivityTypeRead,
     CompatibilityResolutionResult,
     CompatibilityRuleValue,
+    OverlappingReservationPairWarning,
     ProjectActivitiesListResponse,
 )
 
@@ -52,10 +55,59 @@ class ActivityCompatibilityService:
         activity_repo: ActivityRepository | None = None,
         project_repo: ProjectRepository | None = None,
         audit_repo: AuditRepository | None = None,
+        reservation_repo: ReservationRepository | None = None,
     ) -> None:
         self._activity_repo = activity_repo or ActivityRepository()
         self._project_repo = project_repo or ProjectRepository()
         self._audit_repo = audit_repo or AuditRepository()
+        self._reservation_repo = reservation_repo or ReservationRepository()
+
+    def _collect_pair_overlap_warnings(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+        canonical_a_id: uuid.UUID,
+        canonical_b_id: uuid.UUID,
+        resulting_rule: CompatibilityRuleValue | None,
+    ) -> tuple[int, list[OverlappingReservationPairWarning], str | None]:
+        total_count, pair_rows = self._reservation_repo.list_confirmed_pair_overlaps(
+            session,
+            project_id=project_id,
+            canonical_activity_a_id=canonical_a_id,
+            canonical_activity_b_id=canonical_b_id,
+        )
+        warnings = [
+            OverlappingReservationPairWarning(
+                reservation_a_id=r1.id,
+                work_package_a_id=r1.work_package_id,
+                work_package_a_title=r1.work_package.title,
+                work_zone_a_name=r1.work_zone.name,
+                activity_a_code=r1.activity_type.code,
+                reservation_b_id=r2.id,
+                work_package_b_id=r2.work_package_id,
+                work_package_b_title=r2.work_package.title,
+                work_zone_b_name=r2.work_zone.name,
+                activity_b_code=r2.activity_type.code,
+                overlap_start_at=max(r1.start_at, r2.start_at),
+                overlap_end_at=min(r1.end_at, r2.end_at),
+            )
+            for r1, r2 in pair_rows
+        ]
+        warning_message: str | None = None
+        if total_count > 0 and resulting_rule != "COMPATIBLE":
+            action_effect = (
+                "Reverting this pair to unconfigured fail-closed"
+                if resulting_rule is None
+                else "Marking this pair INCOMPATIBLE"
+            )
+            warning_message = (
+                f"{action_effect} leaves {total_count} existing confirmed overlapping "
+                "reservation pair(s) untouched in place. Existing reservations and work packages "
+                "were NOT cancelled or modified; review or cancel affected reservations manually "
+                "if field separation is required. Future overlapping reservations will be blocked."
+            )
+        return total_count, warnings, warning_message
 
     @staticmethod
     def to_activity_dto(row: ActivityType) -> ActivityTypeRead:
@@ -210,6 +262,60 @@ class ActivityCompatibilityService:
         items = [self.to_rule_dto(row) for row in rows]
         return ActivityCompatibilityListResponse(items=items, total=len(items))
 
+    def assess_pair_impact(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        activity_a_id: uuid.UUID,
+        activity_b_id: uuid.UUID,
+    ) -> ActivityCompatibilityImpactResponse:
+        """Preview existing confirmed spatial-temporal overlaps for an activity pair."""
+        self._require_project(session, auth.project_id)
+        canonical_a, canonical_b, canonical_a_id, canonical_b_id = (
+            self._validate_activity_pair(
+                session,
+                project_id=auth.project_id,
+                activity_a_id=activity_a_id,
+                activity_b_id=activity_b_id,
+                require_active=False,
+            )
+        )
+        existing = self._activity_repo.get_compatibility_rule(
+            session,
+            project_id=auth.project_id,
+            canonical_activity_a_id=canonical_a_id,
+            canonical_activity_b_id=canonical_b_id,
+        )
+        current_rule = self._coerce_rule(existing.rule) if existing is not None else None
+        overlap_count, overlap_warnings, _ = self._collect_pair_overlap_warnings(
+            session,
+            project_id=auth.project_id,
+            canonical_a_id=canonical_a_id,
+            canonical_b_id=canonical_b_id,
+            resulting_rule=None,
+        )
+        warning_message: str | None = None
+        if overlap_count > 0:
+            warning_message = (
+                f"{overlap_count} existing confirmed reservation pair(s) currently overlap in "
+                "space and UTC time under this activity pair. Changing or reverting compatibility "
+                "will NOT automatically modify or cancel existing reservations."
+            )
+        return ActivityCompatibilityImpactResponse(
+            project_id=auth.project_id,
+            activity_a_id=canonical_a_id,
+            activity_a_code=canonical_a.code,
+            activity_a_name=canonical_a.name,
+            activity_b_id=canonical_b_id,
+            activity_b_code=canonical_b.code,
+            activity_b_name=canonical_b.name,
+            current_rule=current_rule,
+            overlapping_reservations_count=overlap_count,
+            overlapping_reservation_warnings=overlap_warnings,
+            warning_message=warning_message,
+        )
+
     def resolve_compatibility(
         self,
         session: Session,
@@ -334,6 +440,15 @@ class ActivityCompatibilityService:
                 )
 
             if created_row is not None:
+                overlap_count, overlap_warnings, warning_msg = (
+                    self._collect_pair_overlap_warnings(
+                        session,
+                        project_id=auth.project_id,
+                        canonical_a_id=canonical_a_id,
+                        canonical_b_id=canonical_b_id,
+                        resulting_rule=payload.rule,
+                    )
+                )
                 self._audit_repo.create_event(
                     session,
                     project_id=auth.project_id,
@@ -352,6 +467,7 @@ class ActivityCompatibilityService:
                         "new_rule": payload.rule,
                         "previous_reason": None,
                         "new_reason": payload.reason,
+                        "existing_overlapping_reservations_count": overlap_count,
                     },
                 )
                 session.commit()
@@ -367,18 +483,33 @@ class ActivityCompatibilityService:
                     ActivityCompatibilityUpsertResponse(
                         **base_dto.model_dump(),
                         mutation_status="CREATED",
+                        overlapping_reservations_count=overlap_count,
+                        overlapping_reservation_warnings=overlap_warnings,
+                        warning_message=warning_msg,
                     ),
                     True,
                 )
 
         assert existing is not None
         if existing.rule == payload.rule and existing.reason == payload.reason:
+            overlap_count, overlap_warnings, warning_msg = (
+                self._collect_pair_overlap_warnings(
+                    session,
+                    project_id=auth.project_id,
+                    canonical_a_id=canonical_a_id,
+                    canonical_b_id=canonical_b_id,
+                    resulting_rule=payload.rule,
+                )
+            )
             session.commit()
             base_dto = self.to_rule_dto(existing)
             return (
                 ActivityCompatibilityUpsertResponse(
                     **base_dto.model_dump(),
                     mutation_status="UNCHANGED",
+                    overlapping_reservations_count=overlap_count,
+                    overlapping_reservation_warnings=overlap_warnings,
+                    warning_message=warning_msg,
                 ),
                 False,
             )
@@ -391,6 +522,15 @@ class ActivityCompatibilityService:
         existing.updated_at = utc_now()
         session.flush()
 
+        overlap_count, overlap_warnings, warning_msg = (
+            self._collect_pair_overlap_warnings(
+                session,
+                project_id=auth.project_id,
+                canonical_a_id=canonical_a_id,
+                canonical_b_id=canonical_b_id,
+                resulting_rule=payload.rule,
+            )
+        )
         self._audit_repo.create_event(
             session,
             project_id=auth.project_id,
@@ -409,6 +549,7 @@ class ActivityCompatibilityService:
                 "new_rule": payload.rule,
                 "previous_reason": previous_reason,
                 "new_reason": payload.reason,
+                "existing_overlapping_reservations_count": overlap_count,
             },
         )
         session.commit()
@@ -424,6 +565,9 @@ class ActivityCompatibilityService:
             ActivityCompatibilityUpsertResponse(
                 **base_dto.model_dump(),
                 mutation_status="UPDATED",
+                overlapping_reservations_count=overlap_count,
+                overlapping_reservation_warnings=overlap_warnings,
+                warning_message=warning_msg,
             ),
             False,
         )
@@ -474,6 +618,16 @@ class ActivityCompatibilityService:
         previous_rule = self._coerce_rule(existing.rule)
         previous_reason = existing.reason
 
+        overlap_count, overlap_warnings, warning_msg = (
+            self._collect_pair_overlap_warnings(
+                session,
+                project_id=auth.project_id,
+                canonical_a_id=canonical_a_id,
+                canonical_b_id=canonical_b_id,
+                resulting_rule=None,
+            )
+        )
+
         self._activity_repo.delete_compatibility_rule(session, existing)
         self._audit_repo.create_event(
             session,
@@ -493,6 +647,7 @@ class ActivityCompatibilityService:
                 "new_rule": None,
                 "previous_reason": previous_reason,
                 "new_reason": None,
+                "existing_overlapping_reservations_count": overlap_count,
             },
         )
         session.commit()
@@ -508,4 +663,7 @@ class ActivityCompatibilityService:
             activity_b_name=canonical_b.name,
             previous_rule=previous_rule,
             deleted=True,
+            overlapping_reservations_count=overlap_count,
+            overlapping_reservation_warnings=overlap_warnings,
+            warning_message=warning_msg,
         )

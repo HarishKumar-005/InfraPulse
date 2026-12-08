@@ -1,8 +1,13 @@
 import { apiRequest, apiRequestBlob } from './apiClient'
 import type { WorkPackageStatus } from '../types/domain'
 import type {
+  ActivityEvidenceChecklistConfigResponse,
+  AssignableEngineersListResponse,
+  EvidenceRequirementMutationResponse,
   EvidenceUploadResponse,
   HumanDecisionRequest,
+  ProjectEvidenceRequirementCreateRequest,
+  ProjectEvidenceRequirementUpdateRequest,
   ReopenForReworkRequest,
   ReservationCancelRequest,
   ReservationCancelResponse,
@@ -10,6 +15,8 @@ import type {
   ReservationCheckResponse,
   ReservationListResponse,
   ReservationStatus,
+  WorkPackageAssignEngineerRequest,
+  WorkPackageAssignEngineerResponse,
   WorkPackageCreateRequest,
   WorkPackageEvidenceChecklistResponse,
   WorkPackageInspectionDecisionHistoryResponse,
@@ -103,6 +110,31 @@ export const workPackageApi = {
     return apiRequest<WorkPackageRead>(
       `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}`,
       { method: 'GET' },
+    )
+  },
+
+  listAssignableEngineers(
+    projectId: string,
+    contractorId?: string,
+  ): Promise<AssignableEngineersListResponse> {
+    const qs = contractorId ? `?contractor_id=${encodeURIComponent(contractorId)}` : ''
+    return apiRequest<AssignableEngineersListResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/assignable-engineers${qs}`,
+      { method: 'GET' },
+    )
+  },
+
+  assignEngineer(
+    projectId: string,
+    workPackageId: string,
+    payload: WorkPackageAssignEngineerRequest,
+  ): Promise<WorkPackageAssignEngineerResponse> {
+    return apiRequest<WorkPackageAssignEngineerResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/assign`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
     )
   },
 
@@ -250,6 +282,56 @@ export const workPackageApi = {
     return apiRequest<ReservationListResponse>(
       `/projects/${encodeURIComponent(projectId)}/reservations${qs ? `?${qs}` : ''}`,
       { method: 'GET' },
+    )
+  },
+
+  getActivityChecklistConfig(
+    projectId: string,
+    activityTypeId: string,
+    includeInactive = true,
+  ): Promise<ActivityEvidenceChecklistConfigResponse> {
+    const qs = includeInactive ? '?include_inactive=true' : ''
+    return apiRequest<ActivityEvidenceChecklistConfigResponse>(
+      `/projects/${encodeURIComponent(projectId)}/activities/${encodeURIComponent(activityTypeId)}/evidence-requirements${qs}`,
+      { method: 'GET' },
+    )
+  },
+
+  createProjectRequirement(
+    projectId: string,
+    activityTypeId: string,
+    payload: ProjectEvidenceRequirementCreateRequest,
+  ): Promise<EvidenceRequirementMutationResponse> {
+    return apiRequest<EvidenceRequirementMutationResponse>(
+      `/projects/${encodeURIComponent(projectId)}/activities/${encodeURIComponent(activityTypeId)}/evidence-requirements`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  updateProjectRequirement(
+    projectId: string,
+    requirementId: string,
+    payload: ProjectEvidenceRequirementUpdateRequest,
+  ): Promise<EvidenceRequirementMutationResponse> {
+    return apiRequest<EvidenceRequirementMutationResponse>(
+      `/projects/${encodeURIComponent(projectId)}/evidence-requirements/${encodeURIComponent(requirementId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  deactivateProjectRequirement(
+    projectId: string,
+    requirementId: string,
+  ): Promise<EvidenceRequirementMutationResponse> {
+    return apiRequest<EvidenceRequirementMutationResponse>(
+      `/projects/${encodeURIComponent(projectId)}/evidence-requirements/${encodeURIComponent(requirementId)}`,
+      { method: 'DELETE' },
     )
   },
 }

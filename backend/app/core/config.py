@@ -103,6 +103,24 @@ class Settings(BaseSettings):
     DEMO_ENGINEER_PASSWORD: str | None = None
     DEMO_INSPECTOR_PASSWORD: str | None = None
 
+    # Standard configurable SMTP delivery for project onboarding invitations
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
+    INVITATION_EXPIRE_HOURS: int = Field(default=72, ge=1, le=720)
+
+    # Rate-limit protection for auth & onboarding endpoints
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = Field(default=30, ge=1, le=1000)
+    AUTH_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
+    INVITATION_RATE_LIMIT_MAX_ATTEMPTS: int = Field(default=20, ge=1, le=1000)
+    INVITATION_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
+
     @property
     def ACCESS_TOKEN_EXPIRE_MINUTES(self) -> int:
         """Backward-compatible alias for JWT_ACCESS_TOKEN_EXPIRE_MINUTES."""

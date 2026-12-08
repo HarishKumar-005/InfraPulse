@@ -17,21 +17,153 @@ from app.models.work_package import WorkPackage
 class EvidenceRepository:
     """Database persistence and project/activity-scoped queries for evidence records."""
 
+    def list_global_requirements_for_activity(
+        self,
+        session: Session,
+        *,
+        activity_type_id: uuid.UUID,
+        include_inactive: bool = False,
+    ) -> list[EvidenceRequirement]:
+        stmt = select(EvidenceRequirement).where(
+            EvidenceRequirement.project_id.is_(None),
+            EvidenceRequirement.activity_type_id == activity_type_id,
+        )
+        if not include_inactive:
+            stmt = stmt.where(EvidenceRequirement.is_active.is_(True))
+        stmt = stmt.order_by(
+            EvidenceRequirement.display_order.asc(),
+            EvidenceRequirement.code.asc(),
+            EvidenceRequirement.id.asc(),
+        )
+        return list(session.scalars(stmt))
+
+    def list_project_requirements_for_activity(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+        activity_type_id: uuid.UUID,
+        include_inactive: bool = False,
+    ) -> list[EvidenceRequirement]:
+        stmt = select(EvidenceRequirement).where(
+            EvidenceRequirement.project_id == project_id,
+            EvidenceRequirement.activity_type_id == activity_type_id,
+        )
+        if not include_inactive:
+            stmt = stmt.where(EvidenceRequirement.is_active.is_(True))
+        stmt = stmt.order_by(
+            EvidenceRequirement.display_order.asc(),
+            EvidenceRequirement.code.asc(),
+            EvidenceRequirement.id.asc(),
+        )
+        return list(session.scalars(stmt))
+
+    def resolve_effective_requirements(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID | None,
+        activity_type_id: uuid.UUID,
+    ) -> list[tuple[EvidenceRequirement, bool]]:
+        """Resolve effective active requirements: global baseline + project additions/overrides.
+
+        Returns tuples of ``(requirement, overrides_global)`` ordered by display order & code.
+        """
+        global_rows = self.list_global_requirements_for_activity(
+            session,
+            activity_type_id=activity_type_id,
+            include_inactive=False,
+        )
+        if project_id is None:
+            return [(row, False) for row in global_rows]
+
+        project_rows = self.list_project_requirements_for_activity(
+            session,
+            project_id=project_id,
+            activity_type_id=activity_type_id,
+            include_inactive=True,
+        )
+        project_by_code = {row.code: row for row in project_rows}
+        global_codes = {row.code for row in global_rows}
+
+        effective: list[tuple[EvidenceRequirement, bool]] = []
+        for g_row in global_rows:
+            override = project_by_code.get(g_row.code)
+            if override is not None:
+                if override.is_active:
+                    effective.append((override, True))
+            else:
+                effective.append((g_row, False))
+
+        for p_row in project_rows:
+            if p_row.code not in global_codes and p_row.is_active:
+                effective.append((p_row, False))
+
+        effective.sort(key=lambda pair: (pair[0].display_order, pair[0].code, str(pair[0].id)))
+        return effective
+
     def list_active_requirements_for_activity(
         self,
         session: Session,
         *,
         activity_type_id: uuid.UUID,
+        project_id: uuid.UUID | None = None,
     ) -> list[EvidenceRequirement]:
-        stmt = (
-            select(EvidenceRequirement)
-            .where(
-                EvidenceRequirement.activity_type_id == activity_type_id,
-                EvidenceRequirement.is_active.is_(True),
+        return [
+            req
+            for req, _ in self.resolve_effective_requirements(
+                session,
+                project_id=project_id,
+                activity_type_id=activity_type_id,
             )
-            .order_by(EvidenceRequirement.display_order.asc(), EvidenceRequirement.code.asc())
+        ]
+
+    def get_requirement_by_code_in_scope(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID | None,
+        activity_type_id: uuid.UUID,
+        code: str,
+    ) -> EvidenceRequirement | None:
+        stmt = select(EvidenceRequirement).where(
+            EvidenceRequirement.activity_type_id == activity_type_id,
+            EvidenceRequirement.code == code,
         )
-        return list(session.scalars(stmt))
+        if project_id is None:
+            stmt = stmt.where(EvidenceRequirement.project_id.is_(None))
+        else:
+            stmt = stmt.where(EvidenceRequirement.project_id == project_id)
+        return session.scalar(stmt)
+
+    def create_requirement(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID | None,
+        activity_type_id: uuid.UUID,
+        code: str,
+        label: str,
+        description: str | None,
+        photo_guidance: str | None,
+        is_required: bool,
+        display_order: int,
+        is_active: bool = True,
+    ) -> EvidenceRequirement:
+        req = EvidenceRequirement(
+            project_id=project_id,
+            activity_type_id=activity_type_id,
+            code=code,
+            label=label,
+            description=description,
+            photo_guidance=photo_guidance,
+            is_required=is_required,
+            display_order=display_order,
+            is_active=is_active,
+        )
+        session.add(req)
+        session.flush()
+        return req
 
     def get_requirement_by_id(
         self,

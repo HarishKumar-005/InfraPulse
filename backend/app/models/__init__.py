@@ -10,12 +10,15 @@ from app.models.evidence import Evidence
 from app.models.evidence_requirement import EvidenceRequirement
 from app.models.evidence_submission import EvidenceSubmission
 from app.models.human_decision import HumanDecision
+from app.models.platform_role import PlatformRole
 from app.models.project import Project
 from app.models.project_contractor import ProjectContractor
+from app.models.project_invitation import ProjectInvitation
 from app.models.reservation import Reservation
 from app.models.role import Role
 from app.models.task_dependency import TaskDependency
 from app.models.user import User
+from app.models.user_platform_role import UserPlatformRole
 from app.models.user_project_role import UserProjectRole
 from app.models.work_package import WorkPackage
 from app.models.work_zone import WorkZone
@@ -30,12 +33,15 @@ __all__ = [
     "EvidenceRequirement",
     "EvidenceSubmission",
     "HumanDecision",
+    "PlatformRole",
     "Project",
     "ProjectContractor",
+    "ProjectInvitation",
     "Reservation",
     "Role",
     "TaskDependency",
     "User",
+    "UserPlatformRole",
     "UserProjectRole",
     "WorkPackage",
     "WorkZone",

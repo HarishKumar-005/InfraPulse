@@ -5,7 +5,8 @@ import hashlib
 import logging
 import uuid
 from collections import defaultdict
-from typing import Literal, cast
+from dataclasses import dataclass
+from typing import Any, Literal, cast
 
 from fastapi import status
 from sqlalchemy.orm import Session
@@ -67,6 +68,96 @@ from app.storage.seaweedfs_s3 import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ResolvedChecklistSpec:
+    """Normalized requirement entry resolved from live config or locked submission snapshot."""
+
+    requirement_id: uuid.UUID
+    code: str
+    label: str
+    description: str | None
+    photo_guidance: str | None
+    scope: Literal["GLOBAL", "PROJECT"]
+    overrides_global: bool
+    is_required: bool
+    display_order: int
+
+    def to_snapshot_dict(self) -> dict[str, Any]:
+        return {
+            "requirement_id": str(self.requirement_id),
+            "code": self.code,
+            "label": self.label,
+            "description": self.description,
+            "photo_guidance": self.photo_guidance,
+            "scope": self.scope,
+            "overrides_global": self.overrides_global,
+            "is_required": self.is_required,
+            "display_order": self.display_order,
+        }
+
+
+def resolve_submission_checklist_specs(
+    session: Session,
+    *,
+    evidence_repo: EvidenceRepository,
+    wp: WorkPackage,
+    submission: EvidenceSubmission | None,
+) -> tuple[list[ResolvedChecklistSpec], bool]:
+    """Return frozen checklist snapshot for submitted cycles or live project config otherwise."""
+    if (
+        submission is not None
+        and submission.status in {"SUBMITTED", "SUPERSEDED"}
+        and submission.checklist_snapshot_json is not None
+    ):
+        specs: list[ResolvedChecklistSpec] = []
+        for raw in submission.checklist_snapshot_json:
+            specs.append(
+                ResolvedChecklistSpec(
+                    requirement_id=uuid.UUID(str(raw["requirement_id"])),
+                    code=str(raw["code"]),
+                    label=str(raw["label"]),
+                    description=(
+                        str(raw["description"]) if raw.get("description") is not None else None
+                    ),
+                    photo_guidance=(
+                        str(raw["photo_guidance"])
+                        if raw.get("photo_guidance") is not None
+                        else None
+                    ),
+                    scope=cast(
+                        Literal["GLOBAL", "PROJECT"],
+                        "PROJECT" if raw.get("scope") == "PROJECT" else "GLOBAL",
+                    ),
+                    overrides_global=bool(raw.get("overrides_global", False)),
+                    is_required=bool(raw.get("is_required", True)),
+                    display_order=int(raw.get("display_order", 1)),
+                )
+            )
+        specs.sort(key=lambda item: (item.display_order, item.code, str(item.requirement_id)))
+        return specs, True
+
+    pairs = evidence_repo.resolve_effective_requirements(
+        session,
+        project_id=wp.project_id,
+        activity_type_id=wp.activity_type_id,
+    )
+    specs = [
+        ResolvedChecklistSpec(
+            requirement_id=req.id,
+            code=req.code,
+            label=req.label,
+            description=req.description,
+            photo_guidance=req.photo_guidance,
+            scope="GLOBAL" if req.project_id is None else "PROJECT",
+            overrides_global=overrides_global,
+            is_required=req.is_required,
+            display_order=req.display_order,
+        )
+        for req, overrides_global in pairs
+    ]
+    return specs, False
 
 
 class EvidenceService:
@@ -231,9 +322,11 @@ class EvidenceService:
         wp: WorkPackage,
         submission: EvidenceSubmission | None,
     ) -> WorkPackageEvidenceChecklistResponse:
-        reqs = self._evidence_repo.list_active_requirements_for_activity(
+        specs, is_snapshot = resolve_submission_checklist_specs(
             session,
-            activity_type_id=wp.activity_type_id,
+            evidence_repo=self._evidence_repo,
+            wp=wp,
+            submission=submission,
         )
         stored_items: list[Evidence] = (
             self._evidence_repo.list_stored_evidence_for_submission(
@@ -250,27 +343,56 @@ class EvidenceService:
             if ev.work_package_id == wp.id and ev.status == "STORED":
                 grouped[ev.requirement_id].append(self.to_evidence_dto(ev))
 
+        # Preserve uploaded items even if a pre-snapshot requirement was later deactivated.
+        spec_ids = {spec.requirement_id for spec in specs}
+        for ev in stored_items:
+            if (
+                ev.work_package_id == wp.id
+                and ev.status == "STORED"
+                and ev.requirement_id not in spec_ids
+            ):
+                ev_req = ev.requirement
+                if ev_req is not None:
+                    specs.append(
+                        ResolvedChecklistSpec(
+                            requirement_id=ev_req.id,
+                            code=ev_req.code,
+                            label=ev_req.label,
+                            description=ev_req.description,
+                            photo_guidance=ev_req.photo_guidance,
+                            scope="GLOBAL" if ev_req.project_id is None else "PROJECT",
+                            overrides_global=False,
+                            is_required=ev_req.is_required,
+                            display_order=ev_req.display_order,
+                        )
+                    )
+                    spec_ids.add(ev_req.id)
+
         checklist_items: list[EvidenceChecklistItemRead] = []
         mandatory_total = 0
         mandatory_satisfied = 0
         missing_requirement_ids: list[uuid.UUID] = []
 
-        for req in reqs:
-            ev_list = grouped.get(req.id, [])
+        for spec in specs:
+            ev_list = grouped.get(spec.requirement_id, [])
             satisfied = len(ev_list) > 0
-            if req.is_required:
+            if spec.is_required:
                 mandatory_total += 1
                 if satisfied:
                     mandatory_satisfied += 1
                 else:
-                    missing_requirement_ids.append(req.id)
+                    missing_requirement_ids.append(spec.requirement_id)
             checklist_items.append(
                 EvidenceChecklistItemRead(
-                    requirement_id=req.id,
-                    code=req.code,
-                    label=req.label,
-                    is_required=req.is_required,
-                    display_order=req.display_order,
+                    requirement_id=spec.requirement_id,
+                    code=spec.code,
+                    label=spec.label,
+                    description=spec.description,
+                    photo_guidance=spec.photo_guidance,
+                    scope=spec.scope,
+                    overrides_global=spec.overrides_global,
+                    is_required=spec.is_required,
+                    display_order=spec.display_order,
                     evidence_count=len(ev_list),
                     is_satisfied=satisfied,
                     evidence_items=ev_list,
@@ -298,6 +420,7 @@ class EvidenceService:
                 self._coerce_sub_status(submission.status) if submission else None
             ),
             supersedes_submission_id=submission.supersedes_submission_id if submission else None,
+            is_snapshot=is_snapshot,
             is_checklist_configured=is_configured,
             mandatory_total=mandatory_total,
             mandatory_satisfied=mandatory_satisfied,
@@ -312,13 +435,19 @@ class EvidenceService:
         session: Session,
         *,
         requirement_id: uuid.UUID,
+        project_id: uuid.UUID,
         activity_type_id: uuid.UUID,
     ) -> EvidenceRequirement:
         req = self._evidence_repo.get_requirement_by_id(
             session,
             requirement_id=requirement_id,
         )
-        if req is None or not req.is_active or req.activity_type_id != activity_type_id:
+        if (
+            req is None
+            or not req.is_active
+            or req.activity_type_id != activity_type_id
+            or (req.project_id is not None and req.project_id != project_id)
+        ):
             raise AppError(
                 code="EVIDENCE_REQUIREMENT_NOT_APPLICABLE",
                 message=(
@@ -327,6 +456,22 @@ class EvidenceService:
                 ),
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             )
+        if req.project_id is None:
+            proj_override = self._evidence_repo.get_requirement_by_code_in_scope(
+                session,
+                project_id=project_id,
+                activity_type_id=activity_type_id,
+                code=req.code,
+            )
+            if proj_override is not None:
+                raise AppError(
+                    code="EVIDENCE_REQUIREMENT_NOT_APPLICABLE",
+                    message=(
+                        f"Global requirement '{req.code}' has been overridden or deactivated "
+                        "by this project's checklist."
+                    ),
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
         return req
 
     def get_checklist(
@@ -380,6 +525,7 @@ class EvidenceService:
         self._require_applicable_requirement(
             session,
             requirement_id=requirement_id,
+            project_id=preflight_wp.project_id,
             activity_type_id=preflight_wp.activity_type_id,
         )
 
@@ -437,6 +583,7 @@ class EvidenceService:
         req = self._require_applicable_requirement(
             session,
             requirement_id=requirement_id,
+            project_id=wp.project_id,
             activity_type_id=wp_activity_id,
         )
         req_id = req.id
@@ -698,10 +845,12 @@ class EvidenceService:
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        reqs = self._evidence_repo.list_active_requirements_for_activity(
+        effective_pairs = self._evidence_repo.resolve_effective_requirements(
             session,
+            project_id=wp.project_id,
             activity_type_id=wp.activity_type_id,
         )
+        reqs = [req for req, _ in effective_pairs]
         mandatory_reqs = [req for req in reqs if req.is_required]
         if not mandatory_reqs:
             activity_code = wp.activity_type.code
@@ -832,9 +981,24 @@ class EvidenceService:
         now = utc_now()
         sub_id = draft_sub.id
         sub_num = draft_sub.submission_number
+        snapshot_entries = [
+            ResolvedChecklistSpec(
+                requirement_id=req.id,
+                code=req.code,
+                label=req.label,
+                description=req.description,
+                photo_guidance=req.photo_guidance,
+                scope="GLOBAL" if req.project_id is None else "PROJECT",
+                overrides_global=overrides_global,
+                is_required=req.is_required,
+                display_order=req.display_order,
+            ).to_snapshot_dict()
+            for req, overrides_global in effective_pairs
+        ]
         draft_sub.status = "SUBMITTED"
         draft_sub.submitted_by = auth.user_id
         draft_sub.submitted_at = now
+        draft_sub.checklist_snapshot_json = snapshot_entries
         wp.status = "UNDER_INSPECTION"
         wp.updated_at = now
         session.flush()
@@ -896,36 +1060,54 @@ class EvidenceService:
 
         cycles: list[EvidenceSubmissionCycleRead] = []
         for sub in submissions:
+            snapshot_by_req_id = {
+                str(entry["requirement_id"]): entry
+                for entry in (sub.checklist_snapshot_json or [])
+                if "requirement_id" in entry
+            }
             stored_sorted = sorted(
                 (ev for ev in sub.evidence_items if ev.status == "STORED"),
                 key=lambda item: (item.uploaded_at, item.id),
             )
-            cycle_items = [
-                EvidenceCycleItemRead(
-                    id=ev.id,
-                    submission_id=ev.submission_id,
-                    work_package_id=ev.work_package_id,
-                    requirement_id=ev.requirement_id,
-                    object_key=ev.object_key,
-                    original_filename=ev.original_filename,
-                    content_type=self._coerce_media_type(ev.content_type),
-                    size_bytes=ev.size_bytes,
-                    sha256=ev.sha256,
-                    width=ev.width,
-                    height=ev.height,
-                    uploaded_by=ev.uploaded_by,
-                    uploaded_at=ev.uploaded_at,
-                    status=self._coerce_ev_status(ev.status),
-                    requirement_code=(
-                        ev.requirement.code if ev.requirement is not None else "UNKNOWN"
-                    ),
-                    requirement_label=(
-                        ev.requirement.label if ev.requirement is not None else "Unknown"
-                    ),
-                    is_required=ev.requirement.is_required if ev.requirement is not None else True,
+            cycle_items = []
+            for ev in stored_sorted:
+                snap = snapshot_by_req_id.get(str(ev.requirement_id))
+                req_code = (
+                    str(snap["code"])
+                    if snap is not None
+                    else (ev.requirement.code if ev.requirement is not None else "UNKNOWN")
                 )
-                for ev in stored_sorted
-            ]
+                req_label = (
+                    str(snap["label"])
+                    if snap is not None
+                    else (ev.requirement.label if ev.requirement is not None else "Unknown")
+                )
+                req_required = (
+                    bool(snap.get("is_required", True))
+                    if snap is not None
+                    else (ev.requirement.is_required if ev.requirement is not None else True)
+                )
+                cycle_items.append(
+                    EvidenceCycleItemRead(
+                        id=ev.id,
+                        submission_id=ev.submission_id,
+                        work_package_id=ev.work_package_id,
+                        requirement_id=ev.requirement_id,
+                        object_key=ev.object_key,
+                        original_filename=ev.original_filename,
+                        content_type=self._coerce_media_type(ev.content_type),
+                        size_bytes=ev.size_bytes,
+                        sha256=ev.sha256,
+                        width=ev.width,
+                        height=ev.height,
+                        uploaded_by=ev.uploaded_by,
+                        uploaded_at=ev.uploaded_at,
+                        status=self._coerce_ev_status(ev.status),
+                        requirement_code=req_code,
+                        requirement_label=req_label,
+                        is_required=req_required,
+                    )
+                )
             hd = sub.human_decision
             hd_dto: HumanDecisionRead | None = None
             if hd is not None:

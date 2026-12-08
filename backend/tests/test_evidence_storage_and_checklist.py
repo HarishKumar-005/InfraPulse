@@ -844,7 +844,14 @@ def test_checklist_completion_gate_idempotency_and_failure_modes(
 
     z1 = _seed_zone(db_session, project=project, creator=pa, name="Gate Zone")
     restore = _activity_by_code(db_session, "ROAD_RESTORATION")
-    cutting = _activity_by_code(db_session, "ROAD_CUTTING")
+    unconf_activity = ActivityType(
+        project_id=project.id,
+        code=f"UNCONF_ACT_{tag}".upper(),
+        name="Unconfigured Test Activity",
+        is_active=True,
+    )
+    db_session.add(unconf_activity)
+    db_session.flush()
 
     # Add optional requirement to ROAD_RESTORATION (should NOT block submission!)
     opt_req = EvidenceRequirement(
@@ -885,9 +892,9 @@ def test_checklist_completion_gate_idempotency_and_failure_modes(
         project=project,
         contractor=c1,
         zone=z1,
-        activity=cutting,
+        activity=unconf_activity,
         creator=cs,
-        title="UnconfiguredCuttingWP",
+        title="UnconfiguredCustomWP",
         status_value="EVIDENCE_PENDING",
         assigned_engineer=fe,
     )
@@ -898,7 +905,7 @@ def test_checklist_completion_gate_idempotency_and_failure_modes(
     pa_h = _login_headers(api_client, email=pa.email)
     qi_h = _login_headers(api_client, email=qi.email)
 
-    # 1. Absent mandatory checklist fails closed (ROAD_CUTTING has 0 mandatory requirements)
+    # 1. Absent mandatory checklist fails closed (custom activity has 0 mandatory requirements)
     r_unconf = api_client.post(
         f"/api/v1/projects/{project.id}/work-packages/{wp_unconfigured.id}/submit-for-inspection",
         headers=fe_h,

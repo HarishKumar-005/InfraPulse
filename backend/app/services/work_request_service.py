@@ -20,18 +20,23 @@ from app.db.locks import (
 from app.models.activity_type import ActivityType
 from app.models.project import Project
 from app.models.reservation import Reservation
+from app.models.user import User
 from app.models.work_package import WorkPackage
 from app.models.work_zone import WorkZone
 from app.repositories.activity_repository import ActivityRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.contractor_repository import ContractorRepository
 from app.repositories.dependency_repository import DependencyRepository
+from app.repositories.membership_repository import MembershipRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.reservation_repository import ReservationRepository
+from app.repositories.user_repository import UserRepository
 from app.repositories.work_package_repository import WorkPackageRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
 from app.schemas.work_package import (
+    AssignableEngineerRead,
+    AssignableEngineersListResponse,
     ConflictCheckSummary,
     ConflictReasonCode,
     ReservationCancelRequest,
@@ -42,6 +47,8 @@ from app.schemas.work_package import (
     ReservationListResponse,
     ReservationRead,
     ReservationStatus,
+    WorkPackageAssignEngineerRequest,
+    WorkPackageAssignEngineerResponse,
     WorkPackageCreateRequest,
     WorkPackageListResponse,
     WorkPackageRead,
@@ -70,6 +77,10 @@ _ELIGIBLE_CANCEL_PACKAGE_STATUSES: frozenset[str] = frozenset(
         "READY_TO_START",
         "CANCELLED",
     }
+)
+_TERMINAL_ASSIGNMENT_STATUSES: frozenset[str] = frozenset({"ACCEPTED", "CANCELLED"})
+_LOCKED_EXECUTION_ASSIGNMENT_STATUSES: frozenset[str] = frozenset(
+    {"IN_PROGRESS", "EVIDENCE_PENDING", "UNDER_INSPECTION"}
 )
 
 _VALID_WORK_PACKAGE_STATUSES: frozenset[str] = frozenset(
@@ -102,6 +113,8 @@ class WorkRequestService:
         project_repo: ProjectRepository | None = None,
         contractor_repo: ContractorRepository | None = None,
         pc_repo: ProjectContractorRepository | None = None,
+        membership_repo: MembershipRepository | None = None,
+        user_repo: UserRepository | None = None,
         audit_repo: AuditRepository | None = None,
         compatibility_service: ActivityCompatibilityService | None = None,
         dependency_service: DependencyService | None = None,
@@ -114,6 +127,8 @@ class WorkRequestService:
         self._project_repo = project_repo or ProjectRepository()
         self._contractor_repo = contractor_repo or ContractorRepository()
         self._pc_repo = pc_repo or ProjectContractorRepository()
+        self._membership_repo = membership_repo or MembershipRepository()
+        self._user_repo = user_repo or UserRepository()
         self._audit_repo = audit_repo or AuditRepository()
         self._compatibility_service = compatibility_service or ActivityCompatibilityService(
             activity_repo=self._activity_repo,
@@ -157,6 +172,9 @@ class WorkRequestService:
             activity_code=wp.activity_type.code,
             activity_name=wp.activity_type.name,
             assigned_engineer_id=wp.assigned_engineer_id,
+            assigned_engineer_name=(
+                wp.assigned_engineer.display_name if wp.assigned_engineer is not None else None
+            ),
             title=wp.title,
             description=wp.description,
             status=cls._coerce_wp_status(wp.status),
@@ -427,6 +445,15 @@ class WorkRequestService:
         self._require_writable_project(session, auth.project_id)
         contractor_id = self._require_active_supervisor_contractor(session, auth=auth)
 
+        resolved_engineer: User | None = None
+        if payload.assigned_engineer_id is not None:
+            resolved_engineer = self._resolve_eligible_engineer(
+                session,
+                project_id=auth.project_id,
+                contractor_id=contractor_id,
+                engineer_user_id=payload.assigned_engineer_id,
+            )
+
         zone, raw_geom_bytes, activity, conflicts, primary_reason = (
             self._evaluate_reservation_conflicts(
                 session,
@@ -446,6 +473,9 @@ class WorkRequestService:
                 contractor_id=contractor_id,
                 work_zone_id=zone.id,
                 activity_type_id=activity.id,
+                assigned_engineer_id=(
+                    resolved_engineer.id if resolved_engineer is not None else None
+                ),
                 title=payload.title,
                 description=payload.description,
                 status="RESERVED",
@@ -480,6 +510,12 @@ class WorkRequestService:
                     "work_zone_id": str(zone.id),
                     "activity_type_id": str(activity.id),
                     "activity_code": activity.code,
+                    "assigned_engineer_id": (
+                        str(resolved_engineer.id) if resolved_engineer is not None else None
+                    ),
+                    "assigned_engineer_name": (
+                        resolved_engineer.display_name if resolved_engineer is not None else None
+                    ),
                     "planned_start_at": payload.planned_start_at.isoformat(),
                     "planned_end_at": payload.planned_end_at.isoformat(),
                     "resulting_status": "RESERVED",
@@ -544,6 +580,9 @@ class WorkRequestService:
             contractor_id=contractor_id,
             work_zone_id=zone.id,
             activity_type_id=activity.id,
+            assigned_engineer_id=(
+                resolved_engineer.id if resolved_engineer is not None else None
+            ),
             title=payload.title,
             description=payload.description,
             status="REQUESTED",
@@ -566,6 +605,12 @@ class WorkRequestService:
                 "work_zone_id": str(zone.id),
                 "activity_type_id": str(activity.id),
                 "activity_code": activity.code,
+                "assigned_engineer_id": (
+                    str(resolved_engineer.id) if resolved_engineer is not None else None
+                ),
+                "assigned_engineer_name": (
+                    resolved_engineer.display_name if resolved_engineer is not None else None
+                ),
                 "planned_start_at": payload.planned_start_at.isoformat(),
                 "planned_end_at": payload.planned_end_at.isoformat(),
                 "resulting_status": "REQUESTED",
@@ -606,6 +651,7 @@ class WorkRequestService:
             },
         )
         session.commit()
+        session.expire_all()
 
         loaded_wp = self._work_package_repo.get_by_id_in_project(
             session, work_package_id=work_package.id, project_id=auth.project_id
@@ -840,4 +886,363 @@ class WorkRequestService:
             work_package_status="CANCELLED",
             mutation_status="CANCELLED",
             cancellation_reason=reservation.cancellation_reason,
+        )
+
+    def _require_active_contractor_in_project(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+        contractor_id: uuid.UUID,
+    ) -> None:
+        contractor = self._contractor_repo.get_by_id(session, contractor_id)
+        if contractor is None or contractor.status != "ACTIVE":
+            raise AppError(
+                code="CONTRACTOR_INACTIVE",
+                message="Contractor organisation is not active.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+        assoc = self._pc_repo.get_by_project_and_contractor(
+            session,
+            project_id=project_id,
+            contractor_id=contractor_id,
+        )
+        if assoc is None or not assoc.is_active:
+            raise AppError(
+                code="CONTRACTOR_ASSOCIATION_INACTIVE",
+                message="Contractor association with this project is not active.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+
+    def _resolve_eligible_engineer(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+        contractor_id: uuid.UUID,
+        engineer_user_id: uuid.UUID,
+    ) -> User:
+        user = self._user_repo.get_by_id(session, engineer_user_id)
+        if user is None:
+            raise AppError(
+                code="ENGINEER_NOT_FOUND",
+                message="Specified Field Engineer user was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        if not user.is_active:
+            raise AppError(
+                code="ENGINEER_USER_INACTIVE",
+                message="Specified Field Engineer user account is inactive.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+
+        memberships = self._membership_repo.list_active_for_user_project(
+            session,
+            user_id=engineer_user_id,
+            project_id=project_id,
+        )
+        if not memberships:
+            raise AppError(
+                code="ENGINEER_NOT_PROJECT_MEMBER",
+                message="Specified user does not hold an active membership in this project.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+
+        membership = memberships[0]
+        if membership.role.code != RoleCode.FIELD_ENGINEER.value:
+            raise AppError(
+                code="INVALID_ASSIGNEE_ROLE",
+                message=(
+                    "Only active users holding the FIELD_ENGINEER role may be assigned "
+                    "to work packages."
+                ),
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+        if membership.contractor_id != contractor_id:
+            raise AppError(
+                code="ENGINEER_CONTRACTOR_MISMATCH",
+                message=(
+                    "Assigned Field Engineer must belong to the same contractor as the "
+                    "work package."
+                ),
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+        return user
+
+    def list_assignable_engineers(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        contractor_id: uuid.UUID | None = None,
+    ) -> AssignableEngineersListResponse:
+        """List active project Field Engineers within the caller's authorised scope."""
+        effective_contractor_id: uuid.UUID | None = contractor_id
+        if auth.role_code == RoleCode.CONTRACTOR_SUPERVISOR:
+            sup_contractor_id = self._require_active_supervisor_contractor(session, auth=auth)
+            if contractor_id is not None and contractor_id != sup_contractor_id:
+                raise AppError(
+                    code="CONTRACTOR_SCOPE_DENIED",
+                    message=(
+                        "You are not authorised to query assignable engineers for another "
+                        "contractor."
+                    ),
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+            effective_contractor_id = sup_contractor_id
+        elif auth.role_code != RoleCode.PROJECT_ADMINISTRATOR:
+            raise AppError(
+                code="INSUFFICIENT_PROJECT_ROLE",
+                message=(
+                    "Only PROJECT_ADMINISTRATOR or CONTRACTOR_SUPERVISOR users may "
+                    "query assignable engineers."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        project = self._project_repo.get_by_id(session, auth.project_id)
+        if project is None:
+            raise AppError(
+                code="PROJECT_NOT_FOUND",
+                message="Project was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        items: list[AssignableEngineerRead] = []
+        assoc_cache: dict[uuid.UUID, bool] = {}
+        offset = 0
+        page_size = 200
+        while True:
+            rows, total = self._membership_repo.list_for_project(
+                session,
+                project_id=auth.project_id,
+                include_inactive=False,
+                role_code=RoleCode.FIELD_ENGINEER,
+                limit=page_size,
+                offset=offset,
+            )
+            for row in rows:
+                if (
+                    not row.is_active
+                    or row.user is None
+                    or not row.user.is_active
+                    or row.contractor_id is None
+                    or row.contractor is None
+                    or row.contractor.status != "ACTIVE"
+                ):
+                    continue
+                if (
+                    effective_contractor_id is not None
+                    and row.contractor_id != effective_contractor_id
+                ):
+                    continue
+                if row.contractor_id not in assoc_cache:
+                    assoc = self._pc_repo.get_by_project_and_contractor(
+                        session,
+                        project_id=auth.project_id,
+                        contractor_id=row.contractor_id,
+                    )
+                    assoc_cache[row.contractor_id] = bool(assoc is not None and assoc.is_active)
+                if not assoc_cache[row.contractor_id]:
+                    continue
+                items.append(
+                    AssignableEngineerRead(
+                        user_id=row.user.id,
+                        display_name=row.user.display_name,
+                        email=row.user.email,
+                        contractor_id=row.contractor.id,
+                        contractor_name=row.contractor.name,
+                    )
+                )
+            offset += len(rows)
+            if not rows or offset >= total:
+                break
+
+        items.sort(
+            key=lambda item: (
+                item.contractor_name.lower(),
+                item.display_name.lower(),
+                item.email.lower(),
+            )
+        )
+        return AssignableEngineersListResponse(items=items)
+
+    def assign_engineer(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        work_package_id: uuid.UUID,
+        payload: WorkPackageAssignEngineerRequest,
+        request_id: str | None = None,
+    ) -> WorkPackageAssignEngineerResponse:
+        """Assign, reassign, or clear a Field Engineer under advisory lock and D4 state rules."""
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_RESERVATION,
+            project_id=auth.project_id,
+        )
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_DEPENDENCY,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        self._require_writable_project(session, auth.project_id)
+        if auth.role_code == RoleCode.CONTRACTOR_SUPERVISOR:
+            self._require_active_supervisor_contractor(session, auth=auth)
+        elif auth.role_code != RoleCode.PROJECT_ADMINISTRATOR:
+            raise AppError(
+                code="INSUFFICIENT_PROJECT_ROLE",
+                message=(
+                    "Only PROJECT_ADMINISTRATOR or CONTRACTOR_SUPERVISOR users may assign "
+                    "Field Engineers."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=work_package_id,
+            project_id=auth.project_id,
+            for_update=True,
+        )
+        if wp is None:
+            raise AppError(
+                code="WORK_PACKAGE_NOT_FOUND",
+                message="Work package was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        if auth.role_code == RoleCode.CONTRACTOR_SUPERVISOR:
+            self._authz_service.enforce_contractor_scope(
+                auth,
+                resource_project_id=wp.project_id,
+                resource_contractor_id=wp.contractor_id,
+            )
+
+        if wp.status in _TERMINAL_ASSIGNMENT_STATUSES:
+            raise AppError(
+                code="ASSIGNMENT_TERMINAL_STATE",
+                message=(
+                    f"Cannot change Field Engineer assignment for work package '{wp.title}' "
+                    f"in terminal state '{wp.status}'."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if wp.status in _LOCKED_EXECUTION_ASSIGNMENT_STATUSES:
+            raise AppError(
+                code="ASSIGNMENT_LOCKED_DURING_EXECUTION",
+                message=(
+                    f"Field Engineer assignment is locked while work package '{wp.title}' "
+                    f"is in '{wp.status}' state."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if wp.status == "REWORK_REQUIRED":
+            if payload.assigned_engineer_id is None:
+                raise AppError(
+                    code="UNASSIGNMENT_PROHIBITED_AFTER_START",
+                    message=(
+                        "Cannot clear assigned Field Engineer after execution has started "
+                        "(status 'REWORK_REQUIRED')."
+                    ),
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+            if not payload.reason:
+                raise AppError(
+                    code="REWORK_REASSIGNMENT_REASON_REQUIRED",
+                    message=(
+                        "A non-blank reason is required when reassigning a Field Engineer in "
+                        "REWORK_REQUIRED state."
+                    ),
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+
+        resolved_engineer: User | None = None
+        if payload.assigned_engineer_id is not None:
+            if auth.role_code == RoleCode.PROJECT_ADMINISTRATOR:
+                self._require_active_contractor_in_project(
+                    session,
+                    project_id=auth.project_id,
+                    contractor_id=wp.contractor_id,
+                )
+            resolved_engineer = self._resolve_eligible_engineer(
+                session,
+                project_id=auth.project_id,
+                contractor_id=wp.contractor_id,
+                engineer_user_id=payload.assigned_engineer_id,
+            )
+
+        previous_engineer_id = wp.assigned_engineer_id
+        previous_engineer_name = (
+            wp.assigned_engineer.display_name if wp.assigned_engineer is not None else None
+        )
+        new_engineer_id = resolved_engineer.id if resolved_engineer is not None else None
+        new_engineer_name = (
+            resolved_engineer.display_name if resolved_engineer is not None else None
+        )
+
+        if previous_engineer_id == new_engineer_id:
+            dto = self.to_work_package_dto(wp)
+            session.rollback()
+            return WorkPackageAssignEngineerResponse(
+                work_package=dto,
+                previous_assigned_engineer_id=previous_engineer_id,
+                assigned_engineer_id=new_engineer_id,
+                mutation_status="UNCHANGED",
+            )
+
+        now = utc_now()
+        wp.assigned_engineer_id = new_engineer_id
+        wp.updated_at = now
+        session.flush()
+
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action="WORK_PACKAGE_ENGINEER_ASSIGNED",
+            entity_type="work_package",
+            entity_id=str(wp.id),
+            request_id=request_id,
+            details={
+                "work_package_id": str(wp.id),
+                "work_package_title": wp.title,
+                "contractor_id": str(wp.contractor_id),
+                "work_package_status": wp.status,
+                "previous_assigned_engineer_id": (
+                    str(previous_engineer_id) if previous_engineer_id is not None else None
+                ),
+                "previous_assigned_engineer_name": previous_engineer_name,
+                "new_assigned_engineer_id": (
+                    str(new_engineer_id) if new_engineer_id is not None else None
+                ),
+                "new_assigned_engineer_name": new_engineer_name,
+                "reason": payload.reason,
+                "assigned_at": now.isoformat(),
+            },
+        )
+        session.commit()
+        session.expire_all()
+
+        loaded_wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=wp.id,
+            project_id=auth.project_id,
+        )
+        if loaded_wp is None:
+            raise AppError(
+                code="INTERNAL_PERSISTENCE_ERROR",
+                message="Failed to reload persisted work package.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        return WorkPackageAssignEngineerResponse(
+            work_package=self.to_work_package_dto(loaded_wp),
+            previous_assigned_engineer_id=previous_engineer_id,
+            assigned_engineer_id=new_engineer_id,
+            mutation_status="UNASSIGNED" if new_engineer_id is None else "ASSIGNED",
         )

@@ -493,6 +493,9 @@ function stubBaselineApis(
     }
     return Promise.resolve(defaultCycles)
   })
+  vi.spyOn(workPackageApi, 'listAssignableEngineers').mockResolvedValue({
+    items: [],
+  })
   vi.spyOn(workPackageApi, 'getInspectionTimeline').mockImplementation((_pid, wpId) => {
     const pkg = packages.find((p) => p.id === wpId) ?? packages[0]
     const defaultTimeline: WorkPackageInspectionTimelineResponse = {
@@ -1311,6 +1314,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       active_submission_id: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1',
       active_submission_number: 1,
       active_submission_status: 'DRAFT',
+      is_snapshot: false,
       is_checklist_configured: true,
       mandatory_total: 2,
       mandatory_satisfied: 1,
@@ -1322,6 +1326,10 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
           requirement_id: req1Id,
           code: 'BEFORE_RESTORATION',
           label: 'Before Restoration',
+          description: 'Pre-restoration corridor alignment before paving.',
+          photo_guidance: 'Stand 4m back along corridor axis and include curb markings.',
+          scope: 'GLOBAL',
+          overrides_global: false,
           is_required: true,
           display_order: 1,
           evidence_count: 1,
@@ -1332,6 +1340,10 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
           requirement_id: req2Id,
           code: 'COMPLETED_SURFACE',
           label: 'Completed Surface',
+          description: 'Flush compacted wearing course across restored patch.',
+          photo_guidance: 'Shoot directly overhead showing flush perimeter seam.',
+          scope: 'PROJECT',
+          overrides_global: true,
           is_required: true,
           display_order: 2,
           evidence_count: 0,
@@ -1404,6 +1416,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
           ...currentChecklist,
           work_package_status: 'UNDER_INSPECTION',
           active_submission_status: 'SUBMITTED',
+          is_snapshot: true,
         }
         return {
           work_package_id: WP_1_ID,
@@ -1420,6 +1433,11 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
     expect(await screen.findByText(/1\/2 complete \(50%\)/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Stand 4m back along corridor axis and include curb markings\./i),
+    ).toBeInTheDocument()
+    expect(screen.getByText('PROJECT OVERRIDE')).toBeInTheDocument()
+    expect(screen.getByText('GLOBAL BASELINE')).toBeInTheDocument()
     const submitBtn = screen.getByRole('button', { name: /submit for inspection/i })
     expect(submitBtn).toBeDisabled()
 
@@ -1460,6 +1478,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     expect(
       await screen.findByText(/Work package is now UNDER_INSPECTION and awaiting Quality Inspector review/i),
     ).toBeInTheDocument()
+    expect(await screen.findByText('LOCKED SUBMISSION SNAPSHOT')).toBeInTheDocument()
   })
 
   it('keeps QUALITY_INSPECTOR evidence checklist read-only and displays CHECKLIST_NOT_CONFIGURED clearly', async () => {
@@ -2030,7 +2049,10 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     }
 
     stubBaselineApis('QUALITY_INSPECTOR', 'ACTIVE', [pkg1, pkg2])
-    vi.spyOn(workPackageApi, 'getInspectionTimeline').mockImplementation((_pid, wpId) => {
+    vi.spyOn(workPackageApi, 'listAssignableEngineers').mockResolvedValue({
+    items: [],
+  })
+  vi.spyOn(workPackageApi, 'getInspectionTimeline').mockImplementation((_pid, wpId) => {
       if (wpId === WP_2_ID) {
         return Promise.reject(new ApiError(500, 'TIMELINE_ERROR', 'Timeline unavailable.'))
       }
@@ -2125,5 +2147,204 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     // Switching to second work package resets timeline cleanly and surfaces API failure
     await user.click(screen.getByRole('button', { name: /^Inspect$/i }))
     expect(await screen.findByText(/Unable to load inspection timeline\./i)).toBeInTheDocument()
+  })
+
+  it('allows CONTRACTOR_SUPERVISOR to assign a Field Engineer at creation and via row action modal, while locking execution states', async () => {
+    const user = userEvent.setup()
+    const readyWp: WorkPackageRead = {
+      ...WP_1,
+      id: WP_1_ID,
+      title: 'WP-READY-ASSIGN',
+      status: 'READY_TO_START',
+      assigned_engineer_id: null,
+      assigned_engineer_name: null,
+    }
+    const inProgWp: WorkPackageRead = {
+      ...WP_2,
+      id: WP_2_ID,
+      title: 'WP-INPROG-LOCKED',
+      status: 'IN_PROGRESS',
+      assigned_engineer_id: 'fe-1',
+      assigned_engineer_name: 'Arjun FE',
+    }
+    const doneWp: WorkPackageRead = {
+      ...WP_1,
+      id: WP_3_ID,
+      title: 'WP-ACCEPTED-TERM',
+      status: 'ACCEPTED',
+      assigned_engineer_id: 'fe-1',
+      assigned_engineer_name: 'Arjun FE',
+    }
+    stubBaselineApis('CONTRACTOR_SUPERVISOR', 'ACTIVE', [readyWp, inProgWp, doneWp])
+
+    const fe1 = {
+      user_id: 'fe-1',
+      display_name: 'Arjun FE',
+      email: 'arjun.fe@example.com',
+      contractor_id: WP_1.contractor_id,
+      contractor_name: 'Apex Civil Works',
+    }
+    const fe2 = {
+      user_id: 'fe-2',
+      display_name: 'Kavya FE',
+      email: 'kavya.fe@example.com',
+      contractor_id: WP_1.contractor_id,
+      contractor_name: 'Apex Civil Works',
+    }
+    const feOtherCtr = {
+      user_id: 'fe-other',
+      display_name: 'Other Ctr FE',
+      email: 'other.fe@example.com',
+      contractor_id: 'other-contractor-id',
+      contractor_name: 'Beta Infra',
+    }
+    vi.spyOn(workPackageApi, 'listAssignableEngineers').mockResolvedValue({
+      items: [fe1, fe2, feOtherCtr],
+    })
+
+    const submitSpy = vi.spyOn(workPackageApi, 'submitRequest').mockResolvedValue({
+      work_package: {
+        ...readyWp,
+        title: 'WP-NEW-ASSIGNED',
+        assigned_engineer_id: fe1.user_id,
+        assigned_engineer_name: fe1.display_name,
+      },
+      reservation: RESERVATION_1,
+      conflict_check: { outcome: 'CLEAR', reason_code: null, conflicts: [] },
+    })
+
+    const assignSpy = vi.spyOn(workPackageApi, 'assignEngineer').mockResolvedValue({
+      work_package: {
+        ...readyWp,
+        assigned_engineer_id: fe2.user_id,
+        assigned_engineer_name: fe2.display_name,
+      },
+      previous_assigned_engineer_id: null,
+      assigned_engineer_id: fe2.user_id,
+      mutation_status: 'ASSIGNED',
+    })
+
+    await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
+
+    const table = await screen.findByRole('table')
+    const readyRow = within(table).getByText('WP-READY-ASSIGN').closest('tr') as HTMLElement
+    expect(within(readyRow).getByText('Unassigned')).toBeInTheDocument()
+
+    const inProgRow = within(table).getByText('WP-INPROG-LOCKED').closest('tr') as HTMLElement
+    expect(within(inProgRow).getByText('Arjun FE')).toBeInTheDocument()
+    expect(within(inProgRow).getByText('Assignment locked')).toBeInTheDocument()
+    expect(within(inProgRow).queryByRole('button', { name: /assign engineer/i })).not.toBeInTheDocument()
+
+    const doneRow = within(table).getByText('WP-ACCEPTED-TERM').closest('tr') as HTMLElement
+    expect(within(doneRow).queryByRole('button', { name: /assign engineer/i })).not.toBeInTheDocument()
+
+    // Create new work package with FE1 selected
+    await user.type(screen.getByLabelText(/work-package title/i), 'WP-NEW-ASSIGNED')
+    await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
+    await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
+    await user.selectOptions(screen.getByLabelText(/assigned field engineer \(optional\)/i), fe1.user_id)
+    await user.type(screen.getByLabelText(/planned start/i), '2026-12-08T10:00')
+    await user.type(screen.getByLabelText(/planned end/i), '2026-12-08T14:00')
+    await user.click(screen.getByRole('button', { name: /create work package/i }))
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(PROJECT_ID, {
+        title: 'WP-NEW-ASSIGNED',
+        description: null,
+        work_zone_id: ZONE_1_ID,
+        activity_type_id: ACT_CABLE_ID,
+        assigned_engineer_id: fe1.user_id,
+        planned_start_at: '2026-12-08T04:30:00.000Z',
+        planned_end_at: '2026-12-08T08:30:00.000Z',
+      })
+    })
+
+    // Open Assign modal on READY_TO_START package, ensure cross-contractor FE is filtered out
+    await user.click(within(readyRow).getByRole('button', { name: /^Assign engineer$/i }))
+    const dialog = screen
+      .getByRole('heading', { name: /^Assign Field Engineer$/i, hidden: true })
+      .closest('dialog') as HTMLElement
+    const selectInModal = within(dialog).getByLabelText(/field engineer/i)
+    expect(within(selectInModal).getByRole('option', { name: /unassigned/i })).toBeInTheDocument()
+    expect(within(selectInModal).queryByRole('option', { name: /other ctr fe/i })).not.toBeInTheDocument()
+
+    await user.selectOptions(selectInModal, fe2.user_id)
+    await user.click(within(dialog).getByRole('button', { name: /save assignment/i }))
+
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith(PROJECT_ID, WP_1_ID, {
+        assigned_engineer_id: fe2.user_id,
+        reason: null,
+      })
+    })
+    expect(await screen.findByText(/Assigned Kavya FE to "WP-READY-ASSIGN"\./i)).toBeInTheDocument()
+  })
+
+  it('requires non-blank reason and disallows unassignment during REWORK_REQUIRED reassignment', async () => {
+    const user = userEvent.setup()
+    const reworkWp: WorkPackageRead = {
+      ...WP_1,
+      id: WP_1_ID,
+      title: 'WP-REWORK-ASSIGN',
+      status: 'REWORK_REQUIRED',
+      assigned_engineer_id: 'fe-1',
+      assigned_engineer_name: 'Arjun FE',
+    }
+    stubBaselineApis('PROJECT_ADMINISTRATOR', 'ACTIVE', [reworkWp])
+
+    const fe1 = {
+      user_id: 'fe-1',
+      display_name: 'Arjun FE',
+      email: 'arjun.fe@example.com',
+      contractor_id: WP_1.contractor_id,
+      contractor_name: 'Apex Civil Works',
+    }
+    const fe2 = {
+      user_id: 'fe-2',
+      display_name: 'Kavya FE',
+      email: 'kavya.fe@example.com',
+      contractor_id: WP_1.contractor_id,
+      contractor_name: 'Apex Civil Works',
+    }
+    vi.spyOn(workPackageApi, 'listAssignableEngineers').mockResolvedValue({ items: [fe1, fe2] })
+    const assignSpy = vi.spyOn(workPackageApi, 'assignEngineer').mockResolvedValue({
+      work_package: {
+        ...reworkWp,
+        assigned_engineer_id: fe2.user_id,
+        assigned_engineer_name: fe2.display_name,
+      },
+      previous_assigned_engineer_id: fe1.user_id,
+      assigned_engineer_id: fe2.user_id,
+      mutation_status: 'ASSIGNED',
+    })
+
+    await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
+
+    const table = await screen.findByRole('table')
+    const row = within(table).getByText('WP-REWORK-ASSIGN').closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: /^Reassign engineer$/i }))
+
+    const dialog = screen
+      .getByRole('heading', { name: /reassign field engineer \(rework\)/i, hidden: true })
+      .closest('dialog') as HTMLElement
+    const selectInModal = within(dialog).getByLabelText(/field engineer/i)
+    expect(within(selectInModal).queryByRole('option', { name: /^Unassigned$/i })).not.toBeInTheDocument()
+
+    await user.selectOptions(selectInModal, fe2.user_id)
+    await user.click(within(dialog).getByRole('button', { name: /save assignment/i }))
+    expect(
+      await within(dialog).findByText(/reassignment reason is required when package is in REWORK_REQUIRED state/i),
+    ).toBeInTheDocument()
+    expect(assignSpy).not.toHaveBeenCalled()
+
+    await user.type(within(dialog).getByLabelText(/reassignment reason/i), 'Night crew takeover')
+    await user.click(within(dialog).getByRole('button', { name: /save assignment/i }))
+
+    await waitFor(() => {
+      expect(assignSpy).toHaveBeenCalledWith(PROJECT_ID, WP_1_ID, {
+        assigned_engineer_id: fe2.user_id,
+        reason: 'Night crew takeover',
+      })
+    })
   })
 })

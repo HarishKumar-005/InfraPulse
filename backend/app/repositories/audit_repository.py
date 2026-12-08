@@ -153,3 +153,54 @@ class AuditRepository:
             ).all()
         )
         return rows
+
+    def list_platform_events(
+        self,
+        session: Session,
+        *,
+        scope: str = "ALL",
+        project_id: uuid.UUID | None = None,
+        action: str | None = None,
+        actor_id: uuid.UUID | None = None,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[AuditEvent], int]:
+        """Return sanitized system-level and installation-wide audit events for Platform Admins."""
+        filters: list[ColumnElement[bool]] = []
+        if scope == "PLATFORM_ONLY":
+            filters.append(AuditEvent.project_id.is_(None))
+        elif project_id is not None:
+            filters.append(AuditEvent.project_id == project_id)
+
+        if action is not None:
+            filters.append(AuditEvent.action == action)
+        if actor_id is not None:
+            filters.append(AuditEvent.actor_user_id == actor_id)
+        if start_date is not None:
+            filters.append(AuditEvent.occurred_at >= start_date)
+        if end_date is not None:
+            filters.append(AuditEvent.occurred_at <= end_date)
+
+        total = int(
+            session.scalar(select(func.count(AuditEvent.id)).where(*filters)) or 0
+        )
+        rows = list(
+            session.scalars(
+                select(AuditEvent)
+                .options(joinedload(AuditEvent.actor))
+                .where(*filters)
+                .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc())
+                .limit(limit)
+                .offset(offset)
+            ).all()
+        )
+        return rows, total
+
+    def list_distinct_platform_actions(self, session: Session) -> list[str]:
+        """Return sorted distinct audit action names across the installation."""
+        rows = session.scalars(
+            select(AuditEvent.action).distinct().order_by(AuditEvent.action.asc())
+        ).all()
+        return [str(row) for row in rows]

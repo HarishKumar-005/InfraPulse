@@ -35,6 +35,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     )
   }, [clearSession])
 
+  const establishSession = useCallback(
+    (nextToken: string, nextUser: UserPublic) => {
+      tokenRef.current = nextToken
+      setAccessToken(nextToken)
+      setUser(nextUser)
+      queryClient.clear()
+      setSessionNotice(null)
+    },
+    [queryClient],
+  )
+
   const login = useCallback(async (credentials: LoginRequest) => {
     const response = await authApi.login(credentials)
     tokenRef.current = response.access_token
@@ -73,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(accessToken && user),
       sessionNotice,
       login,
+      establishSession,
       logout,
       clearSession,
       updateUser,
@@ -82,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessToken,
       clearSession,
       clearSessionNotice,
+      establishSession,
       login,
       logout,
       sessionNotice,

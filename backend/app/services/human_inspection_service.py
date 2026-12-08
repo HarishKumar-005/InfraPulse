@@ -35,6 +35,7 @@ from app.schemas.inspection import (
 from app.schemas.work_package import WorkPackageStatus
 from app.services.authorization_service import AuthorizationService
 from app.services.dependency_service import DependencyService
+from app.services.evidence_service import resolve_submission_checklist_specs
 
 
 class HumanInspectionService:
@@ -277,14 +278,17 @@ class HumanInspectionService:
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        # Verify submitted evidence references exist for this submission cycle.
+        # Verify submitted evidence references against the frozen submission checklist snapshot
+        # (falling back to live project config only on pre-snapshot rows).
         # AI findings are never a prerequisite or blocker for human inspection.
-        reqs = self._evidence_repo.list_active_requirements_for_activity(
+        specs, _ = resolve_submission_checklist_specs(
             session,
-            activity_type_id=wp.activity_type_id,
+            evidence_repo=self._evidence_repo,
+            wp=wp,
+            submission=latest_sub,
         )
-        mandatory_reqs = [req for req in reqs if req.is_required]
-        if not mandatory_reqs:
+        mandatory_specs = [spec for spec in specs if spec.is_required]
+        if not mandatory_specs:
             session.rollback()
             raise AppError(
                 code="CHECKLIST_NOT_CONFIGURED",
@@ -300,7 +304,9 @@ class HumanInspectionService:
             submission_id=latest_sub.id,
         )
         satisfied_req_ids = {ev.requirement_id for ev in stored_items if ev.status == "STORED"}
-        missing_reqs = [req for req in mandatory_reqs if req.id not in satisfied_req_ids]
+        missing_reqs = [
+            spec for spec in mandatory_specs if spec.requirement_id not in satisfied_req_ids
+        ]
         if not stored_items or missing_reqs:
             session.rollback()
             raise AppError(

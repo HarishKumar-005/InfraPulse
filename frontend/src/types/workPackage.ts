@@ -14,9 +14,29 @@ export interface WorkPackageCreateRequest {
   description?: string | null
   work_zone_id: string
   activity_type_id: string
+  assigned_engineer_id?: string | null
   planned_start_at: string
   planned_end_at: string
 }
+
+export interface AssignableEngineerRead {
+  user_id: string
+  display_name: string
+  email: string
+  contractor_id: string
+  contractor_name: string
+}
+
+export interface AssignableEngineersListResponse {
+  items: AssignableEngineerRead[]
+}
+
+export interface WorkPackageAssignEngineerRequest {
+  assigned_engineer_id: string | null
+  reason?: string | null
+}
+
+export type AssignmentMutationStatus = 'ASSIGNED' | 'UNASSIGNED' | 'UNCHANGED'
 
 export interface WorkPackageRead {
   id: string
@@ -29,6 +49,7 @@ export interface WorkPackageRead {
   activity_code: string
   activity_name: string
   assigned_engineer_id: string | null
+  assigned_engineer_name?: string | null
   title: string
   description: string | null
   status: WorkPackageStatus
@@ -37,6 +58,13 @@ export interface WorkPackageRead {
   created_by: string
   created_at: string
   updated_at: string
+}
+
+export interface WorkPackageAssignEngineerResponse {
+  work_package: WorkPackageRead
+  previous_assigned_engineer_id: string | null
+  assigned_engineer_id: string | null
+  mutation_status: AssignmentMutationStatus
 }
 
 export interface WorkPackageListResponse {
@@ -155,10 +183,16 @@ export interface EvidenceItemRead {
   status: EvidenceItemStatus
 }
 
+export type RequirementScope = 'GLOBAL' | 'PROJECT'
+
 export interface EvidenceChecklistItemRead {
   requirement_id: string
   code: string
   label: string
+  description?: string | null
+  photo_guidance?: string | null
+  scope?: RequirementScope
+  overrides_global?: boolean
   is_required: boolean
   display_order: number
   evidence_count: number
@@ -177,6 +211,7 @@ export interface WorkPackageEvidenceChecklistResponse {
   active_submission_number: number | null
   active_submission_status: EvidenceSubmissionStatus | null
   supersedes_submission_id?: string | null
+  is_snapshot?: boolean
   is_checklist_configured: boolean
   mandatory_total: number
   mandatory_satisfied: number
@@ -323,4 +358,66 @@ export interface WorkPackageInspectionTimelineResponse {
   active_submission_id: string | null
   total_cycles: number
   timeline: InspectionTimelineEntryRead[]
+}
+
+export interface EvidenceRequirementAdminRead {
+  id: string
+  project_id: string | null
+  activity_type_id: string
+  scope: RequirementScope
+  code: string
+  label: string
+  description: string | null
+  photo_guidance: string | null
+  is_required: boolean
+  display_order: number
+  is_active: boolean
+  overrides_global: boolean
+  is_overridden_by_project: boolean
+  project_override_active: boolean | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ActivityEvidenceChecklistConfigResponse {
+  project_id: string
+  activity_type_id: string
+  activity_code: string
+  activity_name: string
+  activity_scope: RequirementScope
+  inherited_global_items: EvidenceRequirementAdminRead[]
+  project_items: EvidenceRequirementAdminRead[]
+  effective_items: EvidenceRequirementAdminRead[]
+}
+
+export interface ProjectEvidenceRequirementCreateRequest {
+  code: string
+  label: string
+  description?: string | null
+  photo_guidance?: string | null
+  is_required: boolean
+  display_order: number
+  override_global?: boolean
+}
+
+export interface ProjectEvidenceRequirementUpdateRequest {
+  label?: string
+  description?: string | null
+  photo_guidance?: string | null
+  is_required?: boolean
+  display_order?: number
+  is_active?: boolean
+}
+
+export type EvidenceRequirementMutationStatus =
+  | 'CREATED'
+  | 'UPDATED'
+  | 'DEACTIVATED'
+  | 'REACTIVATED'
+  | 'UNCHANGED'
+
+export interface EvidenceRequirementMutationResponse {
+  requirement: EvidenceRequirementAdminRead
+  mutation_status: EvidenceRequirementMutationStatus
+  config: ActivityEvidenceChecklistConfigResponse
 }

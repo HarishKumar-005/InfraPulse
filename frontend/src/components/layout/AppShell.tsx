@@ -3,16 +3,29 @@ import { useAuth } from '../../hooks/useAuth'
 import { Brand, Icon } from '../ui/Icon'
 import { Button } from '../ui/Primitives'
 
-const NAV_DESTINATIONS = [
-  { to: '/', label: 'Work-Zone Map', icon: 'map' },
-  { to: '/projects', label: 'Projects', icon: 'projects' },
-  { to: '/profile', label: 'Operator Profile', icon: 'profile' },
-] as const
+const BASE_NAV_DESTINATIONS = [
+  { to: '/', label: 'Work-Zone Map', icon: 'map' as const },
+  { to: '/projects', label: 'Projects', icon: 'projects' as const },
+  { to: '/profile', label: 'Operator Profile', icon: 'profile' as const },
+]
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth()
   const { pathname } = useLocation()
-  const workspace = pathname === '/' ? 'Geospatial workspace' : pathname === '/profile' ? 'Account settings' : 'Project workspace'
+  const navDestinations = user?.is_platform_admin
+    ? [
+        ...BASE_NAV_DESTINATIONS,
+        { to: '/platform-admin', label: 'Platform Admin', icon: 'shield' as const },
+      ]
+    : BASE_NAV_DESTINATIONS
+  const workspace =
+    pathname === '/'
+      ? 'Geospatial workspace'
+      : pathname.startsWith('/platform-admin')
+        ? 'Platform administration'
+        : pathname === '/profile'
+          ? 'Account settings'
+          : 'Project workspace'
   return (
     <div className="app-shell">
       <a href="#main-workspace" className="skip-link">Skip to map workspace</a>
@@ -20,7 +33,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <NavLink to="/" aria-label="InfraPulse home" className="brand-link"><Brand /></NavLink>
         <p className="nav-overline">WORKSPACE</p>
         <nav aria-label="Primary" className="primary-nav">
-          {NAV_DESTINATIONS.map((dest) => (
+          {navDestinations.map((dest) => (
             <NavLink key={dest.to} to={dest.to} end={dest.to === '/'} aria-label={dest.label}
               className={({ isActive }) => `nav-destination ${isActive ? 'is-active' : ''}`}>
               <Icon name={dest.icon} /><span>{dest.label}</span>

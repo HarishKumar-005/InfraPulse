@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -17,6 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, UUIDPrimaryKeyMixin, utc_now
@@ -91,6 +92,10 @@ class EvidenceSubmission(UUIDPrimaryKeyMixin, Base):
         nullable=False,
         default=utc_now,
         server_default=func.now(),
+    )
+    checklist_snapshot_json: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB,
+        nullable=True,
     )
 
     work_package: Mapped[WorkPackage] = relationship(back_populates="evidence_submissions")

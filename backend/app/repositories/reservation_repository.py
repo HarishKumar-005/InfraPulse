@@ -6,7 +6,7 @@ from datetime import datetime
 
 from geoalchemy2 import WKBElement
 from sqlalchemy import case, func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.models.reservation import Reservation
 
@@ -195,3 +195,73 @@ class ReservationRepository:
         )
         rows = list(session.scalars(stmt).unique())
         return rows, total
+
+    def list_confirmed_pair_overlaps(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+        canonical_activity_a_id: uuid.UUID,
+        canonical_activity_b_id: uuid.UUID,
+        limit: int = 25,
+    ) -> tuple[int, list[tuple[Reservation, Reservation]]]:
+        """Find existing CONFIRMED reservation pairs overlapping in geometry and UTC window.
+
+        Strictly read-only diagnostic query: never mutates, locks, or cancels reservations.
+        """
+        r1 = aliased(Reservation)
+        r2 = aliased(Reservation)
+
+        pair_filters = [
+            r1.project_id == project_id,
+            r2.project_id == project_id,
+            r1.status == "CONFIRMED",
+            r2.status == "CONFIRMED",
+            r1.start_at < r2.end_at,
+            r2.start_at < r1.end_at,
+            func.ST_Intersects(r1.reserved_geometry, r2.reserved_geometry),
+        ]
+        if canonical_activity_a_id == canonical_activity_b_id:
+            pair_filters.extend(
+                [
+                    r1.activity_type_id == canonical_activity_a_id,
+                    r2.activity_type_id == canonical_activity_a_id,
+                    r1.id < r2.id,
+                ]
+            )
+        else:
+            pair_filters.extend(
+                [
+                    r1.activity_type_id == canonical_activity_a_id,
+                    r2.activity_type_id == canonical_activity_b_id,
+                ]
+            )
+
+        total_count = int(
+            session.scalar(
+                select(func.count())
+                .select_from(r1)
+                .join(r2, r1.project_id == r2.project_id)
+                .where(*pair_filters)
+            )
+            or 0
+        )
+        if total_count == 0:
+            return 0, []
+
+        stmt = (
+            select(r1, r2)
+            .options(
+                joinedload(r1.work_package),
+                joinedload(r1.work_zone),
+                joinedload(r1.activity_type),
+                joinedload(r2.work_package),
+                joinedload(r2.work_zone),
+                joinedload(r2.activity_type),
+            )
+            .where(*pair_filters)
+            .order_by(r1.start_at.asc(), r1.id.asc(), r2.id.asc())
+            .limit(limit)
+        )
+        rows = [(row[0], row[1]) for row in session.execute(stmt).unique().all()]
+        return total_count, rows

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Badge, Button } from '../../components/ui/Primitives'
 import type {
   ReservationConflictDetail,
@@ -14,6 +15,7 @@ export interface ConflictResultCardProps {
   onFocusZone: (zoneId: string) => void
   onInspectPackage: (workPackageId: string) => void
   onDismiss: () => void
+  compatibilityAdminPath?: string | null
 }
 
 export function ConflictResultCard({
@@ -24,6 +26,7 @@ export function ConflictResultCard({
   onFocusZone,
   onInspectPackage,
   onDismiss,
+  compatibilityAdminPath = null,
 }: ConflictResultCardProps) {
   if (!submission && !preview) {
     return null
@@ -371,6 +374,17 @@ export function ConflictResultCard({
         {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED'
           ? 'Suggested action: adjust the time window or work zone, or ask a Project Administrator to configure this activity pair rule.'
           : 'Suggested action: adjust the requested IST time window or select a non-overlapping work zone.'}
+        {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED' && compatibilityAdminPath && (
+          <>
+            {' '}
+            <Link
+              to={compatibilityAdminPath}
+              className="font-semibold text-survey-blue-700 underline"
+            >
+              Configure compatibility rules
+            </Link>
+          </>
+        )}
       </p>
     </section>
   )

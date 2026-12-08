@@ -6,6 +6,7 @@ import { workPackageApi } from '../../services/workPackageApi'
 import type { RoleCode, WorkPackageStatus } from '../../types/domain'
 import type { WorkPackageReadinessDetailResponse } from '../../types/dependency'
 import type {
+  AssignableEngineerRead,
   ReservationRead,
   ReservationStatus,
   WorkPackageRead,
@@ -39,6 +40,17 @@ const NON_CANCELLABLE_STATUSES: ReadonlySet<WorkPackageStatus> = new Set([
   'CANCELLED',
 ])
 
+const LOCKED_ASSIGNMENT_STATUSES: ReadonlySet<WorkPackageStatus> = new Set([
+  'IN_PROGRESS',
+  'EVIDENCE_PENDING',
+  'UNDER_INSPECTION',
+])
+
+const TERMINAL_ASSIGNMENT_STATUSES: ReadonlySet<WorkPackageStatus> = new Set([
+  'ACCEPTED',
+  'CANCELLED',
+])
+
 export interface WorkPackagesAndReservationsPanelProps {
   projectId: string
   isProjectActive: boolean
@@ -62,6 +74,10 @@ export interface WorkPackagesAndReservationsPanelProps {
   selectedWorkPackageId: string | null
   selectedReadiness: WorkPackageReadinessDetailResponse | null
   availableZoneIds: ReadonlySet<string>
+  assignableEngineers?: AssignableEngineerRead[]
+  assignableEngineersLoading?: boolean
+  assignableEngineersError?: unknown
+  onRetryAssignableEngineers?: () => void
   onSelectWorkPackage: (workPackageId: string) => void
   onFocusZone: (zoneId: string) => void
 }
@@ -89,11 +105,16 @@ export function WorkPackagesAndReservationsPanel({
   selectedWorkPackageId,
   selectedReadiness,
   availableZoneIds,
+  assignableEngineers = [],
+  assignableEngineersLoading = false,
+  assignableEngineersError = null,
+  onRetryAssignableEngineers,
   onSelectWorkPackage,
   onFocusZone,
 }: WorkPackagesAndReservationsPanelProps) {
   const baseId = useId()
   const cancelDialogTitleId = useId()
+  const assignDialogTitleId = useId()
   const queryClient = useQueryClient()
 
   const [activeTab, setActiveTab] = useState<'packages' | 'reservations'>('packages')
@@ -103,6 +124,14 @@ export function WorkPackagesAndReservationsPanel({
   const [cancelNotice, setCancelNotice] = useState<string | null>(null)
   const [cancelError, setCancelError] = useState<ApiError | null>(null)
   const [cancelGenericError, setCancelGenericError] = useState<string | null>(null)
+  const [pendingAssignWp, setPendingAssignWp] = useState<WorkPackageRead | null>(null)
+  const [selectedEngineerId, setSelectedEngineerId] = useState('')
+  const [assignReason, setAssignReason] = useState('')
+  const [assignEngineerError, setAssignEngineerError] = useState<string | null>(null)
+  const [assignReasonError, setAssignReasonError] = useState<string | null>(null)
+  const [assignNotice, setAssignNotice] = useState<string | null>(null)
+  const [assignError, setAssignError] = useState<ApiError | null>(null)
+  const [assignGenericError, setAssignGenericError] = useState<string | null>(null)
   const [activeTransition, setActiveTransition] = useState<{
     workPackageId: string
     action: 'start' | 'submit-for-evidence'
@@ -113,6 +142,9 @@ export function WorkPackagesAndReservationsPanel({
 
   const cancelDialogRef = useRef<HTMLDialogElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
+  const assignDialogRef = useRef<HTMLDialogElement>(null)
+  const assignEngineerSelectRef = useRef<HTMLSelectElement>(null)
+  const assignReasonRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     const dialog = cancelDialogRef.current
@@ -136,6 +168,28 @@ export function WorkPackagesAndReservationsPanel({
     }
   }, [pendingCancelRes])
 
+  useEffect(() => {
+    const dialog = assignDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (pendingAssignWp) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal()
+        } else {
+          dialog.setAttribute('open', '')
+        }
+      }
+    } else if (dialog.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close('')
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+  }, [pendingAssignWp])
+
   function invalidateCoordinationQueries() {
     void queryClient.invalidateQueries({ queryKey: ['reservations', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['work-packages', projectId] })
@@ -144,7 +198,48 @@ export function WorkPackagesAndReservationsPanel({
     void queryClient.invalidateQueries({ queryKey: ['work-package-readiness', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['work-package-impact-graph', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['work-package-evidence-checklist', projectId] })
+    void queryClient.invalidateQueries({ queryKey: ['work-package-inspection-timeline', projectId] })
+    void queryClient.invalidateQueries({ queryKey: ['audit-events', projectId] })
   }
+
+  const assignMutation = useMutation({
+    mutationFn: (args: { workPackageId: string; engineerId: string | null; reason: string | null }) =>
+      workPackageApi.assignEngineer(projectId, args.workPackageId, {
+        assigned_engineer_id: args.engineerId,
+        reason: args.reason,
+      }),
+    onSuccess: (response) => {
+      setPendingAssignWp(null)
+      setAssignReason('')
+      setAssignEngineerError(null)
+      setAssignReasonError(null)
+      setAssignError(null)
+      setAssignGenericError(null)
+      const wp = response.work_package
+      if (response.mutation_status === 'UNCHANGED') {
+        setAssignNotice(`Engineer assignment for "${wp.title}" is unchanged.`)
+      } else if (response.mutation_status === 'UNASSIGNED') {
+        setAssignNotice(`Cleared Field Engineer assignment for "${wp.title}".`)
+      } else {
+        setAssignNotice(
+          `Assigned ${wp.assigned_engineer_name ?? wp.assigned_engineer_id ?? 'Field Engineer'} to "${wp.title}".`,
+        )
+      }
+      invalidateCoordinationQueries()
+    },
+    onError: (err: unknown) => {
+      setPendingAssignWp(null)
+      setAssignNotice(null)
+      if (err instanceof ApiError) {
+        setAssignError(err)
+        setAssignGenericError(null)
+        invalidateCoordinationQueries()
+      } else {
+        setAssignError(null)
+        setAssignGenericError('Unable to update Field Engineer assignment. Please retry.')
+      }
+    },
+  })
 
   const cancelMutation = useMutation({
     mutationFn: (args: { reservationId: string; reason: string }) =>
@@ -245,6 +340,69 @@ export function WorkPackagesAndReservationsPanel({
     }
   }
 
+  function isPackageRoleAuthorizedForAssignment(wp: WorkPackageRead): boolean {
+    if (!isProjectActive) {
+      return false
+    }
+    if (myRoleCode === 'PROJECT_ADMINISTRATOR') {
+      return true
+    }
+    return myRoleCode === 'CONTRACTOR_SUPERVISOR' && Boolean(myContractorId) && wp.contractor_id === myContractorId
+  }
+
+  function getAssignmentUiState(wp: WorkPackageRead): 'editable' | 'locked' | 'terminal' | 'unauthorized' {
+    if (!isPackageRoleAuthorizedForAssignment(wp)) {
+      return 'unauthorized'
+    }
+    if (TERMINAL_ASSIGNMENT_STATUSES.has(wp.status)) {
+      return 'terminal'
+    }
+    if (LOCKED_ASSIGNMENT_STATUSES.has(wp.status)) {
+      return 'locked'
+    }
+    return 'editable'
+  }
+
+  function openAssignDialog(wp: WorkPackageRead) {
+    setSelectedEngineerId(wp.assigned_engineer_id ?? '')
+    setAssignReason('')
+    setAssignEngineerError(null)
+    setAssignReasonError(null)
+    setAssignError(null)
+    setAssignGenericError(null)
+    setPendingAssignWp(wp)
+  }
+
+  function handleConfirmAssign(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!pendingAssignWp || assignMutation.isPending) {
+      return
+    }
+    const isRework = pendingAssignWp.status === 'REWORK_REQUIRED'
+    const normalizedEngineerId = selectedEngineerId.trim() || null
+    const cleanedReason = assignReason.trim() || null
+
+    if (isRework && !normalizedEngineerId) {
+      setAssignEngineerError('Select an active Field Engineer. Unassignment is not permitted in REWORK_REQUIRED.')
+      assignEngineerSelectRef.current?.focus()
+      return
+    }
+    setAssignEngineerError(null)
+
+    if (isRework && !cleanedReason) {
+      setAssignReasonError('Reassignment reason is required when package is in REWORK_REQUIRED state.')
+      assignReasonRef.current?.focus()
+      return
+    }
+    setAssignReasonError(null)
+
+    assignMutation.mutate({
+      workPackageId: pendingAssignWp.id,
+      engineerId: normalizedEngineerId,
+      reason: cleanedReason,
+    })
+  }
+
   function isReservationCancellable(res: ReservationRead): boolean {
     if (!isProjectActive || res.status !== 'CONFIRMED') {
       return false
@@ -343,6 +501,33 @@ export function WorkPackagesAndReservationsPanel({
           aria-labelledby={`${baseId}-tab-packages`}
           className="mt-3 min-w-0 space-y-3"
         >
+          {assignNotice && (
+            <Alert
+              role="status"
+              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
+            >
+              {assignNotice}
+            </Alert>
+          )}
+
+          {(assignError || assignGenericError) && (
+            <Alert
+              role="alert"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[12px] text-hazard-crimson-700"
+            >
+              {assignError ? (
+                <>
+                  <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide">
+                    HTTP {assignError.status || 'ERROR'} · {assignError.code}
+                  </p>
+                  <p className="mt-1 font-medium text-graphite-900">{assignError.message}</p>
+                </>
+              ) : (
+                <p>{assignGenericError}</p>
+              )}
+            </Alert>
+          )}
+
           {executionNotice && (
             <Alert
               role="status"
@@ -502,6 +687,16 @@ export function WorkPackagesAndReservationsPanel({
                         <td data-label="Contractor & Zone" className="px-3 py-2.5 align-top">
                           <div className="font-medium text-graphite-900">{wp.contractor_name}</div>
                           <div className="text-[12px] text-graphite-700">{wp.work_zone_name}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
+                            <span className="font-semibold text-graphite-600">Engineer:</span>
+                            {wp.assigned_engineer_id ? (
+                              <span className="font-medium text-graphite-900">
+                                {wp.assigned_engineer_name ?? wp.assigned_engineer_id}
+                              </span>
+                            ) : (
+                              <span className="font-medium text-hazard-crimson-700">Unassigned</span>
+                            )}
+                          </div>
                         </td>
                         <td data-label="Activity & IST Window" className="px-3 py-2.5 align-top">
                           <div className="tabular-nums-mono text-[12px] font-medium text-graphite-900">
@@ -590,6 +785,31 @@ export function WorkPackagesAndReservationsPanel({
                                   {isThisPending ? 'Submitting...' : 'Mark Work Completed'}
                                 </Button>
                               )
+                            })()}
+                            {(() => {
+                              const assignState = getAssignmentUiState(wp)
+                              if (assignState === 'editable') {
+                                return (
+                                  <Button
+                                    type="button"
+                                    disabled={assignMutation.isPending}
+                                    onClick={() => openAssignDialog(wp)}
+                                    variant="secondary"
+                                  >
+                                    {wp.status === 'REWORK_REQUIRED' || wp.assigned_engineer_id
+                                      ? 'Reassign engineer'
+                                      : 'Assign engineer'}
+                                  </Button>
+                                )
+                              }
+                              if (assignState === 'locked') {
+                                return (
+                                  <Badge className="inline-flex items-center rounded-badge border border-line-300 bg-survey-50 px-2 py-1 text-[12px] font-medium text-graphite-700">
+                                    Assignment locked
+                                  </Badge>
+                                )
+                              }
+                              return null
                             })()}
                             <Button
                               type="button"
@@ -897,6 +1117,169 @@ export function WorkPackagesAndReservationsPanel({
             </div>
           </form>
         )}
+      </Dialog>
+
+      {/* Native modal dialog for Field Engineer assignment and rework reassignment */}
+      <Dialog
+        ref={assignDialogRef}
+        aria-labelledby={assignDialogTitleId}
+        onCancel={(e) => {
+          e.preventDefault()
+          setPendingAssignWp(null)
+        }}
+        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+      >
+        {pendingAssignWp && (() => {
+          const isReworkState = pendingAssignWp.status === 'REWORK_REQUIRED'
+          const eligibleEngineers = assignableEngineers.filter(
+            (eng) => eng.contractor_id === pendingAssignWp.contractor_id,
+          )
+          const headingText = isReworkState
+            ? 'Reassign Field Engineer (Rework)'
+            : pendingAssignWp.assigned_engineer_id
+              ? 'Change Assigned Field Engineer'
+              : 'Assign Field Engineer'
+          return (
+            <form onSubmit={handleConfirmAssign} noValidate>
+              <h1 id={assignDialogTitleId} className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+                {headingText}
+              </h1>
+              <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
+                Package <strong>{pendingAssignWp.title}</strong> ({pendingAssignWp.contractor_name}) ·
+                Status <span className="tabular-nums-mono font-semibold">{pendingAssignWp.status}</span>.
+              </p>
+
+              <div className="mt-4">
+                <label
+                  htmlFor={`${baseId}-assign-engineer-select`}
+                  className="block text-[12px] font-semibold text-graphite-700"
+                >
+                  Field Engineer {isReworkState && <span aria-hidden="true">*</span>}
+                </label>
+                <Select
+                  ref={assignEngineerSelectRef}
+                  id={`${baseId}-assign-engineer-select`}
+                  name="assigned_engineer_id"
+                  autoFocus
+                  required={isReworkState}
+                  disabled={assignableEngineersLoading || assignMutation.isPending}
+                  value={selectedEngineerId}
+                  onChange={(e) => {
+                    setSelectedEngineerId(e.target.value)
+                    if (assignEngineerError) {
+                      setAssignEngineerError(null)
+                    }
+                  }}
+                  aria-invalid={assignEngineerError ? 'true' : 'false'}
+                  aria-describedby={assignEngineerError ? `${baseId}-assign-engineer-err` : `${baseId}-assign-engineer-help`}
+                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                >
+                  {!isReworkState && <option value="">Unassigned</option>}
+                  {isReworkState && !selectedEngineerId && (
+                    <option value="">Select eligible Field Engineer</option>
+                  )}
+                  {eligibleEngineers.map((eng) => (
+                    <option key={eng.user_id} value={eng.user_id}>
+                      {eng.display_name} ({eng.email})
+                    </option>
+                  ))}
+                </Select>
+                <p id={`${baseId}-assign-engineer-help`} className="mt-1 text-[12px] text-graphite-600">
+                  {assignableEngineersLoading
+                    ? 'Loading eligible Field Engineers...'
+                    : assignableEngineersError != null
+                      ? 'Unable to load assignable engineers list.'
+                      : eligibleEngineers.length === 0
+                        ? `No active FIELD_ENGINEER members found for ${pendingAssignWp.contractor_name}.`
+                        : isReworkState
+                          ? 'Unassignment is prohibited once execution starts; choose an active engineer for rework.'
+                          : 'Only active FIELD_ENGINEER members matching this contractor are eligible.'}
+                </p>
+                {assignableEngineersError != null && onRetryAssignableEngineers && (
+                  <Button
+                    type="button"
+                    onClick={onRetryAssignableEngineers}
+                    variant="outline"
+                    className="mt-1.5"
+                  >
+                    Retry engineer list
+                  </Button>
+                )}
+                {assignEngineerError && (
+                  <p
+                    id={`${baseId}-assign-engineer-err`}
+                    className="mt-1 text-[12px] text-hazard-crimson-700"
+                  >
+                    {assignEngineerError}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4">
+                <label
+                  htmlFor={`${baseId}-assign-reason`}
+                  className="block text-[12px] font-semibold text-graphite-700"
+                >
+                  {isReworkState ? (
+                    <>
+                      Reassignment reason <span aria-hidden="true">*</span>
+                    </>
+                  ) : (
+                    'Assignment note (optional)'
+                  )}
+                </label>
+                <Textarea
+                  ref={assignReasonRef}
+                  id={`${baseId}-assign-reason`}
+                  name="assignment_reason"
+                  rows={3}
+                  maxLength={500}
+                  required={isReworkState}
+                  placeholder={
+                    isReworkState
+                      ? 'Mandatory reason for reassigning Field Engineer during rework'
+                      : 'Optional note recorded in project audit history'
+                  }
+                  value={assignReason}
+                  onChange={(e) => {
+                    setAssignReason(e.target.value)
+                    if (assignReasonError && e.target.value.trim()) {
+                      setAssignReasonError(null)
+                    }
+                  }}
+                  aria-invalid={assignReasonError ? 'true' : 'false'}
+                  aria-describedby={assignReasonError ? `${baseId}-assign-reason-err` : undefined}
+                  className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                />
+                {assignReasonError && (
+                  <p
+                    id={`${baseId}-assign-reason-err`}
+                    className="mt-1 text-[12px] text-hazard-crimson-700"
+                  >
+                    {assignReasonError}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-wrap justify-end gap-3">
+                <Button
+                  type="button"
+                  onClick={() => setPendingAssignWp(null)}
+                  variant="secondary"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={assignMutation.isPending}
+                  variant="primary"
+                >
+                  {assignMutation.isPending ? 'Saving...' : 'Save assignment'}
+                </Button>
+              </div>
+            </form>
+          )
+        })()}
       </Dialog>
     </section>
   )

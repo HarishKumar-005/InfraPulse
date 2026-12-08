@@ -1,6 +1,7 @@
 import { apiRequest } from './apiClient'
 import type {
   ActivityCompatibilityDeleteResponse,
+  ActivityCompatibilityImpactResponse,
   ActivityCompatibilityListResponse,
   ActivityCompatibilityUpsertRequest,
   ActivityCompatibilityUpsertResponse,
@@ -59,6 +60,17 @@ export const activityApi = {
     return apiRequest<ActivityCompatibilityDeleteResponse>(
       `/projects/${encodeURIComponent(projectId)}/activity-compatibility/${encodeURIComponent(activityAId)}/${encodeURIComponent(activityBId)}`,
       { method: 'DELETE' },
+    )
+  },
+
+  getCompatibilityImpact(
+    projectId: string,
+    activityAId: string,
+    activityBId: string,
+  ): Promise<ActivityCompatibilityImpactResponse> {
+    return apiRequest<ActivityCompatibilityImpactResponse>(
+      `/projects/${encodeURIComponent(projectId)}/activity-compatibility/${encodeURIComponent(activityAId)}/${encodeURIComponent(activityBId)}/impact`,
+      { method: 'GET' },
     )
   },
 }

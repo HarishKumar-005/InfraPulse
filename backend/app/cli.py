@@ -13,6 +13,7 @@ from app.db.session import get_session_factory
 from app.services.auth_service import AuthService
 from app.services.demo_seed_service import DemoSeedError, DemoSeedService, DemoSeedSummary
 from app.services.membership_service import MembershipService
+from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
 from app.storage.seaweedfs_s3 import SeaweedFSStorageClient, StorageError
 
@@ -202,6 +203,48 @@ def _run_create_project(
     return 0
 
 
+def _run_bootstrap_platform_admin(
+    *,
+    email: str,
+    create_if_missing: bool,
+    display_name: str | None,
+) -> int:
+    settings = get_settings()
+    session_factory = get_session_factory()
+    service = PlatformAdminService()
+
+    password: str | None = None
+    resolved_name: str | None = display_name
+    if create_if_missing:
+        if not resolved_name or not resolved_name.strip():
+            resolved_name = input("Display name: ").strip()
+        password = getpass.getpass("Password (12-128 characters): ")
+        confirm = getpass.getpass("Confirm password: ")
+        if password != confirm:
+            print("Error: Passwords do not match.", file=sys.stderr)
+            return 1
+
+    with session_factory() as session:
+        try:
+            user, created_user = service.bootstrap_platform_admin_cli(
+                session,
+                email=email,
+                display_name=resolved_name,
+                password=password,
+                settings=settings,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+    action = "Provisioned and bootstrapped" if created_user else "Bootstrapped"
+    print(
+        f"{action} initial PLATFORM_ADMINISTRATOR user id={user.id} email={user.email} "
+        f"display_name={user.display_name!r}."
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
@@ -273,6 +316,29 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Preview demo seeding actions and validations without committing database changes.",
     )
+    bootstrap_parser = subparsers.add_parser(
+        "bootstrap-platform-admin",
+        help=(
+            "One-time installation bootstrap for the initial PLATFORM_ADMINISTRATOR "
+            "(locked once any active Platform Administrator exists)."
+        ),
+    )
+    bootstrap_parser.add_argument(
+        "--email",
+        required=True,
+        help="Email of the user to bootstrap as initial PLATFORM_ADMINISTRATOR.",
+    )
+    bootstrap_parser.add_argument(
+        "--create-if-missing",
+        action="store_true",
+        help="Interactively create the user account with getpass if it does not yet exist.",
+    )
+    bootstrap_parser.add_argument(
+        "--display-name",
+        required=False,
+        default=None,
+        help="Display name when creating a new account with --create-if-missing.",
+    )
     return parser
 
 
@@ -298,6 +364,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_init_storage()
     if args.command == "seed-demo":
         return _run_seed_demo(dry_run=bool(args.dry_run))
+    if args.command == "bootstrap-platform-admin":
+        return _run_bootstrap_platform_admin(
+            email=args.email,
+            create_if_missing=bool(args.create_if_missing),
+            display_name=args.display_name,
+        )
     return 1
 
 

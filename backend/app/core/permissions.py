@@ -15,6 +15,22 @@ class RoleCode(StrEnum):
     QUALITY_INSPECTOR = "QUALITY_INSPECTOR"
 
 
+class PlatformRoleCode(StrEnum):
+    """Installation-wide administrative roles, strictly separate from project roles."""
+
+    PLATFORM_ADMINISTRATOR = "PLATFORM_ADMINISTRATOR"
+
+
+class PlatformPermission(StrEnum):
+    """Platform-wide capabilities granted strictly to explicit platform role holders."""
+
+    PLATFORM_PROJECT_LIST = "platform:project:list"
+    PLATFORM_PROJECT_CREATE = "platform:project:create"
+    PLATFORM_PROJECT_MANAGE = "platform:project:manage"
+    PLATFORM_ADMIN_MANAGE = "platform:admin:manage"
+    PLATFORM_AUDIT_READ = "platform:audit:read"
+
+
 class Permission(StrEnum):
     """Documented granular capability identifiers evaluated against project roles."""
 
@@ -181,3 +197,42 @@ class ProjectAuthContext:
     @property
     def is_contractor_scoped(self) -> bool:
         return self.role_code in CONTRACTOR_SCOPED_ROLES
+
+
+PLATFORM_ROLE_PERMISSIONS: dict[PlatformRoleCode, frozenset[PlatformPermission]] = {
+    PlatformRoleCode.PLATFORM_ADMINISTRATOR: frozenset(PlatformPermission),
+}
+
+
+def parse_platform_role_code(raw: PlatformRoleCode | str) -> PlatformRoleCode:
+    """Validate and coerce a platform role code string into PlatformRoleCode."""
+    if isinstance(raw, PlatformRoleCode):
+        return raw
+    try:
+        return PlatformRoleCode(raw.strip())
+    except ValueError as exc:
+        valid = ", ".join(r.value for r in PlatformRoleCode)
+        raise ValueError(
+            f"Unsupported platform role code '{raw}'. Expected one of: {valid}."
+        ) from exc
+
+
+def get_platform_role_permissions(
+    role_code: PlatformRoleCode | str,
+) -> frozenset[PlatformPermission]:
+    """Return immutable platform permissions granted to a platform role."""
+    return PLATFORM_ROLE_PERMISSIONS[parse_platform_role_code(role_code)]
+
+
+@dataclass(frozen=True)
+class PlatformAuthContext:
+    """Server-resolved platform authorization context backed by user_platform_roles."""
+
+    user_id: uuid.UUID
+    user_email: str
+    user_display_name: str
+    platform_roles: tuple[PlatformRoleCode, ...]
+    permissions: frozenset[PlatformPermission]
+
+    def has_permission(self, permission: PlatformPermission) -> bool:
+        return permission in self.permissions

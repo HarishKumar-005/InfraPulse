@@ -1,8 +1,12 @@
+export type PlatformRoleCode = 'PLATFORM_ADMINISTRATOR'
+
 export interface UserPublic {
   id: string
   email: string
   display_name: string
   is_active: boolean
+  is_platform_admin?: boolean
+  platform_roles?: PlatformRoleCode[]
   created_at: string
   updated_at: string
 }

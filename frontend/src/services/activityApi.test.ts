@@ -62,5 +62,11 @@ describe('activityApi', () => {
       /\/projects\/proj-1\/activity-compatibility\/act-a\/act-b$/,
     )
     expect(fetchMock.mock.calls[2][1]?.method).toBe('DELETE')
+
+    await activityApi.getCompatibilityImpact('proj-1', 'act-a', 'act-b')
+    expect(String(fetchMock.mock.calls[3][0])).toMatch(
+      /\/projects\/proj-1\/activity-compatibility\/act-a\/act-b\/impact$/,
+    )
+    expect(fetchMock.mock.calls[3][1]?.method).toBe('GET')
   })
 })

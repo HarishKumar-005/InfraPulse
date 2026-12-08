@@ -94,6 +94,17 @@ export function CoordinationPage() {
     enabled: isValidProjectUuid && projectQuery.isSuccess,
   })
 
+  const canQueryAssignableEngineers =
+    projectQuery.isSuccess &&
+    (projectQuery.data.my_role_code === 'PROJECT_ADMINISTRATOR' ||
+      projectQuery.data.my_role_code === 'CONTRACTOR_SUPERVISOR')
+
+  const assignableEngineersQuery = useQuery({
+    queryKey: ['assignable-engineers', projectId],
+    queryFn: () => workPackageApi.listAssignableEngineers(projectId),
+    enabled: isValidProjectUuid && canQueryAssignableEngineers,
+  })
+
   const filteredPackages = useMemo(
     () => workPackagesQuery.data?.items ?? [],
     [workPackagesQuery.data],
@@ -468,6 +479,12 @@ export function CoordinationPage() {
             selectedWorkPackageId={effectiveSelectedWpId}
             selectedReadiness={selectedReadinessQuery.data ?? null}
             availableZoneIds={availableZoneIds}
+            assignableEngineers={assignableEngineersQuery.data?.items ?? []}
+            assignableEngineersLoading={assignableEngineersQuery.isPending}
+            assignableEngineersError={
+              assignableEngineersQuery.isError ? assignableEngineersQuery.error : null
+            }
+            onRetryAssignableEngineers={() => void assignableEngineersQuery.refetch()}
             onSelectWorkPackage={handleInspectPackage}
             onFocusZone={handleFocusZone}
           />
@@ -508,6 +525,9 @@ export function CoordinationPage() {
               authorizedPackageIds={authorizedPackageIds}
               onFocusZone={handleFocusZone}
               onInspectPackage={handleInspectPackage}
+              compatibilityAdminPath={
+                canManageDependencies ? `/projects/${project.id}/activities` : null
+              }
               onDismiss={() => {
                 setLatestSubmission(null)
                 setLatestPreview(null)
@@ -524,6 +544,12 @@ export function CoordinationPage() {
                 activitiesLoading={activitiesQuery.isPending}
                 activitiesError={activitiesQuery.isError ? activitiesQuery.error : null}
                 onRetryActivities={() => void activitiesQuery.refetch()}
+                assignableEngineers={assignableEngineersQuery.data?.items ?? []}
+                assignableEngineersLoading={assignableEngineersQuery.isPending}
+                assignableEngineersError={
+                  assignableEngineersQuery.isError ? assignableEngineersQuery.error : null
+                }
+                onRetryAssignableEngineers={() => void assignableEngineersQuery.refetch()}
                 onPreviewed={handlePreviewed}
                 onSubmitted={handleSubmitted}
               />

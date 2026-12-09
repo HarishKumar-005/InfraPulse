@@ -1,12 +1,31 @@
 import { L } from './leafletGlobal'
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
-import { useEffect, useId, useRef, useState } from 'react'
-import { mapColor } from './mapTheme'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MapContainer, useMap } from 'react-leaflet'
 import { BasemapLayer } from './BasemapLayer'
+import { MapLeftControls, MapLegendOverlay } from './MapControlsPanels'
 import { MapFurniture } from './MapFurniture'
-import { zoneStyle, warningStyle, zoneDescription, ZONE_STATES } from './mapStyles'
+import {
+  type ConflictStatusFilter,
+  DEFAULT_LAYER_VISIBILITY,
+  EMPTY_ZONE_FILTERS,
+  type LayerVisibilityState,
+  type MapLayerId,
+  type OperationalStatusFilter,
+  type ZoneFilterState,
+  countZonesByFilterOption,
+  filterWorkZones,
+  hasActiveZoneFilters,
+  resolveZoneConflictStatus,
+} from './mapFilters'
+import {
+  selectionOutlineStyle,
+  warningStyle,
+  zoneDescription,
+  zoneStyle,
+} from './mapStyles'
+import { mapColor } from './mapTheme'
 import {
   MAP_DEFAULT_CENTER,
   MAP_DEFAULT_ZOOM,
@@ -43,7 +62,10 @@ function addHatch(layer: L.GeoJSON, id: string, conflict: boolean) {
     if (!svg || svg.querySelector(`[id="${id}"]`)) return
     const ns = 'http://www.w3.org/2000/svg'
     let defs = svg.querySelector('defs')
-    if (!defs) { defs = document.createElementNS(ns, 'defs'); svg.prepend(defs) }
+    if (!defs) {
+      defs = document.createElementNS(ns, 'defs')
+      svg.prepend(defs)
+    }
     const pattern = document.createElementNS(ns, 'pattern')
     pattern.id = id
     pattern.setAttribute('width', '12')
@@ -51,11 +73,65 @@ function addHatch(layer: L.GeoJSON, id: string, conflict: boolean) {
     pattern.setAttribute('patternUnits', 'userSpaceOnUse')
     pattern.setAttribute('patternTransform', conflict ? 'rotate(45)' : 'rotate(-45)')
     const line = document.createElementNS(ns, 'line')
-    line.setAttribute('x1', '0'); line.setAttribute('y1', '0')
-    line.setAttribute('x2', '0'); line.setAttribute('y2', '12')
+    line.setAttribute('x1', '0')
+    line.setAttribute('y1', '0')
+    line.setAttribute('x2', '0')
+    line.setAttribute('y2', '12')
     line.setAttribute('stroke', warningStyle(conflict).color!)
     line.setAttribute('stroke-width', '2')
-    pattern.append(line); defs.append(pattern)
+    pattern.append(line)
+    defs.append(pattern)
+  })
+}
+
+function addNotAnalysedStipple(
+  layer: L.GeoJSON,
+  id: string,
+  fillColor: string,
+  fillOpacity: number,
+) {
+  layer.eachLayer((child) => {
+    const pathLayer = child as L.Path
+    const element = pathLayer.getElement()
+    const svg = (element as SVGElement | undefined)?.ownerSVGElement
+    if (!svg) return
+    if (!svg.querySelector(`[id="${id}"]`)) {
+      const ns = 'http://www.w3.org/2000/svg'
+      let defs = svg.querySelector('defs')
+      if (!defs) {
+        defs = document.createElementNS(ns, 'defs')
+        svg.prepend(defs)
+      }
+      const pattern = document.createElementNS(ns, 'pattern')
+      pattern.id = id
+      pattern.setAttribute('width', '10')
+      pattern.setAttribute('height', '10')
+      pattern.setAttribute('patternUnits', 'userSpaceOnUse')
+
+      const bg = document.createElementNS(ns, 'rect')
+      bg.setAttribute('width', '10')
+      bg.setAttribute('height', '10')
+      bg.setAttribute('fill', fillColor)
+      bg.setAttribute('fill-opacity', String(fillOpacity))
+
+      const dot1 = document.createElementNS(ns, 'circle')
+      dot1.setAttribute('cx', '3')
+      dot1.setAttribute('cy', '3')
+      dot1.setAttribute('r', '1.15')
+      dot1.setAttribute('fill', mapColor('graphite-700', '#52616A'))
+      dot1.setAttribute('fill-opacity', '0.55')
+
+      const dot2 = document.createElementNS(ns, 'circle')
+      dot2.setAttribute('cx', '8')
+      dot2.setAttribute('cy', '8')
+      dot2.setAttribute('r', '1.15')
+      dot2.setAttribute('fill', mapColor('graphite-700', '#52616A'))
+      dot2.setAttribute('fill-opacity', '0.55')
+
+      pattern.append(bg, dot1, dot2)
+      defs.append(pattern)
+    }
+    pathLayer.setStyle({ fillColor: `url(#${id})`, fillOpacity: 1 })
   })
 }
 
@@ -98,8 +174,15 @@ function markNonEditableRecursively(layer: L.Layer): void {
   }
 }
 
+interface ControllerProps extends WorkZoneMapProps {
+  visibleZones: WorkZoneFeature[]
+  layerVisibility: LayerVisibilityState
+}
+
 function WorkZoneMapController({
   zones,
+  visibleZones,
+  layerVisibility,
   selectedZoneId,
   onSelectZone,
   mode,
@@ -112,7 +195,7 @@ function WorkZoneMapController({
   blockedZoneIds = EMPTY_IDS,
   focusZoneId = null,
   focusZoneRequestKey = 0,
-}: WorkZoneMapProps) {
+}: ControllerProps) {
   const map = useMap()
   const patternId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const persistedGroupRef = useRef<L.FeatureGroup | null>(null)
@@ -141,52 +224,133 @@ function WorkZoneMapController({
     const conflictSet = new Set(conflictZoneIds)
     const blockedSet = new Set(blockedZoneIds)
 
-    const orderedZones = [...zones].sort((a, b) => Number(a.id === selectedZoneId) - Number(b.id === selectedZoneId))
+    const orderedZones = [...visibleZones].sort(
+      (a, b) => Number(a.id === selectedZoneId) - Number(b.id === selectedZoneId),
+    )
+
     for (const feature of orderedZones) {
       if (mode === 'edit-draft' && editingZone?.id === feature.id) {
         continue
       }
       const isSelected = feature.id === selectedZoneId
-      const isConflict = conflictSet.has(feature.id)
+      const resolvedConflictStatus = resolveZoneConflictStatus(feature, conflictSet)
+      const isConflict = resolvedConflictStatus === 'CONFLICT_DETECTED'
       const isBlocked = blockedSet.has(feature.id)
+      const hasConflictOverlay = isConflict && layerVisibility.conflictOverlays
+      const hasBlockedOverlay = isBlocked && !hasConflictOverlay && layerVisibility.blockedOverlays
+      const showZoneLayer = layerVisibility.workZones
+
+      if (!showZoneLayer && !hasConflictOverlay && !hasBlockedOverlay) {
+        continue
+      }
+
       const lifecycle = zoneStyle(feature.properties.status, isSelected)
       const bundle = L.featureGroup()
-      // Casing and warning geometry are decoration only, never editable/hit targets.
-      const casing = L.geoJSON(feature, { pmIgnore: true, interactive: false,
-        style: { color: '#FFFFFF', weight: isConflict || isBlocked ? 11 : isSelected ? 8 : 5,
-          opacity: 1, fill: false, interactive: false } })
-      markNonEditableRecursively(casing)
-      bundle.addLayer(casing)
+
+      if (showZoneLayer) {
+        // Casing is decoration only, never editable/hit target.
+        const selectedOutline = selectionOutlineStyle()
+        const casing = L.geoJSON(feature, {
+          pmIgnore: true,
+          interactive: false,
+          style: isSelected
+            ? {
+                ...selectedOutline,
+                weight: hasConflictOverlay || hasBlockedOverlay ? 11 : selectedOutline.weight,
+              }
+            : {
+                color: '#FFFFFF',
+                weight: hasConflictOverlay || hasBlockedOverlay ? 11 : 5,
+                opacity: 1,
+                fill: false,
+                interactive: false,
+              },
+        })
+        markNonEditableRecursively(casing)
+        bundle.addLayer(casing)
+      }
+
       let warning: L.GeoJSON | null = null
-      if (isConflict || isBlocked) {
-        warning = L.geoJSON(feature, { pmIgnore: true, interactive: false,
-          style: { ...warningStyle(isConflict), fillColor: `url(#${patternId}-${isConflict ? 'conflict' : 'blocked'})` } })
+      if (hasConflictOverlay || hasBlockedOverlay) {
+        warning = L.geoJSON(feature, {
+          pmIgnore: true,
+          interactive: false,
+          style: {
+            ...warningStyle(hasConflictOverlay),
+            fillColor: `url(#${patternId}-${hasConflictOverlay ? 'conflict' : 'blocked'})`,
+          },
+        })
         markNonEditableRecursively(warning)
         bundle.addLayer(warning)
       }
-      const geoLayer = L.geoJSON(feature, {
-        pmIgnore: true,
-        style: () => lifecycle,
-      })
-      markNonEditableRecursively(geoLayer)
-      const tooltip = document.createElement('span')
-      tooltip.textContent = zoneDescription(feature.properties.name, feature.properties.status, isConflict, isBlocked)
-      geoLayer.bindTooltip(tooltip, { sticky: true, className: 'zone-tooltip' })
-      geoLayer.on('click', () => { onSelectRef.current(feature.id) })
-      geoLayer.on('mouseover', () => { geoLayer.setStyle({ weight: (lifecycle.weight ?? 3) + 1 }) })
-      geoLayer.on('mouseout', () => { geoLayer.setStyle(lifecycle) })
-      bundle.addLayer(geoLayer)
-      group.addLayer(bundle)
-      if (warning) addHatch(warning, `${patternId}-${isConflict ? 'conflict' : 'blocked'}`, isConflict)
+
+      if (showZoneLayer) {
+        const useNotAnalysedPattern =
+          resolvedConflictStatus === 'NOT_ANALYSED' &&
+          feature.properties.conflict_status !== undefined &&
+          !hasConflictOverlay &&
+          !hasBlockedOverlay
+        const geoLayer = L.geoJSON(feature, {
+          pmIgnore: true,
+          style: () => lifecycle,
+        })
+        markNonEditableRecursively(geoLayer)
+        const tooltip = document.createElement('span')
+        tooltip.textContent = zoneDescription(
+          feature.properties.name,
+          feature.properties.status,
+          isConflict,
+          isBlocked,
+          feature.properties.conflict_status !== undefined || conflictSet.has(feature.id)
+            ? resolvedConflictStatus
+            : undefined,
+        )
+        geoLayer.bindTooltip(tooltip, { sticky: true, className: 'zone-tooltip' })
+        geoLayer.on('click', () => {
+          onSelectRef.current(feature.id)
+        })
+        geoLayer.on('mouseover', () => {
+          geoLayer.setStyle({ weight: (lifecycle.weight ?? 3) + 1 })
+        })
+        geoLayer.on('mouseout', () => {
+          geoLayer.setStyle({ weight: lifecycle.weight })
+        })
+        bundle.addLayer(geoLayer)
+        group.addLayer(bundle)
+
+        if (warning) {
+          addHatch(
+            warning,
+            `${patternId}-${hasConflictOverlay ? 'conflict' : 'blocked'}`,
+            hasConflictOverlay,
+          )
+        }
+        if (useNotAnalysedPattern) {
+          const patKey = `${patternId}-na-${feature.properties.status}-${isSelected ? 'sel' : 'base'}`
+          addNotAnalysedStipple(
+            geoLayer,
+            patKey,
+            lifecycle.fillColor ?? '#52616A',
+            lifecycle.fillOpacity ?? 0.16,
+          )
+        }
+      } else {
+        group.addLayer(bundle)
+        if (warning) {
+          addHatch(
+            warning,
+            `${patternId}-${hasConflictOverlay ? 'conflict' : 'blocked'}`,
+            hasConflictOverlay,
+          )
+        }
+      }
     }
 
     const shouldFit =
       (zones.length > 0 && !hasFittedInitialRef.current) ||
       lastFitKeyRef.current !== fitRequestKey
     if (shouldFit && zones.length > 0) {
-      const boundsGroup = L.featureGroup(
-        zones.map((z) => L.geoJSON(z)),
-      )
+      const boundsGroup = L.featureGroup(zones.map((z) => L.geoJSON(z)))
       const bounds = boundsGroup.getBounds()
       if (bounds.isValid()) {
         map.fitBounds(bounds, { padding: [32, 32], maxZoom: 17, animate: false })
@@ -194,7 +358,19 @@ function WorkZoneMapController({
       }
       lastFitKeyRef.current = fitRequestKey
     }
-  }, [map, zones, selectedZoneId, mode, editingZone, fitRequestKey, conflictZoneIds, blockedZoneIds, patternId])
+  }, [
+    map,
+    zones,
+    visibleZones,
+    layerVisibility,
+    selectedZoneId,
+    mode,
+    editingZone,
+    fitRequestKey,
+    conflictZoneIds,
+    blockedZoneIds,
+    patternId,
+  ])
 
   // Fit bounds to a single verified API zone feature on explicit focus request
   useEffect(() => {
@@ -229,7 +405,7 @@ function WorkZoneMapController({
           weight: 3,
           dashArray: '6 4',
           fillColor: mapColor('survey-blue-700', '#245D78'),
-          fillOpacity: 0.14,
+          fillOpacity: 0.22,
         },
       })
       markNonEditableRecursively(previewLayer)
@@ -247,7 +423,7 @@ function WorkZoneMapController({
     map.pm.enableDraw('Polygon', {
       snappable: true,
       finishOn: 'dblclick',
-      pathOptions: { color: mapColor('survey-blue-700', '#245D78'), weight: 3, fillOpacity: 0.14 },
+      pathOptions: { color: mapColor('survey-blue-700', '#245D78'), weight: 3, fillOpacity: 0.22 },
       templineStyle: { color: mapColor('survey-blue-700', '#245D78'), weight: 3 },
       hintlineStyle: { color: mapColor('survey-blue-700', '#245D78'), weight: 2, dashArray: '4 4' },
       allowSelfIntersection: false,
@@ -286,7 +462,7 @@ function WorkZoneMapController({
         weight: 3,
         dashArray: '6 4',
         fillColor: mapColor('survey-blue-700', '#245D78'),
-        fillOpacity: 0.14,
+        fillOpacity: 0.22,
       },
     })
     editGroup.addLayer(editableGeoLayer)
@@ -350,57 +526,179 @@ function WorkZoneMapController({
       previewGroupRef.current = null
       editGroupRef.current = null
       hasFittedInitialRef.current = false
-      map.getContainer().querySelectorAll(`[id^="${patternId}-"]`).forEach(node => node.remove())
+      map.getContainer().querySelectorAll(`[id^="${patternId}-"]`).forEach((node) => node.remove())
     }
   }, [map, patternId])
 
   return null
 }
 
-function LegendLine({ color, dashArray }: L.PathOptions) {
-  return <svg width="32" height="16" viewBox="0 0 32 16" aria-hidden="true">
-    <line x1="1" y1="8" x2="31" y2="8" stroke={color} strokeWidth="3" strokeDasharray={Array.isArray(dashArray) ? dashArray.join(' ') : dashArray} />
-  </svg>
+function toggleItem<T extends string>(items: readonly T[], value: T): T[] {
+  return items.includes(value) ? items.filter((item) => item !== value) : [...items, value]
 }
 
 export function WorkZoneMap(props: WorkZoneMapProps) {
   const [tilesFailed, setTilesFailed] = useState(false)
-  const selected = props.zones.find(zone => zone.id === props.selectedZoneId)
-  const unavailable = !MAP_TILE_URL || tilesFailed
+  const [layerVisibility, setLayerVisibility] = useState<LayerVisibilityState>(
+    DEFAULT_LAYER_VISIBILITY,
+  )
+  const [zoneFilters, setZoneFilters] = useState<ZoneFilterState>(EMPTY_ZONE_FILTERS)
+
+  const extraConflictSet = useMemo(
+    () => new Set(props.conflictZoneIds ?? EMPTY_IDS),
+    [props.conflictZoneIds],
+  )
+  const blockedSet = useMemo(
+    () => new Set(props.blockedZoneIds ?? EMPTY_IDS),
+    [props.blockedZoneIds],
+  )
+
+  const counts = useMemo(
+    () => countZonesByFilterOption(props.zones, extraConflictSet),
+    [props.zones, extraConflictSet],
+  )
+  const visibleZones = useMemo(
+    () => filterWorkZones(props.zones, zoneFilters, extraConflictSet),
+    [props.zones, zoneFilters, extraConflictSet],
+  )
+
+  const conflictOverlayCount = useMemo(
+    () =>
+      visibleZones.filter(
+        (z) => resolveZoneConflictStatus(z, extraConflictSet) === 'CONFLICT_DETECTED',
+      ).length,
+    [visibleZones, extraConflictSet],
+  )
+  const blockedOverlayCount = useMemo(
+    () => visibleZones.filter((z) => blockedSet.has(z.id)).length,
+    [visibleZones, blockedSet],
+  )
+
+  const selected = props.zones.find((zone) => zone.id === props.selectedZoneId)
+  const basemapConfigured = Boolean(MAP_TILE_URL)
+  const basemapUnavailable = !basemapConfigured || tilesFailed
+  const showBasemapTiles = !basemapUnavailable && layerVisibility.basemap
+  const showBlockedOverlayLayer =
+    Boolean(props.showCoordinationLegend) || (props.blockedZoneIds?.length ?? 0) > 0
+  const filtersActive = hasActiveZoneFilters(zoneFilters)
+
+  function handleToggleLayer(layerId: MapLayerId) {
+    setLayerVisibility((prev) => ({ ...prev, [layerId]: !prev[layerId] }))
+  }
+
+  function handleToggleOperationalFilter(status: OperationalStatusFilter) {
+    setZoneFilters((prev) => ({
+      ...prev,
+      operationalStatuses: toggleItem(prev.operationalStatuses, status),
+    }))
+  }
+
+  function handleToggleConflictFilter(status: ConflictStatusFilter) {
+    setZoneFilters((prev) => ({
+      ...prev,
+      conflictStatuses: toggleItem(prev.conflictStatuses, status),
+    }))
+  }
+
+  function handleClearFilters() {
+    setZoneFilters(EMPTY_ZONE_FILTERS)
+  }
+
   return (
     <div className="map-frame h-full min-h-[420px] w-full flex-1 bg-survey-50">
-      {unavailable && <div className="map-basemap-notice" role="status">
-        <span><strong>Basemap unavailable.</strong> Zone geometry and controls remain available. Street context is missing.</span>
-        {MAP_TILE_URL && <button type="button" className="ui-button ui-button--secondary" onClick={() => setTilesFailed(false)}>Retry basemap</button>}
-      </div>}
-      <MapContainer
-        center={[MAP_DEFAULT_CENTER[0], MAP_DEFAULT_CENTER[1]]}
-        zoom={MAP_DEFAULT_ZOOM}
-        maxZoom={22}
-        zoomAnimation={false}
-        fadeAnimation={false}
-        markerZoomAnimation={false}
-        className="h-full min-h-[420px] w-full flex-1 z-0 operational-map"
-        scrollWheelZoom
-      >
-        {!unavailable && <BasemapLayer onFailure={() => setTilesFailed(true)} />}
-        <MapFurniture />
-        <WorkZoneMapController {...props} />
-      </MapContainer>
-      {selected && <div className="map-selection" role="status">
-        <strong>Selected work zone</strong>
-        <span>{zoneDescription(selected.properties.name, selected.properties.status,
-          props.conflictZoneIds?.includes(selected.id) ?? false, props.blockedZoneIds?.includes(selected.id) ?? false)}</span>
-      </div>}
-      <div aria-label="Work-zone cartographic legend" className="map-legend font-medium text-graphite-900">
-        <div className="map-legend-group"><strong>Zone states</strong>
-          {ZONE_STATES.map(status => <span key={status}><LegendLine {...zoneStyle(status)} />{status}</span>)}
+      {basemapUnavailable && (
+        <div className="map-basemap-notice" role="status">
+          <span>
+            <strong>Basemap unavailable.</strong> Zone geometry and controls remain available.
+            Street context is missing.
+          </span>
+          {basemapConfigured && (
+            <button
+              type="button"
+              className="ui-button ui-button--secondary"
+              onClick={() => setTilesFailed(false)}
+            >
+              Retry basemap
+            </button>
+          )}
         </div>
-        {props.showCoordinationLegend && <div className="map-legend-group"><strong>Operational overlays</strong>
-          <span><LegendLine {...warningStyle(true)} />Conflicting Work Zone</span>
-          <span><LegendLine {...warningStyle(false)} />Blocked package</span>
-          <small>Whole-zone indicators; lifecycle remains visible.</small>
-        </div>}
+      )}
+
+      <div className="map-workspace">
+        <MapLeftControls
+          layerVisibility={layerVisibility}
+          onToggleLayer={handleToggleLayer}
+          basemapConfigured={basemapConfigured}
+          basemapFailed={tilesFailed}
+          zoneFilters={zoneFilters}
+          onToggleOperationalFilter={handleToggleOperationalFilter}
+          onToggleConflictFilter={handleToggleConflictFilter}
+          onClearFilters={handleClearFilters}
+          counts={counts}
+          filteredCount={visibleZones.length}
+          conflictOverlayCount={conflictOverlayCount}
+          blockedOverlayCount={blockedOverlayCount}
+          showBlockedOverlayLayer={showBlockedOverlayLayer}
+        />
+
+        <div className="map-canvas-column">
+          <div className="map-canvas-wrap">
+            <MapContainer
+              center={[MAP_DEFAULT_CENTER[0], MAP_DEFAULT_CENTER[1]]}
+              zoom={MAP_DEFAULT_ZOOM}
+              maxZoom={22}
+              zoomAnimation={false}
+              fadeAnimation={false}
+              markerZoomAnimation={false}
+              className="h-full min-h-[420px] w-full flex-1 z-0 operational-map"
+              scrollWheelZoom
+            >
+              {showBasemapTiles && <BasemapLayer onFailure={() => setTilesFailed(true)} />}
+              <MapFurniture />
+              <WorkZoneMapController
+                {...props}
+                visibleZones={visibleZones}
+                layerVisibility={layerVisibility}
+              />
+            </MapContainer>
+
+            {filtersActive && visibleZones.length === 0 && props.zones.length > 0 && (
+              <div className="map-empty-filter-notice" role="status">
+                <span>No work zones match the active filters.</span>
+                <button
+                  type="button"
+                  className="ui-button ui-button--secondary ui-button--compact"
+                  onClick={handleClearFilters}
+                >
+                  All Zones
+                </button>
+              </div>
+            )}
+
+            <MapLegendOverlay
+              layerVisibility={layerVisibility}
+              showBlockedOverlay={showBlockedOverlayLayer}
+              basemapVisible={showBasemapTiles}
+            />
+          </div>
+
+          {selected && (
+            <div className="map-selection" role="status">
+              <strong>Selected work zone</strong>
+              <span>
+                {zoneDescription(
+                  selected.properties.name,
+                  selected.properties.status,
+                  resolveZoneConflictStatus(selected, extraConflictSet) === 'CONFLICT_DETECTED',
+                  blockedSet.has(selected.id),
+                  selected.properties.conflict_status !== undefined || extraConflictSet.has(selected.id)
+                    ? resolveZoneConflictStatus(selected, extraConflictSet)
+                    : undefined,
+                )}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

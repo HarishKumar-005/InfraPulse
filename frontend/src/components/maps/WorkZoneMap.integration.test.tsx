@@ -100,4 +100,188 @@ describe('real Leaflet operational layers', () => {
     expect(container.querySelectorAll('.marker-icon')).toHaveLength(0)
     unmount()
   })
+
+  it('supports independent layer toggles, collapsible legend updates, unavailable layer honesty, and OR/AND zone filters', async () => {
+    const activeClear: WorkZoneFeature = {
+      type: 'Feature',
+      id: 'zone-active-clear',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[80.27, 13.08], [80.28, 13.08], [80.28, 13.09], [80.27, 13.08]]]],
+      },
+      properties: {
+        id: 'zone-active-clear',
+        project_id: 'project',
+        name: 'Active Clear Corridor',
+        status: 'ACTIVE',
+        suspension_reason: null,
+        conflict_status: 'NO_DETECTED_CONFLICT',
+        conflict_count: 0,
+        created_by: 'admin',
+        created_at: '',
+        updated_at: '',
+      },
+    }
+    const activeConflict: WorkZoneFeature = {
+      type: 'Feature',
+      id: 'zone-active-conflict',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[80.275, 13.082], [80.285, 13.082], [80.285, 13.092], [80.275, 13.082]]]],
+      },
+      properties: {
+        id: 'zone-active-conflict',
+        project_id: 'project',
+        name: 'Active Conflict Corridor',
+        status: 'ACTIVE',
+        suspension_reason: null,
+        conflict_status: 'CONFLICT_DETECTED',
+        conflict_count: 1,
+        created_by: 'admin',
+        created_at: '',
+        updated_at: '',
+      },
+    }
+    const draftNotAnalysed: WorkZoneFeature = {
+      type: 'Feature',
+      id: 'zone-draft-unanalysed',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[80.29, 13.09], [80.3, 13.09], [80.3, 13.1], [80.29, 13.09]]]],
+      },
+      properties: {
+        id: 'zone-draft-unanalysed',
+        project_id: 'project',
+        name: 'Draft Unanalysed Spur',
+        status: 'DRAFT',
+        suspension_reason: null,
+        conflict_status: 'NOT_ANALYSED',
+        conflict_count: 0,
+        created_by: 'admin',
+        created_at: '',
+        updated_at: '',
+      },
+    }
+
+    const fit = vi.spyOn(L.Map.prototype, 'fitBounds')
+    const { container, unmount } = render(
+      <WorkZoneMap
+        {...props}
+        zones={[activeClear, activeConflict, draftNotAnalysed]}
+        selectedZoneId={activeClear.id}
+      />,
+    )
+
+    // 3 zones: activeClear (2 paths: casing + geo), activeConflict (3 paths: casing + warning + geo), draftNotAnalysed (2 paths: casing + geo with stipple) => 7 paths
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(7),
+    )
+    const initialFits = fit.mock.calls.length
+
+    // Translucent fills and selected darker casing
+    const paths = [...container.querySelectorAll('.leaflet-overlay-pane path')]
+    expect(paths.some((p) => p.getAttribute('stroke') === '#172F3D')).toBe(true)
+    expect(paths.some((p) => (p.getAttribute('fill') ?? '').includes('-na-DRAFT-'))).toBe(true)
+
+    // Matching counts and unavailable layers note
+    expect(screen.getByText('Showing 3 of 3 zones')).toBeInTheDocument()
+    expect(screen.getByText(/Unavailable layers \(4\)/i)).toBeInTheDocument()
+    // Unavailable layers must NOT appear in the Legend
+    const legend = screen.getByRole('region', { name: 'Work-zone cartographic legend' })
+    expect(legend).not.toHaveTextContent(/Roads/i)
+    expect(legend).not.toHaveTextContent(/Utilities/i)
+    expect(legend).not.toHaveTextContent(/Infrastructure Assets/i)
+    expect(legend).not.toHaveTextContent(/Restricted Areas/i)
+
+    // Filter: Active Zones AND Conflict Detected => only activeConflict (3 paths)
+    fireEvent.click(screen.getByLabelText(/^Active Zones/i))
+    fireEvent.click(screen.getByLabelText(/^Conflict Detected/i))
+    expect(screen.getByText('Showing 1 of 3 zones')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(3),
+    )
+    // Filtering must not re-fit the map viewport
+    expect(fit).toHaveBeenCalledTimes(initialFits)
+
+    // OR within Conflict status: also check Not Analysed while Active Zones is selected => still 1 (since draftNotAnalysed is DRAFT/Inactive)
+    fireEvent.click(screen.getByLabelText(/^Not Analysed/i))
+    expect(screen.getByText('Showing 1 of 3 zones')).toBeInTheDocument()
+
+    // Add Inactive Zones (Active OR Inactive) => now 2 zones (activeConflict + draftNotAnalysed = 5 paths)
+    fireEvent.click(screen.getByLabelText(/^Inactive Zones/i))
+    expect(screen.getByText('Showing 2 of 3 zones')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(5),
+    )
+
+    // Clear filters ("All Zones") restores all 3 zones (7 paths)
+    fireEvent.click(screen.getByRole('button', { name: 'All Zones' }))
+    expect(screen.getByText('Showing 3 of 3 zones')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(7),
+    )
+
+    // Independent layer visibility: turn Conflict Overlays OFF => drops only warning overlay path (7 -> 6) and updates legend
+    fireEvent.click(screen.getByLabelText(/^Conflict Overlays/i))
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(6),
+    )
+    expect(legend).not.toHaveTextContent('Conflict detected')
+    expect(legend).toHaveTextContent('Active zone')
+
+    // Turn Work Zones OFF while Conflict Overlays is turned back ON => only conflict overlay renders (1 path)
+    fireEvent.click(screen.getByLabelText(/^Conflict Overlays/i))
+    fireEvent.click(screen.getByLabelText(/^Work Zones/i))
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(1),
+    )
+    expect(legend).toHaveTextContent('Conflict detected')
+    expect(legend).not.toHaveTextContent('Active zone')
+
+    // Turn Street Basemap OFF independently without causing basemap error
+    fireEvent.click(screen.getByLabelText(/^Street Basemap/i))
+    expect(container.querySelectorAll('img.leaflet-tile')).toHaveLength(0)
+    expect(screen.queryByText('Basemap unavailable.')).not.toBeInTheDocument()
+    expect(fit).toHaveBeenCalledTimes(initialFits)
+
+    // Collapsible panels: collapse Legend, Layers, and Zone Filters
+    fireEvent.click(screen.getByRole('button', { name: /Legend/i }))
+    expect(screen.getByRole('button', { name: /Legend/i })).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: /Layers/i }))
+    expect(screen.getByRole('button', { name: /Layers/i })).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(screen.getByRole('button', { name: /Zone Filters/i }))
+    expect(screen.getByRole('button', { name: /Zone Filters/i })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+
+    unmount()
+  })
+
+  it('allows Blocked Overlays to remain visible when Conflict Overlays is toggled off', async () => {
+    const { container, unmount } = render(
+      <WorkZoneMap
+        {...props}
+        conflictZoneIds={['zone']}
+        blockedZoneIds={['zone']}
+        showCoordinationLegend
+      />,
+    )
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(3),
+    )
+    // Initially conflict hatch takes precedence
+    expect(
+      container.querySelectorAll('.leaflet-overlay-pane path')[1].getAttribute('fill'),
+    ).toMatch(/^url\(#.+-conflict\)$/)
+
+    // Turn Conflict Overlays OFF => Blocked Overlays renders its counter-hatch instead
+    fireEvent.click(screen.getByLabelText(/^Conflict Overlays/i))
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll('.leaflet-overlay-pane path')[1].getAttribute('fill'),
+      ).toMatch(/^url\(#.+-blocked\)$/),
+    )
+    unmount()
+  })
 })

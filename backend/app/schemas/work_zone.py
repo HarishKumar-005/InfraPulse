@@ -9,6 +9,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 WorkZoneStatus = Literal["DRAFT", "ACTIVE", "SUSPENDED", "ARCHIVED"]
+ZoneConflictStatus = Literal[
+    "CONFLICT_DETECTED",
+    "NO_DETECTED_CONFLICT",
+    "NOT_ANALYSED",
+]
 MAX_GEOMETRY_VERTICES = 5000
 MAX_COORDINATE_JSON_CHARS = 512_000
 
@@ -102,6 +107,8 @@ class WorkZoneProperties(BaseModel):
     name: str
     status: WorkZoneStatus
     suspension_reason: str | None
+    conflict_status: ZoneConflictStatus = "NOT_ANALYSED"
+    conflict_count: int = 0
     created_by: uuid.UUID
     created_at: datetime
     updated_at: datetime

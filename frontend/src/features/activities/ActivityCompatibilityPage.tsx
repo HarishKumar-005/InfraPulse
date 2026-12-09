@@ -271,6 +271,9 @@ export function ActivityCompatibilityPage() {
   const invalidateRules = async () => {
     await Promise.all([
       queryClient.invalidateQueries({
+        queryKey: ['work-zones', projectId],
+      }),
+      queryClient.invalidateQueries({
         queryKey: ['activity-compatibility', projectId],
       }),
       queryClient.invalidateQueries({

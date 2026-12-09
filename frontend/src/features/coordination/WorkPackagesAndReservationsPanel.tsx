@@ -191,6 +191,7 @@ export function WorkPackagesAndReservationsPanel({
   }, [pendingAssignWp])
 
   function invalidateCoordinationQueries() {
+    void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['reservations', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['work-packages', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['work-package', projectId] })

@@ -5,10 +5,12 @@ import uuid
 from datetime import datetime
 
 from geoalchemy2 import WKBElement
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.models.reservation import Reservation
+from app.models.work_package import WorkPackage
+from app.models.work_zone import WorkZone
 
 
 class ReservationRepository:
@@ -196,6 +198,23 @@ class ReservationRepository:
         rows = list(session.scalars(stmt).unique())
         return rows, total
 
+    @staticmethod
+    def _confirmed_pair_overlap_filters(
+        r1: type[Reservation],
+        r2: type[Reservation],
+        *,
+        project_id: uuid.UUID,
+    ) -> list[ColumnElement[bool]]:
+        return [
+            r1.project_id == project_id,
+            r2.project_id == project_id,
+            r1.status == "CONFIRMED",
+            r2.status == "CONFIRMED",
+            r1.start_at < r2.end_at,
+            r2.start_at < r1.end_at,
+            func.ST_Intersects(r1.reserved_geometry, r2.reserved_geometry),
+        ]
+
     def list_confirmed_pair_overlaps(
         self,
         session: Session,
@@ -212,15 +231,11 @@ class ReservationRepository:
         r1 = aliased(Reservation)
         r2 = aliased(Reservation)
 
-        pair_filters = [
-            r1.project_id == project_id,
-            r2.project_id == project_id,
-            r1.status == "CONFIRMED",
-            r2.status == "CONFIRMED",
-            r1.start_at < r2.end_at,
-            r2.start_at < r1.end_at,
-            func.ST_Intersects(r1.reserved_geometry, r2.reserved_geometry),
-        ]
+        pair_filters = self._confirmed_pair_overlap_filters(
+            r1,
+            r2,
+            project_id=project_id,
+        )
         if canonical_activity_a_id == canonical_activity_b_id:
             pair_filters.extend(
                 [
@@ -265,3 +280,94 @@ class ReservationRepository:
         )
         rows = [(row[0], row[1]) for row in session.execute(stmt).unique().all()]
         return total_count, rows
+
+    def list_zone_ids_with_confirmed_reservations(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+    ) -> set[uuid.UUID]:
+        """Return distinct work_zone_id values holding at least one CONFIRMED reservation."""
+        rows = session.scalars(
+            select(Reservation.work_zone_id)
+            .where(
+                Reservation.project_id == project_id,
+                Reservation.status == "CONFIRMED",
+            )
+            .distinct()
+        ).all()
+        return set(rows)
+
+    def list_confirmed_overlap_activity_pairs_for_project(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+    ) -> list[tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]]:
+        """Return spatially & temporally overlapping CONFIRMED reservation pairs in a project.
+
+        Each tuple is ``(res_a_id, zone_a_id, act_a_id, res_b_id, zone_b_id, act_b_id)``.
+        """
+        r1 = aliased(Reservation)
+        r2 = aliased(Reservation)
+        pair_filters = self._confirmed_pair_overlap_filters(
+            r1,
+            r2,
+            project_id=project_id,
+        )
+        stmt = (
+            select(
+                r1.id,
+                r1.work_zone_id,
+                r1.activity_type_id,
+                r2.id,
+                r2.work_zone_id,
+                r2.activity_type_id,
+            )
+            .where(*pair_filters, r1.id < r2.id)
+            .order_by(r1.id.asc(), r2.id.asc())
+        )
+        rows = session.execute(stmt).all()
+        return [
+            (row[0], row[1], row[2], row[3], row[4], row[5])
+            for row in rows
+        ]
+
+    def list_requested_overlap_pairs_for_project(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+    ) -> list[tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]]:
+        """Return REQUESTED work packages overlapping CONFIRMED reservations in space & UTC time.
+
+        Excludes REQUESTED packages on ARCHIVED work zones.
+        Each tuple is ``(wp_id, wp_zone_id, wp_act_id, res_id, res_zone_id, res_act_id)``.
+        """
+        stmt = (
+            select(
+                WorkPackage.id,
+                WorkPackage.work_zone_id,
+                WorkPackage.activity_type_id,
+                Reservation.id,
+                Reservation.work_zone_id,
+                Reservation.activity_type_id,
+            )
+            .join(WorkZone, WorkPackage.work_zone_id == WorkZone.id)
+            .join(Reservation, Reservation.project_id == WorkPackage.project_id)
+            .where(
+                WorkPackage.project_id == project_id,
+                WorkPackage.status == "REQUESTED",
+                WorkZone.status != "ARCHIVED",
+                Reservation.status == "CONFIRMED",
+                Reservation.start_at < WorkPackage.planned_end_at,
+                Reservation.end_at > WorkPackage.planned_start_at,
+                func.ST_Intersects(Reservation.reserved_geometry, WorkZone.geometry),
+            )
+            .order_by(WorkPackage.id.asc(), Reservation.id.asc())
+        )
+        rows = session.execute(stmt).all()
+        return [
+            (row[0], row[1], row[2], row[3], row[4], row[5])
+            for row in rows
+        ]

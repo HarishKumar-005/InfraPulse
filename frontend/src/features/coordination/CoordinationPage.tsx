@@ -140,6 +140,12 @@ export function CoordinationPage() {
 
   // Conflict & blocked overlay IDs derive strictly from real zones returned by the Work Zones API
   const conflictZoneIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const z of zones) {
+      if (z.properties.conflict_status === 'CONFLICT_DETECTED') {
+        ids.add(z.id)
+      }
+    }
     const activeConflicts = latestSubmission
       ? latestSubmission.conflict_check.outcome === 'BLOCKED'
         ? latestSubmission.conflict_check.conflicts
@@ -147,10 +153,21 @@ export function CoordinationPage() {
       : latestPreview?.response.outcome === 'BLOCKED'
         ? latestPreview.response.conflicts
         : []
-    return activeConflicts
-      .map((c) => c.work_zone_id)
-      .filter((id) => availableZoneIds.has(id))
-  }, [latestSubmission, latestPreview, availableZoneIds])
+    if (activeConflicts.length > 0) {
+      const reqZoneId = latestSubmission
+        ? latestSubmission.work_package.work_zone_id
+        : latestPreview?.workZoneId
+      if (reqZoneId && availableZoneIds.has(reqZoneId)) {
+        ids.add(reqZoneId)
+      }
+      for (const c of activeConflicts) {
+        if (availableZoneIds.has(c.work_zone_id)) {
+          ids.add(c.work_zone_id)
+        }
+      }
+    }
+    return [...ids]
+  }, [zones, latestSubmission, latestPreview, availableZoneIds])
 
   const blockedZoneIds = useMemo(
     () =>
@@ -300,6 +317,7 @@ export function CoordinationPage() {
       setFocusZoneId(result.work_package.work_zone_id)
       setFocusZoneRequestKey((k) => k + 1)
     }
+    void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['work-packages', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['reservations', projectId] })
     void queryClient.invalidateQueries({

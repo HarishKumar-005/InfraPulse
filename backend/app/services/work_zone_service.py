@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections import defaultdict
 from typing import Any
 
 from fastapi import status
@@ -17,6 +18,8 @@ from app.models.project import Project
 from app.models.work_zone import WorkZone
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.reservation_repository import ReservationRepository
+from app.repositories.work_package_repository import WorkPackageRepository
 from app.repositories.work_zone_repository import (
     GeometryValidationError,
     ValidatedPostgisGeometry,
@@ -32,7 +35,12 @@ from app.schemas.work_zone import (
     WorkZoneStatus,
     WorkZoneStatusTransitionRequest,
     WorkZoneUpdateRequest,
+    ZoneConflictStatus,
     parse_bbox_query,
+)
+from app.services.activity_compatibility_service import (
+    ActivityCompatibilityService,
+    canonicalize_activity_pair,
 )
 
 ALLOWED_WORK_ZONE_TRANSITIONS: dict[str, frozenset[str]] = {
@@ -58,10 +66,20 @@ class WorkZoneService:
         zone_repo: WorkZoneRepository | None = None,
         project_repo: ProjectRepository | None = None,
         audit_repo: AuditRepository | None = None,
+        reservation_repo: ReservationRepository | None = None,
+        work_package_repo: WorkPackageRepository | None = None,
+        compatibility_service: ActivityCompatibilityService | None = None,
     ) -> None:
         self._zone_repo = zone_repo or WorkZoneRepository()
         self._project_repo = project_repo or ProjectRepository()
         self._audit_repo = audit_repo or AuditRepository()
+        self._reservation_repo = reservation_repo or ReservationRepository()
+        self._work_package_repo = work_package_repo or WorkPackageRepository()
+        self._compatibility_service = compatibility_service or ActivityCompatibilityService(
+            project_repo=self._project_repo,
+            audit_repo=self._audit_repo,
+            reservation_repo=self._reservation_repo,
+        )
 
     @staticmethod
     def _geometry_sha256(normalized_geojson: dict[str, Any]) -> str:
@@ -79,7 +97,14 @@ class WorkZoneService:
         return "DRAFT"
 
     @classmethod
-    def to_feature(cls, zone: WorkZone, geojson_dict: dict[str, Any]) -> WorkZoneFeature:
+    def to_feature(
+        cls,
+        zone: WorkZone,
+        geojson_dict: dict[str, Any],
+        *,
+        conflict_status: ZoneConflictStatus = "NOT_ANALYSED",
+        conflict_count: int = 0,
+    ) -> WorkZoneFeature:
         return WorkZoneFeature(
             id=zone.id,
             geometry=NormalizedMultiPolygonGeoJson.model_validate(geojson_dict),
@@ -89,11 +114,88 @@ class WorkZoneService:
                 name=zone.name,
                 status=cls._coerce_status(zone.status),
                 suspension_reason=zone.suspension_reason,
+                conflict_status=conflict_status,
+                conflict_count=conflict_count,
                 created_by=zone.created_by,
                 created_at=zone.created_at,
                 updated_at=zone.updated_at,
             ),
         )
+
+    def _compute_zone_conflict_statuses(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+        zone_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, tuple[ZoneConflictStatus, int]]:
+        """Derive authoritative zone-level conflict status from existing 3D conflict rules.
+
+        - Zones with active conflicting CONFIRMED reservation pairs or conflict-blocked
+          REQUESTED work packages against live CONFIRMED reservations => CONFLICT_DETECTED.
+        - Zones with at least one CONFIRMED reservation or evaluated REQUESTED package
+          and zero 3D conflicts => NO_DETECTED_CONFLICT.
+        - Zones with neither active reservations nor evaluated requests => NOT_ANALYSED.
+        """
+        if not zone_ids:
+            return {}
+
+        confirmed_zone_ids = self._reservation_repo.list_zone_ids_with_confirmed_reservations(
+            session,
+            project_id=project_id,
+        )
+        requested_zone_ids = self._work_package_repo.list_requested_zone_ids_for_project(
+            session,
+            project_id=project_id,
+        )
+
+        conflict_events_by_zone: dict[uuid.UUID, set[str]] = defaultdict(set)
+        compatibility_cache: dict[tuple[uuid.UUID, uuid.UUID], bool] = {}
+
+        def _is_compatible(act_a: uuid.UUID, act_b: uuid.UUID) -> bool:
+            key = canonicalize_activity_pair(act_a, act_b)
+            if key not in compatibility_cache:
+                resolution = self._compatibility_service.resolve_compatibility(
+                    session,
+                    project_id=project_id,
+                    activity_a_id=act_a,
+                    activity_b_id=act_b,
+                    require_active_existing=False,
+                    require_active_requested=False,
+                )
+                compatibility_cache[key] = resolution.status == "COMPATIBLE"
+            return compatibility_cache[key]
+
+        overlap_pairs = self._reservation_repo.list_confirmed_overlap_activity_pairs_for_project(
+            session,
+            project_id=project_id,
+        )
+        for res_a_id, zone_a_id, act_a_id, res_b_id, zone_b_id, act_b_id in overlap_pairs:
+            if not _is_compatible(act_a_id, act_b_id):
+                pair_token = f"res:{res_a_id}:{res_b_id}"
+                conflict_events_by_zone[zone_a_id].add(pair_token)
+                conflict_events_by_zone[zone_b_id].add(pair_token)
+
+        requested_overlaps = self._reservation_repo.list_requested_overlap_pairs_for_project(
+            session,
+            project_id=project_id,
+        )
+        for wp_id, wp_zone_id, wp_act_id, res_id, res_zone_id, res_act_id in requested_overlaps:
+            if not _is_compatible(wp_act_id, res_act_id):
+                token = f"req:{wp_id}:{res_id}"
+                conflict_events_by_zone[wp_zone_id].add(token)
+                conflict_events_by_zone[res_zone_id].add(token)
+
+        statuses: dict[uuid.UUID, tuple[ZoneConflictStatus, int]] = {}
+        for zone_id in zone_ids:
+            count = len(conflict_events_by_zone.get(zone_id, ()))
+            if count > 0:
+                statuses[zone_id] = ("CONFLICT_DETECTED", count)
+            elif zone_id in confirmed_zone_ids or zone_id in requested_zone_ids:
+                statuses[zone_id] = ("NO_DETECTED_CONFLICT", 0)
+            else:
+                statuses[zone_id] = ("NOT_ANALYSED", 0)
+        return statuses
 
     def _require_writable_project(self, session: Session, project_id: uuid.UUID) -> Project:
         project = self._project_repo.get_by_id(session, project_id)
@@ -153,8 +255,21 @@ class WorkZoneService:
             status_filter=status_filter,
             bbox=bbox,
         )
+        conflict_map = self._compute_zone_conflict_statuses(
+            session,
+            project_id=auth.project_id,
+            zone_ids=[zone.id for zone, _ in rows],
+        )
         return WorkZoneFeatureCollection(
-            features=[self.to_feature(zone, geo) for zone, geo in rows]
+            features=[
+                self.to_feature(
+                    zone,
+                    geo,
+                    conflict_status=conflict_map.get(zone.id, ("NOT_ANALYSED", 0))[0],
+                    conflict_count=conflict_map.get(zone.id, ("NOT_ANALYSED", 0))[1],
+                )
+                for zone, geo in rows
+            ]
         )
 
     def get_work_zone(
@@ -176,7 +291,18 @@ class WorkZoneService:
                 status_code=status.HTTP_404_NOT_FOUND,
             )
         zone, geo = row
-        return self.to_feature(zone, geo)
+        conflict_map = self._compute_zone_conflict_statuses(
+            session,
+            project_id=auth.project_id,
+            zone_ids=[zone.id],
+        )
+        conflict_status, conflict_count = conflict_map.get(zone.id, ("NOT_ANALYSED", 0))
+        return self.to_feature(
+            zone,
+            geo,
+            conflict_status=conflict_status,
+            conflict_count=conflict_count,
+        )
 
     def create_work_zone(
         self,
@@ -418,4 +544,15 @@ class WorkZoneService:
             session, zone_id=zone.id, project_id=auth.project_id
         )
         assert reloaded is not None
-        return self.to_feature(reloaded[0], reloaded[1])
+        conflict_map = self._compute_zone_conflict_statuses(
+            session,
+            project_id=auth.project_id,
+            zone_ids=[zone.id],
+        )
+        conflict_status, conflict_count = conflict_map.get(zone.id, ("NOT_ANALYSED", 0))
+        return self.to_feature(
+            reloaded[0],
+            reloaded[1],
+            conflict_status=conflict_status,
+            conflict_count=conflict_count,
+        )

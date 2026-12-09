@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.work_package import WorkPackage
+from app.models.work_zone import WorkZone
 
 
 class WorkPackageRepository:
@@ -109,3 +110,22 @@ class WorkPackageRepository:
         )
         rows = list(session.scalars(stmt).unique())
         return rows, total
+
+    def list_requested_zone_ids_for_project(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+    ) -> set[uuid.UUID]:
+        """Return distinct non-archived work_zone_id values with REQUESTED packages."""
+        rows = session.scalars(
+            select(WorkPackage.work_zone_id)
+            .join(WorkZone, WorkPackage.work_zone_id == WorkZone.id)
+            .where(
+                WorkPackage.project_id == project_id,
+                WorkPackage.status == "REQUESTED",
+                WorkZone.status != "ARCHIVED",
+            )
+            .distinct()
+        ).all()
+        return set(rows)

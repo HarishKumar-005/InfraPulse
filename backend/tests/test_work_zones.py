@@ -661,3 +661,342 @@ def test_lifecycle_immutability_spatial_queries_and_audit(
         "WORK_ZONE_ARCHIVED",
     ):
         assert expected in actions
+
+
+def test_work_zone_conflict_status_derives_authoritative_3d_state(
+    wz_client: TestClient,
+    wz_settings: Settings,
+    db_session: Session,
+) -> None:
+    """Verify NOT_ANALYSED, NO_DETECTED_CONFLICT, and CONFLICT_DETECTED derivation."""
+    from app.models.activity_compatibility import ActivityCompatibility
+    from app.models.activity_type import ActivityType
+    from app.models.reservation import Reservation
+
+    pa = _seed_user(
+        db_session,
+        wz_settings,
+        email=f"wz-conf-pa-{uuid.uuid4().hex[:6]}@infrapulse.example.com",
+        display_name="Conflict PA",
+    )
+    sup = _seed_user(
+        db_session,
+        wz_settings,
+        email=f"wz-conf-sup-{uuid.uuid4().hex[:6]}@infrapulse.example.com",
+        display_name="Conflict Sup",
+    )
+    outsider = _seed_user(
+        db_session,
+        wz_settings,
+        email=f"wz-conf-out-{uuid.uuid4().hex[:6]}@infrapulse.example.com",
+        display_name="Outsider",
+    )
+
+    project = _seed_project(db_session, name="Conflict Status Project", creator=pa)
+    other_project = _seed_project(db_session, name="Isolated Other Project", creator=outsider)
+    contractor = Contractor(name=f"ConfCo-{uuid.uuid4().hex[:6]}", status="ACTIVE")
+    db_session.add(contractor)
+    db_session.flush()
+
+    _assign_role(db_session, user=pa, project=project, role_code=RoleCode.PROJECT_ADMINISTRATOR)
+    _assign_role(
+        db_session,
+        user=sup,
+        project=project,
+        role_code=RoleCode.CONTRACTOR_SUPERVISOR,
+        contractor=contractor,
+    )
+    _assign_role(
+        db_session,
+        user=outsider,
+        project=other_project,
+        role_code=RoleCode.PROJECT_ADMINISTRATOR,
+    )
+
+    pa_headers = _auth_header(wz_client, email=pa.email)
+    sup_headers = _auth_header(wz_client, email=sup.email)
+    out_headers = _auth_header(wz_client, email=outsider.email)
+
+    # Create 4 zones in project:
+    # - z_draft: remains DRAFT -> NOT_ANALYSED
+    # - z_active_empty: ACTIVE with zero reservations/requests -> NOT_ANALYSED
+    # - z_a & z_b: touching ACTIVE zones with COMPATIBLE rule -> NO_DETECTED_CONFLICT
+    def _create_zone(
+        name: str, geom: dict[str, object], activate: bool = True
+    ) -> dict[str, object]:
+        r = wz_client.post(
+            f"/api/v1/projects/{project.id}/work-zones",
+            headers=pa_headers,
+            json={"name": name, "geometry": geom},
+        )
+        assert r.status_code == 201
+        feat = r.json()
+        if activate:
+            act = wz_client.patch(
+                f"/api/v1/projects/{project.id}/work-zones/{feat['id']}/status",
+                headers=pa_headers,
+                json={"status": "ACTIVE"},
+            )
+            assert act.status_code == 200
+            return act.json()  # type: ignore[no-any-return]
+        return feat  # type: ignore[no-any-return]
+
+    z_draft = _create_zone("Draft Zone", POLY_DISJOINT, activate=False)
+    z_active_empty = _create_zone("Active Unanalysed", POLY_DISJOINT, activate=True)
+    z_a = _create_zone("Zone Alpha", POLY_ALPHA, activate=True)
+    z_b = _create_zone("Zone Beta Touching", POLY_TOUCHING_EAST, activate=True)
+
+    # Initial check: all zones with no reservations/requests must be NOT_ANALYSED
+    initial_list = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert initial_list.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in initial_list.json()["features"]}
+    for zid in (z_draft["id"], z_active_empty["id"], z_a["id"], z_b["id"]):
+        assert by_id[zid]["conflict_status"] == "NOT_ANALYSED"
+        assert by_id[zid]["conflict_count"] == 0
+
+    # Configure two activities as COMPATIBLE and submit touching reservations
+    acts = list(
+        db_session.scalars(
+            select(ActivityType).where(ActivityType.is_active.is_(True)).limit(2)
+        )
+    )
+    assert len(acts) == 2
+    act_1, act_2 = acts[0], acts[1]
+    canon_a, canon_b = (
+        (act_1.id, act_2.id) if act_1.id.bytes <= act_2.id.bytes else (act_2.id, act_1.id)
+    )
+    compat_row = ActivityCompatibility(
+        project_id=project.id,
+        activity_a_id=canon_a,
+        activity_b_id=canon_b,
+        rule="COMPATIBLE",
+        reason="Compatible during test",
+        updated_by=pa.id,
+    )
+    db_session.add(compat_row)
+    db_session.commit()
+
+    start_iso = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    end_iso = (datetime.now(UTC) + timedelta(hours=4)).isoformat()
+    res1 = wz_client.post(
+        f"/api/v1/projects/{project.id}/work-packages",
+        headers=sup_headers,
+        json={
+            "title": "Alpha Package",
+            "work_zone_id": z_a["id"],
+            "activity_type_id": str(act_1.id),
+            "planned_start_at": start_iso,
+            "planned_end_at": end_iso,
+        },
+    )
+    assert res1.status_code == 201
+    res2 = wz_client.post(
+        f"/api/v1/projects/{project.id}/work-packages",
+        headers=sup_headers,
+        json={
+            "title": "Beta Touching Package",
+            "work_zone_id": z_b["id"],
+            "activity_type_id": str(act_2.id),
+            "planned_start_at": start_iso,
+            "planned_end_at": end_iso,
+        },
+    )
+    assert res2.status_code == 201
+    assert res2.json()["conflict_check"]["outcome"] == "CLEAR"
+
+    # Boundary overlap + overlapping UTC window + COMPATIBLE rule => NO_DETECTED_CONFLICT
+    compat_list = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert compat_list.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in compat_list.json()["features"]}
+    assert by_id[z_a["id"]]["conflict_status"] == "NO_DETECTED_CONFLICT"
+    assert by_id[z_b["id"]]["conflict_status"] == "NO_DETECTED_CONFLICT"
+    assert by_id[z_draft["id"]]["conflict_status"] == "NOT_ANALYSED"
+    assert by_id[z_active_empty["id"]]["conflict_status"] == "NOT_ANALYSED"
+
+    # Flip rule to INCOMPATIBLE -> both touching confirmed reservations are now CONFLICT_DETECTED
+    compat_row.rule = "INCOMPATIBLE"
+    db_session.commit()
+
+    incompat_list = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert incompat_list.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in incompat_list.json()["features"]}
+    assert by_id[z_a["id"]]["conflict_status"] == "CONFLICT_DETECTED"
+    assert by_id[z_a["id"]]["conflict_count"] == 1
+    assert by_id[z_b["id"]]["conflict_status"] == "CONFLICT_DETECTED"
+    assert by_id[z_b["id"]]["conflict_count"] == 1
+    assert by_id[z_active_empty["id"]]["conflict_status"] == "NOT_ANALYSED"
+
+    # Also verify a single zone GET matches and outsider project isolation returns 403
+    single_a = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones/{z_a['id']}",
+        headers=pa_headers,
+    )
+    assert single_a.status_code == 200
+    assert single_a.json()["properties"]["conflict_status"] == "CONFLICT_DETECTED"
+
+    assert (
+        wz_client.get(
+            f"/api/v1/projects/{project.id}/work-zones",
+            headers=out_headers,
+        ).status_code
+        == 403
+    )
+
+    # Cancel res2 reservation -> z_a returns to NO_DETECTED_CONFLICT and z_b returns to NOT_ANALYSED
+    res2_row = db_session.scalar(
+        select(Reservation).where(Reservation.work_zone_id == uuid.UUID(str(z_b["id"])))
+    )
+    assert res2_row is not None
+    res2_row.status = "CANCELLED"
+    db_session.commit()
+
+    post_cancel = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert post_cancel.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in post_cancel.json()["features"]}
+    assert by_id[z_a["id"]]["conflict_status"] == "NO_DETECTED_CONFLICT"
+    assert by_id[z_b["id"]]["conflict_status"] == "NOT_ANALYSED"
+
+    # Conflict-blocked request on z_b (REQUESTED) -> both z_a and z_b are CONFLICT_DETECTED
+    blocked_req = wz_client.post(
+        f"/api/v1/projects/{project.id}/work-packages",
+        headers=sup_headers,
+        json={
+            "title": "Blocked Touching Package",
+            "work_zone_id": z_b["id"],
+            "activity_type_id": str(act_2.id),
+            "planned_start_at": start_iso,
+            "planned_end_at": end_iso,
+        },
+    )
+    assert blocked_req.status_code == 201
+    assert blocked_req.json()["work_package"]["status"] == "REQUESTED"
+    assert blocked_req.json()["conflict_check"]["outcome"] == "BLOCKED"
+
+    after_blocked = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert after_blocked.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in after_blocked.json()["features"]}
+    assert by_id[z_a["id"]]["conflict_status"] == "CONFLICT_DETECTED"
+    assert by_id[z_b["id"]]["conflict_status"] == "CONFLICT_DETECTED"
+
+    # Fail closed: unconfigured compatibility rule still resolves to CONFLICT_DETECTED
+    db_session.delete(compat_row)
+    db_session.commit()
+    unconfigured = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert unconfigured.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in unconfigured.json()["features"]}
+    assert by_id[z_a["id"]]["conflict_status"] == "CONFLICT_DETECTED"
+    assert by_id[z_b["id"]]["conflict_status"] == "CONFLICT_DETECTED"
+
+    # Deactivated ActivityType on an active reservation/request must not raise 422
+    act_1.is_active = False
+    db_session.commit()
+    deactivated_ok = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert deactivated_ok.status_code == 200
+    act_1.is_active = True
+    db_session.commit()
+
+    # Adjacent half-open UTC intervals [t0, t1) and [t1, t2) => NO_DETECTED_CONFLICT
+    compat_incompat = ActivityCompatibility(
+        project_id=project.id,
+        activity_a_id=canon_a,
+        activity_b_id=canon_b,
+        rule="INCOMPATIBLE",
+        reason="Incompatible test",
+        updated_by=pa.id,
+    )
+    db_session.add(compat_incompat)
+    blocked_wp = db_session.scalar(
+        select(WorkPackage).where(
+            WorkPackage.project_id == project.id,
+            WorkPackage.status == "REQUESTED",
+        )
+    )
+    assert blocked_wp is not None
+    blocked_wp.status = "CANCELLED"
+    db_session.commit()
+
+    adj_start = end_iso
+    adj_end = (datetime.now(UTC) + timedelta(hours=6)).isoformat()
+    adj_res = wz_client.post(
+        f"/api/v1/projects/{project.id}/work-packages",
+        headers=sup_headers,
+        json={
+            "title": "Adjacent Touching Window Package",
+            "work_zone_id": z_b["id"],
+            "activity_type_id": str(act_2.id),
+            "planned_start_at": adj_start,
+            "planned_end_at": adj_end,
+        },
+    )
+    assert adj_res.status_code == 201
+    assert adj_res.json()["conflict_check"]["outcome"] == "CLEAR"
+
+    adjacent_list = wz_client.get(
+        f"/api/v1/projects/{project.id}/work-zones",
+        headers=pa_headers,
+    )
+    assert adjacent_list.status_code == 200
+    by_id = {f["id"]: f["properties"] for f in adjacent_list.json()["features"]}
+    assert by_id[z_a["id"]]["conflict_status"] == "NO_DETECTED_CONFLICT"
+    assert by_id[z_b["id"]]["conflict_status"] == "NO_DETECTED_CONFLICT"
+
+    # Non-admin authorised project roles (CS, FE, QI) read identical authoritative status
+    fe = _seed_user(
+        db_session,
+        wz_settings,
+        email=f"wz-conf-fe-{uuid.uuid4().hex[:6]}@infrapulse.example.com",
+        display_name="Conflict FE",
+    )
+    qi = _seed_user(
+        db_session,
+        wz_settings,
+        email=f"wz-conf-qi-{uuid.uuid4().hex[:6]}@infrapulse.example.com",
+        display_name="Conflict QI",
+    )
+    _assign_role(
+        db_session,
+        user=fe,
+        project=project,
+        role_code=RoleCode.FIELD_ENGINEER,
+        contractor=contractor,
+    )
+    _assign_role(
+        db_session,
+        user=qi,
+        project=project,
+        role_code=RoleCode.QUALITY_INSPECTOR,
+    )
+    for role_headers in (
+        sup_headers,
+        _auth_header(wz_client, email=fe.email),
+        _auth_header(wz_client, email=qi.email),
+    ):
+        role_resp = wz_client.get(
+            f"/api/v1/projects/{project.id}/work-zones",
+            headers=role_headers,
+        )
+        assert role_resp.status_code == 200
+        role_by_id = {f["id"]: f["properties"] for f in role_resp.json()["features"]}
+        assert role_by_id[z_a["id"]]["conflict_status"] == "NO_DETECTED_CONFLICT"
+        assert role_by_id[z_active_empty["id"]]["conflict_status"] == "NOT_ANALYSED"

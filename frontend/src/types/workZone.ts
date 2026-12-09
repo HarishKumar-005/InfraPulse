@@ -1,5 +1,10 @@
 export type WorkZoneStatus = 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'
 
+export type ZoneConflictStatus =
+  | 'CONFLICT_DETECTED'
+  | 'NO_DETECTED_CONFLICT'
+  | 'NOT_ANALYSED'
+
 export interface GeoJsonPolygonGeometry {
   type: 'Polygon'
   coordinates: number[][][]
@@ -18,6 +23,8 @@ export interface WorkZoneProperties {
   name: string
   status: WorkZoneStatus
   suspension_reason: string | null
+  conflict_status?: ZoneConflictStatus
+  conflict_count?: number
   created_by: string
   created_at: string
   updated_at: string

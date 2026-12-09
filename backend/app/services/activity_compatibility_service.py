@@ -324,6 +324,7 @@ class ActivityCompatibilityService:
         activity_a_id: uuid.UUID,
         activity_b_id: uuid.UUID,
         require_active_existing: bool = True,
+        require_active_requested: bool = True,
     ) -> CompatibilityResolutionResult:
         """Resolve project-specific compatibility for a pair; fail closed when unconfigured."""
         self._require_project(session, project_id)
@@ -332,7 +333,7 @@ class ActivityCompatibilityService:
             project_id=project_id,
             activity_a_id=activity_a_id,
             activity_b_id=activity_b_id,
-            require_active=True,
+            require_active=require_active_requested,
             require_active_b=require_active_existing,
         )
         rule_row = self._activity_repo.get_compatibility_rule(

@@ -1,8 +1,12 @@
-import { Alert, Badge, Button, Dialog, Input, Select, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { WorkZoneMap } from '../../components/maps/WorkZoneMap'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { Icon } from '../../components/ui/Icon'
+import { Alert, Badge, Button, Card, Dialog, Input, Select, Textarea } from '../../components/ui/Primitives'
+import { CardListSkeleton } from '../../components/ui/Skeleton'
+import { useToast } from '../../components/ui/ToastProvider'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import { workZoneApi } from '../../services/workZoneApi'
@@ -63,8 +67,10 @@ export function WorkZonesPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const isValidProjectUuid = UUID_PATTERN.test(projectId)
   const queryClient = useQueryClient()
+  const { pushToast } = useToast()
 
   const [statusFilter, setStatusFilter] = useState<WorkZoneStatus | ''>('')
+  const [zoneSearch, setZoneSearch] = useState('')
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
   const [fitRequestKey, setFitRequestKey] = useState(0)
   const [mode, setMode] = useState<'view' | 'draw-new' | 'edit-draft'>('view')
@@ -72,7 +78,6 @@ export function WorkZonesPage() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Draw-new state
   const [newZoneName, setNewZoneName] = useState('')
   const [newZoneNameError, setNewZoneNameError] = useState<string | null>(null)
   const [pendingNewGeometry, setPendingNewGeometry] = useState<GeoJsonZoneGeometry | null>(null)
@@ -80,7 +85,6 @@ export function WorkZonesPage() {
   const [newGeoJsonError, setNewGeoJsonError] = useState<string | null>(null)
   const newZoneNameRef = useRef<HTMLInputElement>(null)
 
-  // Edit-draft state
   const [editZoneName, setEditZoneName] = useState('')
   const [editZoneNameError, setEditZoneNameError] = useState<string | null>(null)
   const [editedGeometry, setEditedGeometry] = useState<GeoJsonZoneGeometry | null>(null)
@@ -89,7 +93,6 @@ export function WorkZonesPage() {
   const [editGeoJsonError, setEditGeoJsonError] = useState<string | null>(null)
   const editZoneNameRef = useRef<HTMLInputElement>(null)
 
-  // Dialogs
   const [pendingTransition, setPendingTransition] = useState<PendingTransition | null>(null)
   const [suspensionReason, setSuspensionReason] = useState('')
   const [pendingUnsavedAction, setPendingUnsavedAction] =
@@ -152,12 +155,17 @@ export function WorkZonesPage() {
       setFitRequestKey((k) => k + 1)
       setStatusNotice(`Saved draft work zone '${created.properties.name}'.`)
       void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
+      pushToast({
+        tone: 'success',
+        title: 'Draft work zone saved',
+        description: created.properties.name,
+      })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to create work zone.'
       setStatusNotice(null)
-      setActionError(
-        err instanceof ApiError ? err.message : 'Unable to create work zone.',
-      )
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Work zone save failed', description: msg })
     },
   })
 
@@ -180,12 +188,17 @@ export function WorkZonesPage() {
       setSelectedZoneId(updated.id)
       setStatusNotice(`Saved draft changes for '${updated.properties.name}'.`)
       void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
+      pushToast({
+        tone: 'success',
+        title: 'Draft boundary updated',
+        description: updated.properties.name,
+      })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to save draft work zone.'
       setStatusNotice(null)
-      setActionError(
-        err instanceof ApiError ? err.message : 'Unable to save draft work zone.',
-      )
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
@@ -208,43 +221,54 @@ export function WorkZonesPage() {
         `Work zone '${updated.properties.name}' transitioned to ${updated.properties.status}.`,
       )
       void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
+      pushToast({
+        tone: 'success',
+        title: `Zone ${updated.properties.status}`,
+        description: updated.properties.name,
+      })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to transition work-zone status.'
       setPendingTransition(null)
       setStatusNotice(null)
-      setActionError(
-        err instanceof ApiError ? err.message : 'Unable to transition work-zone status.',
-      )
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Status transition failed', description: msg })
     },
   })
 
+  const zones = useMemo(() => zonesQuery.data?.features ?? [], [zonesQuery.data])
+  const filteredDirectoryZones = useMemo(() => {
+    const q = zoneSearch.trim().toLowerCase()
+    if (!q) return zones
+    return zones.filter(
+      (z) =>
+        z.properties.name.toLowerCase().includes(q) ||
+        z.properties.status.toLowerCase().includes(q),
+    )
+  }, [zones, zoneSearch])
+
   if (!isValidProjectUuid) {
     return (
-      <section aria-labelledby="wz-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+      <section aria-labelledby="wz-invalid-heading" className="atlas-page">
+        <Card className="max-w-2xl border border-hazard-crimson-700/40 bg-hazard-crimson-100 p-6">
           <h1 id="wz-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
-          <Link
-            to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
-          >
+          <Link to="/projects" className="ui-button ui-button--secondary mt-4">
             Return to projects
           </Link>
-        </div>
+        </Card>
       </section>
     )
   }
 
   if (projectQuery.isPending || (projectQuery.isSuccess && zonesQuery.isPending)) {
     return (
-      <section aria-label="Loading geospatial work zones" className="p-4 lg:p-6">
-        <Alert
-          role="status"
-          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
-        >
-          Loading project work-zone map...
-        </Alert>
+      <section aria-label="Loading geospatial work zones" className="atlas-page">
+        <div role="status">
+          <span className="visually-hidden">Loading project work-zone map...</span>
+          <CardListSkeleton cards={2} />
+        </div>
       </section>
     )
   }
@@ -253,10 +277,10 @@ export function WorkZonesPage() {
     const err = projectQuery.error ?? zonesQuery.error
     const statusCode = err instanceof ApiError ? err.status : 0
     return (
-      <section aria-labelledby="wz-error-heading" className="p-4 lg:p-6">
+      <section aria-labelledby="wz-error-heading" className="atlas-page">
         <Alert
           role="alert"
-          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-6"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {statusCode === 403
@@ -272,18 +296,11 @@ export function WorkZonesPage() {
             {err instanceof ApiError ? err.message : 'Unable to load project work zones.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link
-              to="/projects"
-              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
-            >
+            <Link to="/projects" className="ui-button ui-button--secondary">
               Return to projects
             </Link>
             {statusCode !== 403 && statusCode !== 404 && (
-              <Button
-                type="button"
-                onClick={() => void zonesQuery.refetch()}
-                variant="primary"
-              >
+              <Button type="button" onClick={() => void zonesQuery.refetch()} variant="primary">
                 Retry
               </Button>
             )}
@@ -298,7 +315,6 @@ export function WorkZonesPage() {
   }
 
   const project = projectQuery.data
-  const zones = zonesQuery.data.features
   const effectiveSelectedId =
     selectedZoneId && zones.some((z) => z.id === selectedZoneId)
       ? selectedZoneId
@@ -436,15 +452,19 @@ export function WorkZonesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-survey-50">
-      {/* Compact geospatial workspace top bar */}
       <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
+          <Breadcrumbs
+            items={[
+              { label: 'Projects', to: '/projects' },
+              { label: project.name, to: `/projects/${project.id}` },
+              { label: 'Work Zones' },
+            ]}
+          />
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Geospatial Work Zones · {project.name}
           </p>
-          <h1 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
-            Work-Zone Boundary Map
-          </h1>
+          <h1 className="mt-0.5 text-graphite-900">Work-Zone Boundary Map</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -456,7 +476,7 @@ export function WorkZonesPage() {
               id="wz-status-filter"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as WorkZoneStatus | '')}
-              className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+              className="min-h-9 text-[13px]"
             >
               <option value="">All statuses ({zones.length})</option>
               <option value="DRAFT">DRAFT</option>
@@ -472,23 +492,18 @@ export function WorkZonesPage() {
             disabled={zones.length === 0}
             variant="secondary"
           >
-            Fit all zones
+            <Icon name="mapPin" size={14} />
+            <span>Fit all zones</span>
           </Button>
 
           {canManageZones && mode === 'view' && (
-            <Button
-              type="button"
-              onClick={beginDrawNew}
-              variant="primary"
-            >
-              Draw new draft zone
+            <Button type="button" onClick={beginDrawNew} variant="primary">
+              <Icon name="plus" size={14} />
+              <span>Draw new draft zone</span>
             </Button>
           )}
 
-          <Link
-            to={`/projects/${project.id}`}
-            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
-          >
+          <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
             Back to project
           </Link>
         </div>
@@ -497,47 +512,48 @@ export function WorkZonesPage() {
       {project.status === 'ARCHIVED' && (
         <Alert
           role="status"
-          className="border-b border-line-300 bg-survey-50 px-4 py-2 text-[13px] text-graphite-700"
+          className="border-b border-line-200 bg-survey-50 px-6 py-2.5 text-[13px] text-graphite-700"
         >
           Archived project read-only mode: work zones can be inspected on the map, but creation,
           editing, and lifecycle changes are locked.
         </Alert>
       )}
 
-      {/* Map canvas + side inspector split */}
       <div className="zones-layout">
-        <div className="relative flex min-h-[420px] min-w-0 flex-1 flex-col">
-          <WorkZoneMap
-            zones={zones}
-            selectedZoneId={effectiveSelectedId}
-            onSelectZone={handleSelectZone}
-            mode={mode}
-            pendingNewGeometry={pendingNewGeometry}
-            editingZone={mode === 'edit-draft' ? selectedZone : null}
-            fitRequestKey={fitRequestKey}
-            onDraftGeometryCaptured={(geo) => {
-              setPendingNewGeometry(geo)
-              setNewGeoJsonText(JSON.stringify(geo))
-              setNewGeoJsonError(null)
-              setStatusNotice('Polygon captured. Enter a work-zone name and save draft.')
-            }}
-            onEditedGeometryChange={(geo) => {
-              setEditedGeometry(geo)
-              setEditingDirty(true)
-              setEditGeoJsonText(JSON.stringify(geo))
-              setEditGeoJsonError(null)
-            }}
-          />
+        <div className="relative flex min-h-[440px] min-w-0 flex-1 flex-col p-4">
+          <Card className="flex min-h-[420px] min-w-0 flex-1 flex-col overflow-hidden border border-line-300 bg-drafting-0">
+            <WorkZoneMap
+              zones={zones}
+              selectedZoneId={effectiveSelectedId}
+              onSelectZone={handleSelectZone}
+              mode={mode}
+              pendingNewGeometry={pendingNewGeometry}
+              editingZone={mode === 'edit-draft' ? selectedZone : null}
+              fitRequestKey={fitRequestKey}
+              onDraftGeometryCaptured={(geo) => {
+                setPendingNewGeometry(geo)
+                setNewGeoJsonText(JSON.stringify(geo))
+                setNewGeoJsonError(null)
+                setStatusNotice('Polygon captured. Enter a work-zone name and save draft.')
+              }}
+              onEditedGeometryChange={(geo) => {
+                setEditedGeometry(geo)
+                setEditingDirty(true)
+                setEditGeoJsonText(JSON.stringify(geo))
+                setEditGeoJsonError(null)
+              }}
+            />
+          </Card>
         </div>
 
         <aside
           aria-label="Work-zone inspector and controls"
-          className="zone-inspector flex w-full min-w-0 shrink-0 flex-col gap-4 border-t border-line-300 bg-drafting-0 p-5"
+          className="zone-inspector flex w-full min-w-0 shrink-0 flex-col gap-4 border-t border-line-200 bg-drafting-0 p-5"
         >
           {statusNotice && (
             <Alert
               role="status"
-              className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+              className="border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
             >
               {statusNotice}
             </Alert>
@@ -546,7 +562,7 @@ export function WorkZonesPage() {
           {actionError && (
             <Alert
               role="alert"
-              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              className="border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
               {actionError}
             </Alert>
@@ -560,14 +576,10 @@ export function WorkZonesPage() {
               className="space-y-3 rounded-control border border-survey-blue-700 bg-survey-50 p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 id="draw-zone-heading" className="text-[16px] font-semibold text-graphite-900">
+                <h2 id="draw-zone-heading" className="text-[15px] font-semibold text-graphite-900">
                   Create Draft Work Zone
                 </h2>
-                <Button
-                  type="button"
-                  onClick={handleCancelWorkMode}
-                  variant="secondary"
-                >
+                <Button type="button" onClick={handleCancelWorkMode} variant="secondary">
                   Cancel
                 </Button>
               </div>
@@ -599,7 +611,7 @@ export function WorkZonesPage() {
                   }}
                   aria-invalid={newZoneNameError ? 'true' : 'false'}
                   aria-describedby={newZoneNameError ? 'new-wz-name-error' : undefined}
-                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block w-full"
                 />
                 {newZoneNameError && (
                   <p id="new-wz-name-error" className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -630,7 +642,7 @@ export function WorkZonesPage() {
                         // Validated explicitly on submit
                       }
                     }}
-                    className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 p-2 font-mono text-[12px] text-graphite-900"
+                    className="mt-1 block w-full font-mono text-[12px]"
                   />
                 </div>
               </details>
@@ -644,7 +656,8 @@ export function WorkZonesPage() {
               <Button
                 type="submit"
                 disabled={createMutation.isPending}
-                variant="primary" className="w-full"
+                variant="primary"
+                className="w-full"
               >
                 {createMutation.isPending ? 'Saving draft zone...' : 'Save draft zone'}
               </Button>
@@ -659,14 +672,10 @@ export function WorkZonesPage() {
               className="space-y-3 rounded-control border border-survey-blue-700 bg-survey-50 p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 id="edit-zone-heading" className="text-[16px] font-semibold text-graphite-900">
+                <h2 id="edit-zone-heading" className="text-[15px] font-semibold text-graphite-900">
                   Edit DRAFT Boundary
                 </h2>
-                <Button
-                  type="button"
-                  onClick={handleCancelWorkMode}
-                  variant="secondary"
-                >
+                <Button type="button" onClick={handleCancelWorkMode} variant="secondary">
                   Cancel edit
                 </Button>
               </div>
@@ -697,7 +706,7 @@ export function WorkZonesPage() {
                     if (editZoneNameError) setEditZoneNameError(null)
                   }}
                   aria-invalid={editZoneNameError ? 'true' : 'false'}
-                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block w-full"
                 />
                 {editZoneNameError && (
                   <p className="mt-1 text-[12px] text-hazard-crimson-700">{editZoneNameError}</p>
@@ -723,7 +732,7 @@ export function WorkZonesPage() {
                       // Validated cleanly on submit
                     }
                   }}
-                  className="mt-2 block w-full rounded-control border border-line-300 bg-drafting-0 p-2 font-mono text-[12px] text-graphite-900"
+                  className="mt-2 block w-full font-mono text-[12px]"
                 />
               </details>
 
@@ -736,7 +745,8 @@ export function WorkZonesPage() {
               <Button
                 type="submit"
                 disabled={updateMutation.isPending}
-                variant="primary" className="w-full"
+                variant="primary"
+                className="w-full"
               >
                 {updateMutation.isPending ? 'Saving changes...' : 'Save geometry'}
               </Button>
@@ -745,34 +755,49 @@ export function WorkZonesPage() {
 
           {/* Zone directory list */}
           <div>
-            <h2 className="text-[14px] font-semibold uppercase tracking-wide text-graphite-700">
-              Project Work Zones ({zones.length})
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[13px] font-bold uppercase tracking-wider text-graphite-700">
+                Project Work Zones ({zones.length})
+              </h2>
+            </div>
+
+            {zones.length > 3 && (
+              <div className="relative mt-2">
+                <Input
+                  type="search"
+                  aria-label="Filter zone directory"
+                  value={zoneSearch}
+                  onChange={(e) => setZoneSearch(e.target.value)}
+                  placeholder="Search zone name..."
+                  className="w-full pl-8 text-[12.5px]"
+                />
+                <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-graphite-500">
+                  <Icon name="search" size={13} />
+                </span>
+              </div>
+            )}
+
             {zones.length === 0 ? (
-              <div className="mt-2 rounded-control border border-line-200 bg-survey-50 p-3 text-[13px] text-graphite-700">
+              <div className="mt-2 rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
                 No persisted work zones match this filter yet.
               </div>
             ) : (
-              <ul className="mt-2 space-y-1.5" aria-label="Work-zone directory">
-                {zones.map((z) => {
+              <ul className="mt-2.5 max-h-[300px] space-y-1.5 overflow-y-auto pr-1" aria-label="Work-zone directory">
+                {filteredDirectoryZones.map((z) => {
                   const selected = z.id === effectiveSelectedId
                   return (
                     <li key={z.id}>
                       <Button
                         type="button"
                         onClick={() => handleSelectZone(z.id)}
-                        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left text-[13px] ${
+                        className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-control border px-3 py-2 text-left text-[13px] ${
                           selected
                             ? 'border-survey-blue-700 bg-survey-blue-100 text-graphite-900'
                             : 'border-line-200 bg-drafting-0 text-graphite-900 hover:bg-survey-50'
                         }`}
                       >
-                        <span className="truncate font-medium">{z.properties.name}</span>
-                        <Badge
-                          className={`shrink-0 rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadgeClasses(
-                            z.properties.status,
-                          )}`}
-                        >
+                        <span className="truncate font-semibold">{z.properties.name}</span>
+                        <Badge className={`shrink-0 border ${statusBadgeClasses(z.properties.status)}`}>
                           {z.properties.status}
                         </Badge>
                       </Button>
@@ -785,21 +810,17 @@ export function WorkZonesPage() {
 
           {/* Selected zone detail inspector */}
           {selectedZone && mode === 'view' && (
-            <div className="rounded-control border border-line-300 bg-survey-50 p-3.5">
+            <div className="rounded-control border border-line-300 bg-survey-50 p-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
                     Selected Work Zone
                   </p>
-                  <h3 className="text-[16px] font-semibold text-graphite-900">
+                  <h3 className="mt-0.5 text-[16px] font-semibold text-graphite-900">
                     {selectedZone.properties.name}
                   </h3>
                 </div>
-                <Badge
-                  className={`rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadgeClasses(
-                    selectedZone.properties.status,
-                  )}`}
-                >
+                <Badge className={`border ${statusBadgeClasses(selectedZone.properties.status)}`}>
                   {selectedZone.properties.status}
                 </Badge>
               </div>
@@ -827,14 +848,14 @@ export function WorkZonesPage() {
                 )}
                 <div>
                   <dt className="font-semibold text-graphite-700">Updated (IST)</dt>
-                  <dd className="tabular-nums-mono text-graphite-700">
+                  <dd className="tabular-nums-mono text-graphite-500">
                     {formatAppDateTime(selectedZone.properties.updated_at)}
                   </dd>
                 </div>
               </dl>
 
               {selectedZone.properties.status !== 'DRAFT' && (
-                <p className="mt-3 rounded-control border border-line-200 bg-drafting-0 px-2.5 py-2 text-[12px] text-graphite-700">
+                <p className="mt-3 rounded-control border border-line-200 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-700">
                   {selectedZone.properties.status === 'ACTIVE'
                     ? 'Active work-zone geometry is immutable. Archive this zone and create a new draft to change boundaries.'
                     : selectedZone.properties.status === 'SUSPENDED'
@@ -871,7 +892,8 @@ export function WorkZonesPage() {
                       onClick={() =>
                         setPendingTransition({ zone: selectedZone, targetStatus: 'SUSPENDED' })
                       }
-                      variant="secondary" className="text-fault-rust-700"
+                      variant="secondary"
+                      className="text-fault-rust-700"
                     >
                       Suspend zone
                     </Button>
@@ -903,7 +925,6 @@ export function WorkZonesPage() {
         </aside>
       </div>
 
-      {/* Native <dialog> for lifecycle confirmation */}
       <Dialog
         ref={transitionDialogRef}
         aria-labelledby="wz-transition-dialog-title"
@@ -912,7 +933,7 @@ export function WorkZonesPage() {
           setPendingTransition(null)
           setSuspensionReason('')
         }}
-        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md"
       >
         {pendingTransition && (
           <div>
@@ -944,7 +965,7 @@ export function WorkZonesPage() {
                   maxLength={1000}
                   value={suspensionReason}
                   onChange={(e) => setSuspensionReason(e.target.value)}
-                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block w-full"
                 />
               </div>
             )}
@@ -965,13 +986,14 @@ export function WorkZonesPage() {
                 type="button"
                 disabled={transitionMutation.isPending}
                 onClick={() => transitionMutation.mutate(pendingTransition)}
-                className={`inline-flex min-h-11 items-center rounded-control border px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60 ${
-                  pendingTransition.targetStatus === 'ARCHIVED'
-                    ? 'border-hazard-crimson-700 bg-hazard-crimson-700'
-                    : pendingTransition.targetStatus === 'SUSPENDED'
-                      ? 'border-fault-rust-700 bg-fault-rust-700'
-                      : 'border-survey-blue-700 bg-survey-blue-700'
-                }`}
+                variant={
+                  pendingTransition.targetStatus === 'ARCHIVED' ? 'danger' : 'primary'
+                }
+                className={
+                  pendingTransition.targetStatus === 'SUSPENDED'
+                    ? 'border-fault-rust-700 bg-fault-rust-700 text-drafting-0'
+                    : ''
+                }
               >
                 {transitionMutation.isPending
                   ? 'Updating...'
@@ -982,7 +1004,6 @@ export function WorkZonesPage() {
         )}
       </Dialog>
 
-      {/* Native <dialog> guarding unsaved geometry edits */}
       <Dialog
         ref={unsavedDialogRef}
         aria-labelledby="wz-unsaved-dialog-title"
@@ -990,7 +1011,7 @@ export function WorkZonesPage() {
           e.preventDefault()
           setPendingUnsavedAction(null)
         }}
-        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md"
       >
         {pendingUnsavedAction && (
           <div>
@@ -1013,11 +1034,7 @@ export function WorkZonesPage() {
               >
                 Keep editing
               </Button>
-              <Button
-                type="button"
-                onClick={confirmUnsavedDiscard}
-                variant="danger"
-              >
+              <Button type="button" onClick={confirmUnsavedDiscard} variant="danger">
                 Discard changes
               </Button>
             </div>

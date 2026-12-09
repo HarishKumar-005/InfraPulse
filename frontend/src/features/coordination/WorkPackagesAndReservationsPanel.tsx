@@ -688,7 +688,7 @@ export function WorkPackagesAndReservationsPanel({
                           <div className="font-medium text-graphite-900">{wp.contractor_name}</div>
                           <div className="text-[12px] text-graphite-700">{wp.work_zone_name}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
-                            <span className="font-semibold text-graphite-600">Engineer:</span>
+                            <span className="font-semibold text-graphite-500">Engineer:</span>
                             {wp.assigned_engineer_id ? (
                               <span className="font-medium text-graphite-900">
                                 {wp.assigned_engineer_name ?? wp.assigned_engineer_id}
@@ -1184,7 +1184,7 @@ export function WorkPackagesAndReservationsPanel({
                     </option>
                   ))}
                 </Select>
-                <p id={`${baseId}-assign-engineer-help`} className="mt-1 text-[12px] text-graphite-600">
+                <p id={`${baseId}-assign-engineer-help`} className="mt-1 text-[12px] text-graphite-500">
                   {assignableEngineersLoading
                     ? 'Loading eligible Field Engineers...'
                     : assignableEngineersError != null

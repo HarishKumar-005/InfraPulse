@@ -1055,7 +1055,7 @@ export function HumanInspectionPanel({
             setConfirmOpen(false)
           }
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-record border border-graphite-900 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-md border-graphite-900 p-4 text-graphite-900"
       >
         <h2 id={confirmDialogTitleId} className="text-[16px] font-semibold text-graphite-900">
           Confirm Quality Inspection Decision
@@ -1132,7 +1132,7 @@ export function HumanInspectionPanel({
           e.preventDefault()
           setFullViewOpen(false)
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-3xl rounded-record border border-line-300 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-3xl p-4 text-graphite-900"
       >
         {activeSlide && (
           <div className="flex flex-col gap-3">

@@ -1,7 +1,19 @@
-import { Alert, Badge, Button, Card, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { Icon, type IconName } from '../../components/ui/Icon'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  Input,
+  Textarea,
+} from '../../components/ui/Primitives'
+import { CardListSkeleton } from '../../components/ui/Skeleton'
+import { useToast } from '../../components/ui/ToastProvider'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectDetailResponse } from '../../types/project'
@@ -21,6 +33,7 @@ function EditProjectForm({
   onSaved,
   onRequestArchive,
 }: EditProjectFormProps) {
+  const { pushToast } = useToast()
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
   const [nameError, setNameError] = useState<string | null>(null)
@@ -37,11 +50,16 @@ function EditProjectForm({
       setNameError(null)
       setFormError(null)
       onSaved(updated)
+      pushToast({
+        tone: 'success',
+        title: 'Project details saved',
+        description: `Updated metadata for ${updated.name}.`,
+      })
     },
     onError: (err: unknown) => {
-      setFormError(
-        err instanceof ApiError ? err.message : 'Unable to update project metadata.',
-      )
+      const msg = err instanceof ApiError ? err.message : 'Unable to update project metadata.'
+      setFormError(msg)
+      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
@@ -69,22 +87,18 @@ function EditProjectForm({
   }
 
   return (
-    <Card className="rounded-record border border-line-300 bg-drafting-0 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-200 pb-3">
+    <Card className="border border-line-300 bg-drafting-0 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-200 pb-4">
         <div>
-          <h2 id="edit-project-heading" className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+          <h2 id="edit-project-heading" className="text-graphite-900">
             Project Administration
           </h2>
-          <p className="text-[13px] text-graphite-700">
+          <p className="mt-0.5 text-[13px] text-graphite-700">
             Update permitted project metadata or initiate safe archival.
           </p>
         </div>
 
-        <Button
-          type="button"
-          onClick={onRequestArchive}
-          variant="danger-outline"
-        >
+        <Button type="button" onClick={onRequestArchive} variant="danger-outline">
           Archive project
         </Button>
       </div>
@@ -92,7 +106,7 @@ function EditProjectForm({
       {formError && (
         <Alert
           role="alert"
-          className="mt-4 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="mt-4 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
         >
           {formError}
         </Alert>
@@ -128,7 +142,7 @@ function EditProjectForm({
             }}
             aria-invalid={nameError ? 'true' : 'false'}
             aria-describedby={nameError ? 'project-name-error' : undefined}
-            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+            className="mt-1 block w-full"
           />
           {nameError && (
             <p id="project-name-error" className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -151,15 +165,11 @@ function EditProjectForm({
             maxLength={2000}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+            className="mt-1 block w-full"
           />
         </div>
 
-        <Button
-          type="submit"
-          disabled={updateMutation.isPending}
-          variant="primary"
-        >
+        <Button type="submit" disabled={updateMutation.isPending} variant="primary">
           {updateMutation.isPending ? 'Saving changes...' : 'Save project details'}
         </Button>
       </form>
@@ -171,6 +181,7 @@ export function ProjectDetailPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const isValidProjectUuid = UUID_PATTERN.test(projectId)
   const queryClient = useQueryClient()
+  const { pushToast } = useToast()
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -213,43 +224,43 @@ export function ProjectDetailPage() {
       setStatusMessage(`Archived project '${updated.name}'.`)
       queryClient.setQueryData(['project', projectId], updated)
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
+      pushToast({
+        tone: 'info',
+        title: 'Project archived',
+        description: `${updated.name} is now in read-only archival mode.`,
+      })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to archive project.'
       setArchiveConfirmOpen(false)
       setStatusMessage(null)
-      setActionError(
-        err instanceof ApiError ? err.message : 'Unable to archive project.',
-      )
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Archive blocked', description: msg })
     },
   })
 
   if (!isValidProjectUuid) {
     return (
-      <section aria-labelledby="project-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+      <section aria-labelledby="project-invalid-heading" className="atlas-page">
+        <Card className="max-w-2xl border border-hazard-crimson-700 bg-hazard-crimson-100 p-6">
           <h1 id="project-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
-          <Link
-            to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
-          >
+          <Link to="/projects" className="ui-button ui-button--secondary mt-4">
             Return to projects
           </Link>
-        </div>
+        </Card>
       </section>
     )
   }
 
   if (projectQuery.isPending) {
     return (
-      <section aria-label="Loading project" className="p-4 lg:p-6">
-        <Alert
-          role="status"
-          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
-        >
-          Loading project details...
-        </Alert>
+      <section aria-label="Loading project" className="atlas-page">
+        <div role="status">
+          <span className="visually-hidden">Loading project details...</span>
+          <CardListSkeleton cards={3} />
+        </div>
       </section>
     )
   }
@@ -258,10 +269,10 @@ export function ProjectDetailPage() {
     const err = projectQuery.error
     const statusCode = err instanceof ApiError ? err.status : 0
     return (
-      <section aria-labelledby="project-error-heading" className="p-4 lg:p-6">
+      <section aria-labelledby="project-error-heading" className="atlas-page">
         <Alert
           role="alert"
-          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-6"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {statusCode === 403
@@ -276,10 +287,7 @@ export function ProjectDetailPage() {
           <p className="mt-2 text-[14px] text-graphite-700">
             {err instanceof ApiError ? err.message : 'Unable to load project.'}
           </p>
-          <Link
-            to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
-          >
+          <Link to="/projects" className="ui-button ui-button--secondary mt-4">
             Return to projects
           </Link>
         </Alert>
@@ -297,107 +305,171 @@ export function ProjectDetailPage() {
     project.my_permissions.includes('work_package:read') ||
     project.my_permissions.includes('reservation:read')
 
+  const tools: Array<{
+    to: string
+    label: string
+    description: string
+    icon: IconName
+    primary?: boolean
+  }> = [
+    ...(canReadCoordination
+      ? [
+          {
+            to: `/projects/${project.id}/coordination`,
+            label: 'Coordination workspace',
+            description: '3D conflicts, dependencies, evidence & inspection',
+            icon: 'sliders' as const,
+            primary: true,
+          },
+        ]
+      : []),
+    ...(canReadWorkZones
+      ? [
+          {
+            to: `/projects/${project.id}/work-zones`,
+            label: 'Work zones map',
+            description: 'PostGIS boundary polygons & lifecycle state',
+            icon: 'map' as const,
+          },
+        ]
+      : []),
+    ...(canReadContractors
+      ? [
+          {
+            to: `/projects/${project.id}/contractors`,
+            label: 'Contractor roster',
+            description: 'Manage participating contractors & contacts',
+            icon: 'building' as const,
+          },
+        ]
+      : []),
+    ...(canManageMemberships
+      ? [
+          {
+            to: `/projects/${project.id}/members`,
+            label: 'Manage memberships',
+            description: 'Assign official roles & contractor bindings',
+            icon: 'users' as const,
+          },
+        ]
+      : []),
+    {
+      to: `/projects/${project.id}/activities`,
+      label: 'Activity compatibility',
+      description: 'Configure symmetric activity conflict rules',
+      icon: 'layers' as const,
+    },
+    {
+      to: `/projects/${project.id}/checklists`,
+      label: 'Activity checklists',
+      description: 'Required evidence photo templates & overrides',
+      icon: 'clipboardCheck' as const,
+    },
+    ...(canReadAudit
+      ? [
+          {
+            to: `/projects/${project.id}/audit`,
+            label: 'Audit trail',
+            description: 'Immutable append-only history ledger',
+            icon: 'history' as const,
+          },
+        ]
+      : []),
+    {
+      to: '/projects',
+      label: 'All projects',
+      description: 'Return to authorised project directory',
+      icon: 'projects' as const,
+    },
+  ]
+
   return (
     <section
       aria-labelledby="project-detail-heading"
       className="atlas-page flex flex-1 flex-col"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+        <div className="min-w-0">
+          <Breadcrumbs
+            items={[
+              { label: 'Work-Zone Map', to: '/' },
+              { label: 'Projects', to: '/projects' },
+              { label: project.name },
+            ]}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
               Project Overview
             </span>
             {project.status === 'ACTIVE' ? (
-              <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
+              <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
                 ACTIVE
               </Badge>
             ) : (
-              <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
+              <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
                 ARCHIVED
               </Badge>
             )}
+            <Badge className="border border-line-300 bg-drafting-0 tabular-nums-mono text-graphite-700">
+              {project.my_role_code}
+            </Badge>
           </div>
-          <h1
-            id="project-detail-heading"
-            className="mt-1 text-[26px] leading-[34px] font-semibold text-graphite-900"
-          >
+          <h1 id="project-detail-heading" className="mt-1 text-graphite-900">
             {project.name}
           </h1>
           <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
             PROJECT ID: {project.id}
           </p>
         </div>
-
       </header>
+
       <nav className="project-tools" aria-label="Project tools">
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to="/projects"
-            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
-          >
-            All projects
-          </Link>
-          {canReadCoordination && (
+        <div>
+          {tools.map((tool) => (
             <Link
-              to={`/projects/${project.id}/coordination`}
-              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-3 text-[13px] font-semibold text-drafting-0 hover:opacity-95"
+              key={tool.to}
+              to={tool.to}
+              className={`flex items-center justify-between gap-3 rounded-record border p-4 transition-colors ${
+                tool.primary
+                  ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0 hover:bg-[#1B4B61]'
+                  : 'border-line-300 bg-drafting-0 text-graphite-900 hover:bg-survey-50'
+              }`}
             >
-              Coordination workspace
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-control ${
+                    tool.primary
+                      ? 'bg-[#1B4B61] text-drafting-0'
+                      : 'bg-survey-blue-100 text-survey-blue-700'
+                  }`}
+                >
+                  <Icon name={tool.icon} size={18} />
+                </span>
+                <div className="min-w-0">
+                  <span className="block text-[14px] font-semibold">{tool.label}</span>
+                  <span
+                    className={`mt-0.5 block text-[12px] leading-[18px] ${
+                      tool.primary ? 'text-navigation-muted' : 'text-graphite-700'
+                    }`}
+                  >
+                    {tool.description}
+                  </span>
+                </div>
+              </div>
+              <Icon
+                name="arrow"
+                size={16}
+                className={`shrink-0 ${tool.primary ? 'text-drafting-0' : 'text-graphite-500'}`}
+              />
             </Link>
-          )}
-          {canReadWorkZones && (
-            <Link
-              to={`/projects/${project.id}/work-zones`}
-              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[13px] font-semibold text-survey-blue-700 hover:opacity-95"
-            >
-              Work zones map
-            </Link>
-          )}
-          {canReadContractors && (
-            <Link
-              to={`/projects/${project.id}/contractors`}
-              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[13px] font-semibold text-survey-blue-700 hover:opacity-95"
-            >
-              Contractor roster
-            </Link>
-          )}
-          {canManageMemberships && (
-            <Link
-              to={`/projects/${project.id}/members`}
-              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
-            >
-              Manage memberships
-            </Link>
-          )}
-          <Link
-            to={`/projects/${project.id}/activities`}
-            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
-          >
-            Activity compatibility
-          </Link>
-          <Link
-            to={`/projects/${project.id}/checklists`}
-            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
-          >
-            Activity checklists
-          </Link>
-          {canReadAudit && (
-            <Link
-              to={`/projects/${project.id}/audit`}
-              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[13px] font-semibold text-survey-blue-700 hover:opacity-95"
-            >
-              Audit trail
-            </Link>
-          )}
+          ))}
         </div>
       </nav>
-
 
       {statusMessage && (
         <Alert
           role="status"
-          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="border border-survey-blue-700 bg-survey-blue-100 px-3.5 py-2.5 text-[13px] text-survey-blue-700"
         >
           {statusMessage}
         </Alert>
@@ -406,23 +478,21 @@ export function ProjectDetailPage() {
       {actionError && (
         <Alert
           role="alert"
-          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="border border-hazard-crimson-700 bg-hazard-crimson-100 px-3.5 py-2.5 text-[13px] text-hazard-crimson-700"
         >
           {actionError}
         </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="rounded-record border border-line-300 bg-drafting-0 p-5">
-          <h2 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
-            Programme Metadata &amp; Scope
-          </h2>
+        <Card className="border border-line-300 bg-drafting-0 p-6">
+          <h2 className="text-graphite-900">Programme Metadata &amp; Scope</h2>
 
-          <p className="mt-2 text-[14px] text-graphite-700">
+          <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
             {project.description || 'No project description recorded.'}
           </p>
 
-          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-control border border-line-200 bg-survey-50 p-3 text-[13px] sm:grid-cols-2">
+          <dl className="mt-4 grid grid-cols-1 gap-3 rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] sm:grid-cols-2">
             <div>
               <dt className="text-[12px] font-semibold text-graphite-700">Your Project Role</dt>
               <dd className="mt-0.5 tabular-nums-mono text-graphite-900">{project.my_role_code}</dd>
@@ -478,15 +548,15 @@ export function ProjectDetailPage() {
         )}
 
         {project.status === 'ARCHIVED' && (
-          <div className="rounded-record border border-line-300 bg-survey-50 p-5">
+          <Card className="border border-line-300 bg-survey-50 p-6">
             <h2 className="text-[16px] font-semibold text-graphite-900">
               Archived Read-Only State
             </h2>
-            <p className="mt-2 text-[14px] text-graphite-700">
+            <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
               This project is archived. Historical memberships, contractor associations, and
               operational audit records remain readable while configuration mutations are locked.
             </p>
-          </div>
+          </Card>
         )}
       </div>
 
@@ -497,7 +567,7 @@ export function ProjectDetailPage() {
           e.preventDefault()
           setArchiveConfirmOpen(false)
         }}
-        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md"
       >
         {archiveConfirmOpen && (
           <div>
@@ -507,7 +577,7 @@ export function ProjectDetailPage() {
             >
               Archive Project?
             </h1>
-            <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
+            <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
               Archiving <strong>{project.name}</strong> transitions the project to read-only
               status while preserving all historical memberships, contractor associations, work
               records, and audit events. Archiving succeeds only when no open work packages or

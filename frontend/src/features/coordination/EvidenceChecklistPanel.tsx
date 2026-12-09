@@ -391,7 +391,7 @@ export function EvidenceChecklistPanel({
                   className={[
                     'rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold',
                     item.overrides_global
-                      ? 'border-signal-amber-700 bg-signal-amber-100 text-signal-amber-700'
+                      ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
                       : item.scope === 'PROJECT'
                         ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
                         : 'border-line-300 bg-drafting-0 text-graphite-700',
@@ -787,7 +787,7 @@ export function EvidenceChecklistPanel({
           e.preventDefault()
           closeViewerModal()
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-2xl rounded-record border border-line-300 bg-drafting-0 p-0 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-2xl p-0 text-graphite-900"
       >
         {viewerItem && (
           <div className="flex flex-col gap-3 p-4">
@@ -857,7 +857,7 @@ export function EvidenceChecklistPanel({
             setReopenDialogOpen(false)
           }
         }}
-        className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-record border border-hazard-crimson-700 bg-drafting-0 p-4 text-graphite-900 shadow-lg"
+        className="m-auto w-[calc(100vw-2rem)] max-w-md border-hazard-crimson-700 p-4 text-graphite-900"
       >
         <h2 id={reopenDialogTitleId} className="text-[16px] font-semibold text-graphite-900">
           Confirm Reopen for Rework

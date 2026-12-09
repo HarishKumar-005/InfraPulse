@@ -1,92 +1,680 @@
-# InfraPulse — Infrastructure Atlas
+# InfraPulse --- Infrastructure Atlas Design System
 
-Version 2 · Authoritative presentation specification · Phase 4 — Week 4
+**Version:** 3.0\
+**Status:** Proposed UI/UX implementation specification\
+**Supersedes:** Version 2 --- Phase 4, Week 4\
+**Product direction:** Infrastructure Atlas
 
-## 1. Product and direction
-InfraPulse is an operational atlas: locate work, coordinate reservations, understand blockers, collect evidence, and record accountable human inspection. Geography and work records are complementary working surfaces. No invented metrics, projects, dates, service-health indicators or permissions may populate the interface.
+------------------------------------------------------------------------
 
-Three directions were considered: a sparse survey instrument (precise but abbreviated navigation is difficult); a construction dispatch board (scannable but makes geography secondary); and an infrastructure atlas (persistent labelled navigation, geography and readable records). The atlas is selected: ink-blue navigation, limestone canvas, white records, deliberate typography and numbered workflow sections. Space and alignment establish hierarchy. No gradients, glass, glow, decorative charts or novelty animation.
+## 1. Purpose and design principles
 
-Research consulted on 2026-12-05:
-- [ArcGIS Field Maps](https://doc.esri.com/en/arcgis-field-maps/latest/use-maps/quick-reference.html): map and contextual panel, forms and attachments beside selected assets. Adopt adjacency without adding tracking/offline features.
-- [Procore observations](https://support.procore.com/products/online/user-guide/project-level/observations): linked photos and inspection follow-through. Adopt explicit record context without adding workflows.
-- [Autodesk issues demonstration](https://www.youtube.com/watch?v=u4DqViR-AAU): reference for record browsing and detail; do not copy its interface or add issue management.
+InfraPulse is an operational atlas for locating work, coordinating
+reservations, understanding blockers, collecting evidence, and recording
+accountable human inspection.
 
-## 2. Semantic colour tokens
-CSS custom properties in frontend/src/index.css define rendering values. Existing Tailwind aliases remain supported and map to the new palette.
+Geography and work records are complementary working surfaces. The
+interface must help users understand the current operational context
+without inventing metrics, projects, dates, service-health indicators,
+AI outcomes, or permissions.
 
-| Alias | Value | Meaning |
-|---|---|---|
-| paper-100 | #F4F5F3 | Canvas |
-| drafting-0 | #FFFFFF | Work records and forms |
-| survey-50 | #EAEDEB | Metadata and table headers |
-| graphite-900 | #202E37 | Primary text |
-| graphite-700 | #52616A | Secondary text |
-| graphite-500 | #5D6C74 | Readable muted text and draft boundaries |
-| line-300 | #BEC8CA | Controls and outlines |
-| line-200 | #DFE5E5 | Dividers |
-| navigation | #172F3D | Navigation and sign-in introduction |
-| navigation-muted | #BBCBD3 | Secondary text on navigation |
-| survey-blue-700 / 100 | #245D78 / #E7F0F5 | Actions, selection, active geometry |
-| hazard-crimson-700 / 100 | #A12E40 / #FBECEF | Conflict, error, rework, destructive actions |
-| approval-pine-700 / 100 | #226344 / #E9F4EC | Persisted human ACCEPTED only |
-| advisory-indigo-700 / 100 | #56538A / #EFEEF8 | AI advice only |
-| fault-rust-700 / 100 | #994619 / #FFF0E5 | Processing failure, suspension, readiness warning |
+The design must be:
 
-Use dark semantic text on its tint or white on the dark colour. Pair every status with text, geometry with patterns. Green is exclusively human acceptance, never saving, reservations or uploads. FAILED, disabled and PENDING AI never imply a clean result. Muted text must remain readable without opacity reductions.
+-   **Simple:** remove visual clutter and unnecessary decoration.
+-   **Clean:** use consistent alignment, spacing, grouping, and
+    hierarchy.
+-   **Elegant:** use restrained colour, precise typography, and
+    deliberate whitespace.
+-   **Interactive:** provide clear feedback for actions, selections,
+    filters, and navigation.
+-   **Trustworthy:** distinguish actual persisted records, workflow
+    states, AI advice, and human decisions.
+-   **Accessible:** support keyboard use, readable contrast, touch
+    targets, and reduced motion.
+-   **Responsive:** work at desktop, tablet, and mobile widths without
+    hiding important content.
 
-## 3. Typography
-Retain IBM Plex Sans and IBM Plex Mono with Segoe UI/system and Consolas fallbacks. No new font dependency. Sans headings: 600 weight, -0.025em tracking. Body 14/22px; page title 30/38px desktop and 26/34px mobile; section title 18/26px; record title 16/24px. Labels and metadata minimum 12/18px. Buttons 13/20px, 600. IDs, coordinates, checksums and times use Mono/tabular numerals and wrap safely. Short overlines may be uppercase; paragraphs must not be.
+Use the visual quality of modern enterprise products such as Linear and
+Stripe as general inspiration, without copying their interfaces.
 
-## 4. Layout and spacing
-Scale: 4,8,12,16,20,24,32,40,48,64px. Desktop navigation 216px, reducing to 184px below 1200px. Below 1024px use labelled horizontal navigation. Header at least 64px. Content always min-width:0. Page padding 32px desktop,24px tablet,16px mobile. Administrative pages max-width 1440px centred; maps and coordination use available width. Sections have 24px gaps, records 16px. Lists occupy the larger column, forms the smaller; stack below 1200px. Actions belong beside relevant headings or in form footers. No arbitrary KPI row.
+### Avoid
 
-## 5. Surfaces and dimensions
-Use 1px borders. Radius tokens: controls 6px, records 10px, dialogs 12px, badges 4px. Shadow only dialogs/temporary controls: 0 16px 48px rgb(23 47 61 / 18%). White records, quiet inset metadata, at most two nested bordered containers. No blur. Numbered section markers orient workflows; they do not encode domain state.
+-   Gradients, glassmorphism, blur, glow, and neon effects.
+-   Decorative charts or arbitrary KPI rows.
+-   Excessive shadows, oversized cards, and novelty animation.
+-   Unnecessary nested containers.
+-   Fake sample data, invented statuses, or non-functional controls.
+-   Visual treatments that imply approval, persistence, or system health
+    when those states are not supported by the data.
 
-## 6. Navigation
-Persistent destinations: Work-Zone Map, Projects, Operator Profile. Line icons plus visible labels; no unexplained three-letter codes. Preserve URLs and accessible destination names. Header shows actual signed-in operator and timezone, not sample projects/schedules. Project pages own actual API-backed context. Project detail retains permission-gated links for zones, coordination, contractors, members and audit. No unsupported global actions.
+Whitespace, alignment, typography, and meaningful grouping establish
+hierarchy.
 
-## 7. Controls and forms
-Shared native-element primitives live in components/ui. Button variants: primary, secondary, danger, quiet. Preserve type/ref/disabled/pending/events; default shared buttons to type=button. Minimum height 40px desktop,44px below 1024px. Inputs/selects/textareas: 1px border,6px radius,white,12px horizontal padding. Labels above, errors/help below. Invalid fields use danger outlines and aria-describedby. Placeholders never replace labels. Checkbox/radio labels give 44px touch targets. Mutation controls stay disabled during requests. Never alter payloads for visual changes.
+------------------------------------------------------------------------
 
-## 8. Tables and filters
-Clear captions, quiet sticky headers,14px body,row separators and hover emphasis. Selection has pale blue and an inset rule. Preserve captions, scope and every data-label. Existing 720px container queries transform rows into labelled records regardless of viewport. Keep all data/actions and bounded keyboard-focusable scrolling. Filters sit beside lists. Empty states explain absence and available actions without fake data.
+## 2. Product information architecture
 
-## 9. Dialogs and notices
-Native dialogs retain showModal/close guards and cancel handlers. Shared Dialog adds styling without owning lifecycle. Max-height calc(100dvh - 32px), width bounded to calc(100vw - 32px), internal scrolling. Ink backdrop 48%, no blur. Preserve autofocus and return focus. Confirmations identify record and consequence. role=alert for failures; role=status for completion/loading. Use blue, not approval green, for ordinary success. Keep errors near actions with safe recovery text.
+Preserve the existing application routes, destination names, and
+permission rules.
 
-## 10. Workflow states
-Keep exact backend vocabulary and existing text prefixes. REQUESTED/DRAFT/CANCELLED neutral; RESERVED/READY_TO_START/IN_PROGRESS/EVIDENCE_PENDING/UNDER_INSPECTION blue; BLOCKED/REWORK_REQUIRED danger; ACCEPTED human green. CONFIRMED reservation means held space/time, not quality approval. Archived records are read-only. Badges are small rectangles with meaningful text, never dots alone.
+Persistent primary destinations:
 
-## 11. Maps
-Preserve Leaflet/Geoman and leafletGlobal import order. Empty map: Chennai 13.0827,80.2707,zoom 12; persisted geometry determines fitting. Explicit 420px minimum map height and min-h-0/min-w-0 flex constraints. Read CSS colours through a helper with fixed test fallbacks. Preserve GeoJSON alternatives, drawing/editing, fit actions and cleanup.
+1.  **Work-Zone Map**
+2.  **Projects**
+3.  **Operator Profile**
 
-Basemap: CARTO Positron raster (`light_all`), configured by environment, with linked OSM and CARTO attribution. A dedicated browser basemap key is public in the built application: restrict it in CARTO to the exact deployment domains, use a separate local-development key, and never use a privileged platform key. Free tier only; no automatic paid upgrade, bulk fetching or background prefetch. Missing credentials or tile errors leave a neutral canvas, status notice outside the map, operational geometry and controls intact. Failed requests stop until explicit Retry basemap. Never silently switch to another provider. See docs/reports/map-ux/CONFIGURATION.md.
+Project detail pages retain permission-gated links for existing areas
+such as zones, coordination, contractors, members, and audit.
 
-Separate native imagery zoom from operational map zoom: request raster tiles only through z18; allow map zoom through z22 using Leaflet overzoom. Enlarged raster imagery adds no new detail; vector zone coordinates remain unchanged. Do not request z19/z20 tiles merely because the map can zoom further.
+Navigation requirements:
 
-Lifecycle is always its own layer: DRAFT slate #52616A,3px,dash 8 5,10% same-colour fill; ACTIVE blue #245D78,3px solid,14% fill; SUSPENDED rust #994619,3px,dash 6 3 1 3,12% fill; ARCHIVED grey #5D6C74,2px,dash 2 4,4% fill. Selected lifecycle strokes become 5px with white casing beneath. Hover adds 1px without recentering. Selected geometry renders last. Green is never used for map lifecycle.
+-   Desktop: persistent ink-blue sidebar.
+-   Sidebar width: 216px; reduce to 184px below 1200px.
+-   Below 1024px: use labelled horizontal navigation.
+-   Use line icons with visible labels; never rely on unexplained
+    abbreviations.
+-   Clearly indicate the active destination.
+-   Header minimum height: 64px.
+-   Show the actual signed-in operator and timezone.
+-   Do not display sample projects, schedules, or unsupported global
+    actions.
+-   Preserve accessible destination names and all existing URLs.
 
-Operational overlays do not replace lifecycle: Conflicting Work Zone uses a wider crimson dotted outline and sparse diagonal hatch; Blocked package uses graphite dash-dot and opposite diagonal hatch. Conflict hatch takes precedence when both flags apply, but both text indicators remain. These refer to the whole existing zone, not an exact intersection or a new lifecycle state. Casing and overlays are noninteractive and pmIgnore; only the original geometry participates in selection/editing. Tooltips use text nodes, never unescaped feature HTML.
+------------------------------------------------------------------------
 
-Drawing uses explicit blue 3px paths and dashed 2px hints. Vertices have white centres,3px blue borders,18px visible diameter within 28px hit areas (32px on touch); midpoint insertion handles are square,14px and fully opaque. Invalid drawing uses crimson. Editing is temporary, not a lifecycle.
+## 3. Semantic colour system
 
-Legend sits outside the canvas, with separate Zone states and Operational overlays groups, exact SVG dash samples and minimum 12px text. Selection information and basemap errors also sit outside geometry. Zoom controls are 44px, metric scale visible, attribution wraps. Preserve initial fit padding32/maxZoom17 and explicit zone-focus padding44/maxZoom17. Zoom, marker and tile-fade animations are disabled; fit actions are immediate, avoiding pending zoom transitions on route teardown. ResizeObserver invalidates size without resetting the user viewport; selection alone does not fit. Clean up observers, controls, patterns, groups and listeners on unmount.
+Define CSS custom properties in `frontend/src/index.css`. Keep existing
+Tailwind aliases supported and map them to these values.
 
-## 12. Coordination
-Main column: geographic context and package index. Workbench: request, readiness and evidence, with actual selected package context. Stack at narrower desktop sizes instead of crushing the map/table. Section jump links reduce scrolling without unmounting state. Conflict diagnostics retain three numbered spatial/time/activity dimensions and exact operational headings. Preview remains advisory/unpersisted. Never imply a blocked reservation exists.
+  -----------------------------------------------------------------------
+  Token / alias           Value                   Meaning
+  ----------------------- ----------------------- -----------------------
+  `paper-100`             `#F4F5F3`               Main canvas
 
-## 13. Evidence, AI and human inspection
-Evidence records prioritise requirement,filename,status and upload metadata. View original images with object-fit:contain on dark neutral canvas; no cropping. Preserve authorised retrieval/error states and checklist completeness. Human review is a separate solid-bordered ledger with inspector authority, reasons and original permission checks.
+  `drafting-0`            `#FFFFFF`               Records and forms
 
-AI is a dashed indigo region labelled AI ADVISORY — NON-BINDING. The implemented product reports screening unavailable; preserve this honest state and do not implement the deferred backend model. Future FAILED must show SCREENING FAILED — NO VALID AI RESULT in rust. PENDING means waiting; completed zero detections still does not mean human acceptance.
+  `survey-50`             `#EAEDEB`               Metadata and table
+                                                  headers
 
-## 14. Audit and time
-Keep AUDIT HISTORY — APPEND ONLY. Vertical rule, chronological cards, actor/role,action,entity,request ID and safe details. Filters above, pagination below. No edit/delete actions; inspection timeline remains read-only. Display through existing Asia/Kolkata helpers; preserve UTC serialization/date boundaries and historical timestamps.
+  `graphite-900`          `#202E37`               Primary text
 
-## 15. Responsive, accessibility and motion
-Verify 1440px,768px,390px. Below 1024px: horizontal navigation,stacked forms,44px controls,16px text inputs to avoid mobile zoom. Map controls stack below canvas with existing collapse behaviour. No fixed overlays covering geometry/content. Long identifiers wrap; flex/grid children min-width:0. Fix width rather than hiding overflow. Focus:3px primary,3px offset; pale outline on dark navigation. Skip link visible on focus. Respect reduced motion; only 120ms colour transitions. Preserve headings,labels,alerts,status,keyboard controls,accessible names and native focus trapping.
+  `graphite-700`          `#52616A`               Secondary text
 
-## 16. Verification
-Each meaningful slice runs typecheck,lint,full Vitest and build. No weakened tests. Final diff checks handlers,permissions,query keys and payloads. Verify actual navigation,map fitting/drawing,selection,dialogs,evidence,filters and role boundaries with authenticated sessions. Record screenshots and blockers honestly; mocked tests are not live role checks. Backend,models,API services,auth,timezone and geographic defaults remain unchanged.
+  `graphite-500`          `#5D6C74`               Readable muted text and
+                                                  draft boundaries
+
+  `line-300`              `#BEC8CA`               Control outlines
+
+  `line-200`              `#DFE5E5`               Dividers
+
+  `navigation`            `#172F3D`               Navigation and sign-in
+                                                  introduction
+
+  `navigation-muted`      `#BBCBD3`               Secondary navigation
+                                                  text
+
+  `survey-blue-700`       `#245D78`               Actions and active
+                                                  geometry
+
+  `survey-blue-100`       `#E7F0F5`               Selection tint
+
+  `hazard-crimson-700`    `#A12E40`               Conflict, error,
+                                                  rework, destructive
+                                                  actions
+
+  `hazard-crimson-100`    `#FBECEF`               Error tint
+
+  `approval-pine-700`     `#226344`               Persisted human
+                                                  ACCEPTED only
+
+  `approval-pine-100`     `#E9F4EC`               Human acceptance tint
+
+  `advisory-indigo-700`   `#56538A`               AI advice only
+
+  `advisory-indigo-100`   `#EFEEF8`               AI advisory tint
+
+  `fault-rust-700`        `#994619`               Processing failure,
+                                                  suspension, readiness
+                                                  warning
+
+  `fault-rust-100`        `#FFF0E5`               Warning tint
+  -----------------------------------------------------------------------
+
+### Colour rules
+
+-   Use dark semantic text on tinted surfaces or white text on the
+    corresponding dark colour.
+-   Maintain readable contrast; do not reduce opacity to create muted
+    text.
+-   Pair every status with visible text.
+-   Use patterns as well as colour for map geometry distinctions.
+-   Green is exclusively for persisted human acceptance. Never use it
+    for saving, reservations, uploads, or generic success.
+-   Use blue, not approval green, for ordinary successful actions.
+-   AI advice is indigo and must never look like human approval.
+-   FAILED, disabled, and PENDING AI states must never imply a clean
+    result.
+
+------------------------------------------------------------------------
+
+## 4. Typography
+
+Retain the existing IBM Plex Sans and IBM Plex Mono fonts, with Segoe
+UI/system and Consolas fallbacks. Do not add a new font dependency.
+
+  Element               Typography
+  --------------------- -------------------------
+  Desktop page title    30px / 38px
+  Mobile page title     26px / 34px
+  Section title         18px / 26px
+  Record title          16px / 24px
+  Body                  14px / 22px
+  Labels and metadata   Minimum 12px / 18px
+  Buttons               13px / 20px, weight 600
+
+Additional rules:
+
+-   Sans headings use weight 600 and `-0.025em` letter spacing.
+-   Use IBM Plex Mono for IDs, coordinates, checksums, and timestamps.
+-   Use tabular numerals where appropriate.
+-   Long identifiers must wrap safely.
+-   Uppercase is reserved for short overlines and explicit system
+    labels; paragraphs must use normal sentence case.
+
+------------------------------------------------------------------------
+
+## 5. Layout, spacing, and surfaces
+
+### Spacing scale
+
+Use a consistent spacing scale:
+
+`4, 8, 12, 16, 20, 24, 32, 40, 48, 64px`
+
+### Page layout
+
+-   Desktop page padding: 32px.
+-   Tablet page padding: 24px.
+-   Mobile page padding: 16px.
+-   Administrative pages: maximum width 1440px, centred.
+-   Maps and coordination workspaces: use available width.
+-   Sections: 24px vertical gaps.
+-   Records: 16px gaps.
+-   Lists occupy the larger column and forms the smaller column.
+-   Stack columns below 1200px.
+-   Put actions beside the relevant heading or in the form footer.
+-   Every flex/grid child must allow shrinking with `min-width: 0`.
+
+### Surfaces
+
+-   Use 1px borders.
+-   Control radius: 6px.
+-   Record radius: 10px.
+-   Dialog radius: 12px.
+-   Badge radius: 4px.
+-   Use shadows only for dialogs and temporary controls:
+    `0 16px 48px rgb(23 47 61 / 18%)`.
+-   Use white records and quiet inset metadata.
+-   Allow at most two nested bordered containers.
+-   No blur or glass effects.
+-   Numbered section markers orient workflows; they do not encode domain
+    state.
+
+------------------------------------------------------------------------
+
+## 6. Shared controls and forms
+
+Shared native-element primitives live in `components/ui`.
+
+### Buttons
+
+Variants:
+
+-   Primary
+-   Secondary
+-   Danger
+-   Quiet
+
+Requirements:
+
+-   Preserve `type`, `ref`, `disabled`, pending state, and event
+    handlers.
+-   Default shared buttons to `type="button"`.
+-   Minimum height: 40px desktop and 44px below 1024px.
+-   Provide visible hover, active, disabled, pending, and keyboard-focus
+    states.
+-   Do not create decorative buttons that have no action.
+
+### Inputs
+
+-   Native input, select, and textarea elements.
+-   1px border, 6px radius, white background, 12px horizontal padding.
+-   Labels above controls.
+-   Help and error text below controls.
+-   Placeholders never replace labels.
+-   Invalid fields use danger outlines and `aria-describedby`.
+-   Mutation controls remain disabled while requests are pending.
+-   Checkbox and radio labels have 44px touch targets.
+-   Preserve existing payloads and validation behaviour.
+
+### Dialogs
+
+-   Keep native dialog `showModal()` and `close()` guards and cancel
+    handlers.
+-   Shared Dialog adds styling but does not own lifecycle.
+-   Maximum height: `calc(100dvh - 32px)`.
+-   Width: bounded by `calc(100vw - 32px)`.
+-   Use internal scrolling.
+-   Backdrop: ink at 48%, without blur.
+-   Preserve autofocus and return focus.
+-   Confirmations must identify the affected record and consequence.
+-   Use `role="alert"` for failures and `role="status"` for
+    completion/loading.
+-   Place errors near the relevant action with safe recovery guidance.
+
+------------------------------------------------------------------------
+
+## 7. Tables, lists, and filters
+
+-   Use clear captions and quiet sticky headers.
+-   Table body text: 14px.
+-   Use row separators and restrained hover emphasis.
+-   Selected rows use pale blue and an inset rule.
+-   Preserve captions, scope, and every `data-label`.
+-   Existing 720px container queries must transform rows into labelled
+    records regardless of viewport.
+-   Keep all data and actions available.
+-   Scrolling regions must be bounded and keyboard-focusable.
+-   Place filters beside the lists they control.
+-   Empty states explain why content is absent and what actions are
+    available.
+-   Never populate empty states with fabricated records.
+
+------------------------------------------------------------------------
+
+## 8. Workflow states and status badges
+
+Keep exact backend vocabulary and existing text prefixes.
+
+  State                Visual treatment
+  -------------------- ------------------
+  `REQUESTED`          Neutral
+  `DRAFT`              Neutral
+  `CANCELLED`          Neutral
+  `RESERVED`           Blue
+  `READY_TO_START`     Blue
+  `IN_PROGRESS`        Blue
+  `EVIDENCE_PENDING`   Blue
+  `UNDER_INSPECTION`   Blue
+  `BLOCKED`            Danger
+  `REWORK_REQUIRED`    Danger
+  `ACCEPTED`           Human green only
+
+Additional rules:
+
+-   `CONFIRMED` reservation means a space/time is held; it does not mean
+    quality approval.
+-   Archived records are read-only.
+-   Badges are small rectangles with meaningful text.
+-   Never use dots alone to communicate status.
+-   Do not rename, merge, or reinterpret backend states.
+
+------------------------------------------------------------------------
+
+## 9. Work-Zone Map
+
+The map is a core operational surface and must remain a real interactive
+map.
+
+### Map foundation
+
+-   Preserve Leaflet and Geoman.
+-   Preserve `leafletGlobal` import order.
+-   Empty map initial centre: Chennai `13.0827, 80.2707`, zoom 12.
+-   Persisted geometry determines map fitting.
+-   Minimum map height: 420px.
+-   Preserve `min-h-0` and `min-w-0` flex constraints.
+-   Read CSS colours through a helper with fixed test fallbacks.
+-   Preserve GeoJSON alternatives, drawing/editing, fit actions, and
+    cleanup.
+
+### Basemap
+
+-   CARTO Positron raster (`light_all`).
+-   Configure through environment variables.
+-   Include linked OpenStreetMap and CARTO attribution.
+-   Browser basemap key is public in the built application: restrict it
+    to exact deployment domains.
+-   Use a separate local-development key.
+-   Never use a privileged platform key.
+-   Free tier only; no automatic paid upgrade, bulk fetching, or
+    background prefetch.
+-   If credentials are missing or tiles fail, leave a neutral canvas
+    with a status notice outside the map. Keep operational geometry and
+    controls intact.
+-   Failed requests stop until the user explicitly retries the basemap.
+-   Never silently switch providers.
+-   Follow `docs/reports/map-ux/CONFIGURATION.md`.
+
+### Zoom behaviour
+
+-   Request raster tiles only through zoom 18.
+-   Allow map zoom through 22 using Leaflet overzoom.
+-   Enlarged raster imagery adds no new detail.
+-   Do not request z19/z20 tiles simply because the map can zoom
+    further.
+-   Preserve initial fit padding 32 / maxZoom 17.
+-   Preserve explicit zone-focus padding 44 / maxZoom 17.
+-   Disable zoom, marker, and tile-fade animations.
+-   Fit actions are immediate to avoid pending zoom transitions on route
+    teardown.
+
+### Zone lifecycle styling
+
+Lifecycle is always its own visual layer.
+
+  Lifecycle   Style
+  ----------- --------------------------------------------------------
+  DRAFT       Slate `#52616A`, 3px, dash `8 5`, 10% same-colour fill
+  ACTIVE      Blue `#245D78`, 3px solid, 14% fill
+  SUSPENDED   Rust `#994619`, 3px, dash `6 3 1 3`, 12% fill
+  ARCHIVED    Grey `#5D6C74`, 2px, dash `2 4`, 4% fill
+
+Selected lifecycle strokes become 5px with white casing beneath. Hover
+adds 1px without recentering. Selected geometry renders last. Green is
+never used for map lifecycle.
+
+### Operational overlays
+
+Operational overlays do not replace lifecycle:
+
+-   Conflicting Work Zone: wider crimson dotted outline and sparse
+    diagonal hatch.
+-   Blocked package: graphite dash-dot and opposite diagonal hatch.
+-   Conflict hatch takes precedence if both flags apply, but both text
+    indicators remain.
+-   These overlays refer to the whole existing zone, not an exact
+    intersection or a new lifecycle state.
+-   Casing and overlays are noninteractive and `pmIgnore`.
+-   Only original geometry participates in selection/editing.
+-   Tooltips use text nodes, never unescaped feature HTML.
+
+### Drawing and editing
+
+-   Drawing uses explicit blue 3px paths and dashed 2px hints.
+-   Vertices: white centres, 3px blue borders, 18px visible diameter
+    within 28px hit areas; 32px on touch.
+-   Midpoint insertion handles: square, 14px, fully opaque.
+-   Invalid drawing uses crimson.
+-   Editing is temporary and is not a lifecycle state.
+
+### Map controls and legend
+
+-   Legend sits outside the canvas.
+-   Separate groups: **Zone states** and **Operational overlays**.
+-   Use exact SVG dash samples and minimum 12px text.
+-   Selection information and basemap errors sit outside map geometry.
+-   Zoom controls are 44px.
+-   Metric scale remains visible.
+-   Attribution wraps safely.
+-   ResizeObserver invalidates size without resetting the user's
+    viewport.
+-   Selection alone does not fit the map.
+-   Clean up observers, controls, patterns, groups, and listeners on
+    unmount.
+
+------------------------------------------------------------------------
+
+## 10. Projects and project detail
+
+Make project browsing and detail pages easy to scan.
+
+-   Use clean project listings and clearly structured project
+    information.
+-   Keep project identity and metadata readable.
+-   Use the existing backend status vocabulary.
+-   Align actions consistently.
+-   Keep project detail navigation permission-gated.
+-   Preserve all API-backed data and existing workflows.
+-   Do not invent sample projects, dates, progress, or metrics.
+
+------------------------------------------------------------------------
+
+## 11. Coordination workspace
+
+Follow the established operational layout:
+
+-   **Main column:** geographic context and package index.
+-   **Workbench:** request, readiness, and evidence, using the actual
+    selected package context.
+-   Stack sections at narrower desktop sizes instead of squeezing the
+    map or table.
+-   Section jump links reduce scrolling without unmounting state.
+-   Conflict diagnostics retain the three numbered spatial/time/activity
+    dimensions and exact operational headings.
+-   Preview remains advisory and unpersisted.
+-   Never imply that a blocked reservation exists.
+
+------------------------------------------------------------------------
+
+## 12. Evidence, AI advisory, and human inspection
+
+### Evidence
+
+Prioritise:
+
+1.  Requirement.
+2.  Filename.
+3.  Status.
+4.  Upload metadata.
+
+Preserve authorised retrieval and error states. Show checklist
+completeness. View original images using `object-fit: contain` on a dark
+neutral canvas; never crop evidence.
+
+### AI advisory
+
+-   Use a dashed indigo region.
+-   Label exactly: **AI ADVISORY --- NON-BINDING**.
+-   The implemented product currently reports screening unavailable.
+    Preserve this honest state.
+-   Do not implement the deferred backend model.
+-   A future `FAILED` state must show: **SCREENING FAILED --- NO VALID
+    AI RESULT** in rust.
+-   `PENDING` means waiting.
+-   Completed zero detections still do not mean human acceptance.
+-   AI advice must remain visually separate from human inspection and
+    acceptance.
+
+### Human inspection
+
+-   Use a separate solid-bordered ledger.
+-   Show inspector authority, reasons, and original permission checks.
+-   Preserve the distinction between human decisions and AI
+    recommendations.
+
+------------------------------------------------------------------------
+
+## 13. Audit history and time
+
+Keep the heading:
+
+**AUDIT HISTORY --- APPEND ONLY**
+
+Use a chronological vertical timeline with:
+
+-   Actor and role.
+-   Action.
+-   Entity.
+-   Request ID.
+-   Safe details.
+-   Timestamp.
+
+Place filters above and pagination below. Audit records are read-only;
+do not add edit/delete actions. The inspection timeline also remains
+read-only.
+
+Display times using existing Asia/Kolkata helpers. Preserve UTC
+serialization, date boundaries, and historical timestamps.
+
+------------------------------------------------------------------------
+
+## 14. Responsive behaviour and accessibility
+
+Verify at:
+
+-   Desktop: 1440px.
+-   Tablet: 768px.
+-   Mobile: 390px.
+
+Below 1024px:
+
+-   Use horizontal navigation.
+-   Stack forms.
+-   Use 44px controls.
+-   Use 16px text inputs to avoid mobile browser zoom.
+
+Additional requirements:
+
+-   Map controls stack below the canvas with existing collapse
+    behaviour.
+-   No fixed overlays may cover geometry or content.
+-   Long identifiers wrap safely.
+-   Flex/grid children use `min-width: 0`.
+-   Fix widths and layout rather than hiding overflow.
+-   Focus indicator: 3px primary with 3px offset.
+-   Use a pale focus outline on dark navigation.
+-   Provide a skip link visible on focus.
+-   Preserve headings, labels, alerts, status announcements, keyboard
+    controls, accessible names, and native focus trapping.
+-   Respect `prefers-reduced-motion`.
+-   Use only 120ms colour transitions.
+-   Do not animate map zoom, markers, or tile fades.
+
+------------------------------------------------------------------------
+
+## 15. Interaction and motion principles
+
+Interactions should be noticeable, predictable, and restrained.
+
+Use:
+
+-   Clear hover and focus states.
+-   Immediate button feedback.
+-   Functional filters and selections.
+-   Accessible dropdowns and dialogs.
+-   Helpful tooltips.
+-   Loading, empty, and error states.
+-   Clear success and failure notifications.
+-   Existing application navigation and action handlers.
+
+Motion rules:
+
+-   Only 120ms colour transitions.
+-   No decorative page-transition animations.
+-   No animated counters or fabricated live indicators.
+-   No map zoom, marker, or tile-fade animation.
+-   Respect reduced-motion preferences.
+
+Every visible interactive control must perform its real intended action.
+Never add a control solely for appearance.
+
+------------------------------------------------------------------------
+
+## 16. Technical preservation requirements
+
+This is a UI/UX refinement, not a backend redevelopment.
+
+Do not modify:
+
+-   Backend logic.
+-   Database models or migrations.
+-   API endpoints or payload structures.
+-   Authentication or authorization.
+-   Role and permission boundaries.
+-   Existing routes.
+-   Existing state management and query keys.
+-   Map geometry, GeoJSON behaviour, or geographic defaults.
+-   Workflow vocabulary and business rules.
+-   Evidence retrieval and access controls.
+-   Human inspection logic.
+-   Audit history semantics.
+-   Timezone conversion and UTC serialization.
+-   Basemap provider, tile limits, or configuration rules.
+
+Reuse existing components, utilities, and dependencies wherever
+possible. Do not add unnecessary dependencies.
+
+Never replace real backend data with dummy data. Never weaken tests to
+make the redesign pass.
+
+------------------------------------------------------------------------
+
+## 17. Implementation sequence
+
+Implement the redesign in small, reviewable slices:
+
+1.  Inspect the complete frontend and existing design implementation.
+2.  Identify all routes, pages, shared components, and current
+    inconsistencies.
+3.  Establish semantic tokens and shared typography, spacing, and
+    surface rules.
+4.  Refine shared navigation, headers, buttons, inputs, tables, badges,
+    and dialogs.
+5.  Redesign the Work-Zone Map.
+6.  Redesign Projects and project detail pages.
+7.  Refine the Coordination workspace.
+8.  Refine Evidence, AI Advisory, and Human Inspection.
+9.  Refine Audit History and Operator Profile.
+10. Verify tablet and mobile layouts.
+11. Run typecheck, lint, full Vitest, and production build.
+12. Review the final diff for changes to handlers, permissions, query
+    keys, and payloads.
+
+Do not stop after redesigning the dashboard or one page.
+
+------------------------------------------------------------------------
+
+## 18. Verification and completion criteria
+
+For every meaningful implementation slice, run:
+
+-   Typecheck.
+-   Lint.
+-   Full Vitest suite.
+-   Production build.
+
+Verify actual behaviour for:
+
+-   Navigation and route access.
+-   Map fitting, drawing, editing, and selection.
+-   Map layer ordering and legend.
+-   Dialog open/close and focus return.
+-   Evidence retrieval and error states.
+-   Filters, tables, and pagination.
+-   Coordination and reservation states.
+-   Human inspection and role boundaries.
+-   Audit read-only behaviour.
+-   Responsive layouts at all three target widths.
+
+Record screenshots and blockers honestly. Mocked tests are not live role
+checks.
+
+### Final acceptance criteria
+
+The redesign is complete only when:
+
+-   Every existing page follows one coherent design system.
+-   The interface is simple, clean, elegant, and easy to use.
+-   The map remains fully operational.
+-   Interactive controls work and provide clear feedback.
+-   Responsive layouts preserve all important information.
+-   Accessibility and reduced-motion requirements are respected.
+-   Existing APIs, business logic, permissions, and data remain intact.
+-   All required checks pass, with any remaining blockers documented.
+
+**Final instruction:** Implement the changes directly in the existing
+codebase. Do not return only suggestions, mockups, or screenshots. At
+completion, provide a concise summary of modified pages/components,
+verification results, and any unresolved issues.

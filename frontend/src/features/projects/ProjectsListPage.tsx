@@ -1,8 +1,10 @@
-import { Alert, Badge, Button, Card, Select, Table } from '../../components/ui/Primitives'
-import { Icon } from '../../components/ui/Icon'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { Icon } from '../../components/ui/Icon'
+import { Alert, Badge, Button, Card, Input, Select, Table } from '../../components/ui/Primitives'
+import { TableSkeleton } from '../../components/ui/Skeleton'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
@@ -12,6 +14,7 @@ import { formatAppDateTime } from '../../utils/dateTime'
 export function ProjectsListPage() {
   const { user } = useAuth()
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | ''>('')
+  const [searchTerm, setSearchTerm] = useState('')
 
   const projectsQuery = useQuery({
     queryKey: ['projects', statusFilter],
@@ -23,73 +26,106 @@ export function ProjectsListPage() {
       }),
   })
 
+  const items = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data])
+  const filteredItems = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    if (!q) return items
+    return items.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.description ?? '').toLowerCase().includes(q) ||
+        p.my_role_code.toLowerCase().includes(q),
+    )
+  }, [items, searchTerm])
+
   return (
     <section
       aria-labelledby="projects-heading"
       className="atlas-page flex flex-1 flex-col"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+        <div className="min-w-0">
+          <Breadcrumbs items={[{ label: 'Work-Zone Map', to: '/' }, { label: 'Projects' }]} />
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Authorised Programme Directory
           </p>
-          <h1
-            id="projects-heading"
-            className="text-[26px] leading-[34px] font-semibold text-graphite-900"
-          >
+          <h1 id="projects-heading" className="mt-1 text-graphite-900">
             Projects
           </h1>
-          <p className="mt-1 text-[13px] text-graphite-700">
+          <p className="mt-1 max-w-2xl text-[14px] leading-[22px] text-graphite-700">
             Showing projects where your account holds an active membership. New projects are
             provisioned by an authorised Platform Administrator.
           </p>
           {user?.is_platform_admin && (
-            <p className="mt-2">
+            <p className="mt-2.5">
               <Link
                 to="/platform-admin"
-                className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-survey-blue-700 underline underline-offset-2 hover:text-survey-blue-800"
+                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-survey-blue-700 underline underline-offset-2"
               >
-                Open Platform Administration
+                <Icon name="shield" size={14} />
+                <span>Open Platform Administration</span>
               </Link>
             </p>
           )}
         </div>
 
-        <div>
-          <label
-            htmlFor="project-status-filter"
-            className="block text-[12px] font-semibold text-graphite-700"
-          >
-            Status filter
-          </label>
-          <Select
-            id="project-status-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | '')}
-            className="mt-1 min-h-11 rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] text-graphite-900 lg:min-h-8"
-          >
-            <option value="">All statuses</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="ARCHIVED">ARCHIVED</option>
-          </Select>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor="project-search-input"
+              className="block text-[12px] font-semibold text-graphite-700"
+            >
+              Search projects
+            </label>
+            <div className="relative mt-1">
+              <Input
+                id="project-search-input"
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Filter by name or role..."
+                className="min-w-[200px] pl-9 text-[13px]"
+              />
+              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-graphite-500">
+                <Icon name="search" size={14} />
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="project-status-filter"
+              className="block text-[12px] font-semibold text-graphite-700"
+            >
+              Status filter
+            </label>
+            <Select
+              id="project-status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | '')}
+              className="mt-1 min-w-[150px] text-[13px]"
+            >
+              <option value="">All statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="ARCHIVED">ARCHIVED</option>
+            </Select>
+          </div>
         </div>
       </header>
 
       {projectsQuery.isPending && (
-        <Alert
-          role="status"
-          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
-        >
-          Loading authorised projects...
-        </Alert>
+        <div role="status" aria-label="Loading authorised projects">
+          <span className="visually-hidden">Loading authorised projects...</span>
+          <TableSkeleton rows={4} columns={6} />
+        </div>
       )}
 
       {projectsQuery.isError && (
         <Alert
           role="alert"
-          className="rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4"
+          className="rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
         >
-          <p className="text-[14px] font-medium text-hazard-crimson-700">
+          <p className="text-[14px] font-semibold text-hazard-crimson-700">
             {projectsQuery.error instanceof ApiError
               ? projectsQuery.error.message
               : 'Unable to load authorised projects.'}
@@ -97,15 +133,17 @@ export function ProjectsListPage() {
           <Button
             type="button"
             onClick={() => void projectsQuery.refetch()}
-            variant="primary" className="mt-3"
+            variant="primary"
+            className="mt-3"
           >
-            Retry
+            <Icon name="refresh" size={14} />
+            <span>Retry</span>
           </Button>
         </Alert>
       )}
 
-      {projectsQuery.isSuccess && projectsQuery.data.items.length === 0 && (
-        <Card className="rounded-record border border-line-300 bg-drafting-0 p-6 text-[14px] text-graphite-700">
+      {projectsQuery.isSuccess && items.length === 0 && (
+        <Card className="border border-line-300 bg-drafting-0 p-6 text-[14px] text-graphite-700">
           <h2 className="text-[16px] font-semibold text-graphite-900">
             No Authorised Projects
           </h2>
@@ -116,37 +154,49 @@ export function ProjectsListPage() {
         </Card>
       )}
 
-      {projectsQuery.isSuccess && projectsQuery.data.items.length > 0 && (
+      {projectsQuery.isSuccess && items.length > 0 && filteredItems.length === 0 && (
+        <Card className="border border-line-300 bg-drafting-0 p-6 text-center text-[14px] text-graphite-700">
+          No projects match &ldquo;{searchTerm}&rdquo;.{' '}
+          <button
+            type="button"
+            onClick={() => setSearchTerm('')}
+            className="font-semibold text-survey-blue-700 underline"
+          >
+            Clear search
+          </button>
+        </Card>
+      )}
+
+      {projectsQuery.isSuccess && filteredItems.length > 0 && (
         <Card
           tabIndex={0}
           role="region"
           aria-labelledby="projects-table-caption"
-          className="membership-table-wrapper rounded-record border border-line-300 bg-drafting-0"
+          className="membership-table-wrapper border border-line-300 bg-drafting-0"
         >
-          <Table className="membership-table text-left text-[13px]">
+          <Table className="membership-table text-left text-[14px]">
             <caption id="projects-table-caption" className="visually-hidden">
               Projects accessible to the signed-in user
             </caption>
             <thead>
-              <tr className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
-                <th scope="col" className="px-4 py-3">Project Name</th>
-                <th scope="col" className="px-4 py-3">Status</th>
-                <th scope="col" className="px-4 py-3">My Role</th>
-                <th scope="col" className="px-4 py-3">Active Contractors</th>
-                <th scope="col" className="px-4 py-3">Updated (IST)</th>
-                <th scope="col" className="px-4 py-3 text-right">Actions</th>
+              <tr>
+                <th scope="col">Project Name</th>
+                <th scope="col">Status</th>
+                <th scope="col">My Role</th>
+                <th scope="col">Active Contractors</th>
+                <th scope="col">Updated (IST)</th>
+                <th scope="col" className="text-right">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
-              {projectsQuery.data.items.map((project) => (
-                <tr
-                  key={project.id}
-                  className="border-b border-line-200 last:border-b-0 hover:bg-survey-50"
-                >
-                  <th scope="row" className="px-4 py-3 font-medium text-graphite-900">
+              {filteredItems.map((project) => (
+                <tr key={project.id}>
+                  <th scope="row" className="font-medium text-graphite-900">
                     <Link
                       to={`/projects/${project.id}`}
-                      className="text-survey-blue-700 hover:underline"
+                      className="font-semibold text-survey-blue-700 hover:underline"
                     >
                       {project.name}
                     </Link>
@@ -156,35 +206,35 @@ export function ProjectsListPage() {
                       </p>
                     )}
                   </th>
-                  <td data-label="Status" className="px-4 py-3">
+                  <td data-label="Status">
                     {project.status === 'ACTIVE' ? (
-                      <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
+                      <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
                         ACTIVE
                       </Badge>
                     ) : (
-                      <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
+                      <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
                         ARCHIVED
                       </Badge>
                     )}
                   </td>
-                  <td data-label="My Role" className="px-4 py-3">
-                    <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[12px] font-medium text-graphite-900">
+                  <td data-label="My Role">
+                    <Badge className="border border-line-300 bg-survey-50 tabular-nums-mono text-graphite-900">
                       {project.my_role_code}
                     </Badge>
                   </td>
-                  <td data-label="Active Contractors" className="px-4 py-3 tabular-nums-mono text-graphite-900">
+                  <td data-label="Active Contractors" className="tabular-nums-mono text-graphite-900">
                     {project.active_contractor_count}
                   </td>
-                  <td data-label="Updated (IST)" className="px-4 py-3 tabular-nums-mono text-[12px] text-graphite-700">
+                  <td data-label="Updated (IST)" className="tabular-nums-mono text-[12px] text-graphite-700">
                     {formatAppDateTime(project.updated_at)}
                   </td>
-                  <td data-label="Actions" className="px-4 py-3 text-right">
+                  <td data-label="Actions" className="text-right">
                     <Link
                       to={`/projects/${project.id}`}
                       className="ui-button ui-button--outline project-open-link"
                     >
-                      Open project
-                      <Icon name="arrow" />
+                      <span>Open project</span>
+                      <Icon name="arrow" size={15} />
                     </Link>
                   </td>
                 </tr>

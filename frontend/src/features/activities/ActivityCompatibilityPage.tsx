@@ -463,14 +463,14 @@ export function ActivityCompatibilityPage() {
           <div className="mt-2 flex flex-wrap items-center gap-2.5">
             <h1
               id="compatibility-page-heading"
-              className="text-[22px] font-semibold tracking-tight text-graphite-900"
+              className="text-[24px] font-bold tracking-tight text-graphite-900"
             >
               Activity Compatibility Rules
             </h1>
             {project && (
               <Badge
                 className={[
-                  'whitespace-nowrap rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold',
+                  'whitespace-nowrap border tabular-nums-mono',
                   project.status === 'ACTIVE'
                     ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
                     : 'border-line-300 bg-survey-50 text-graphite-700',
@@ -480,7 +480,7 @@ export function ActivityCompatibilityPage() {
               </Badge>
             )}
           </div>
-          <p className="mt-1 max-w-3xl text-[14px] text-graphite-700">
+          <p className="mt-1 max-w-3xl text-[13.5px] text-graphite-700">
             {project
               ? `${project.name} — Configure symmetric activity pair compatibility used by the 3D spatial × time × activity reservation conflict engine.`
               : 'Configure symmetric activity pair rules for project reservation checks.'}
@@ -492,7 +492,6 @@ export function ActivityCompatibilityPage() {
             type="button"
             variant="primary"
             onClick={() => openCreateModal()}
-            className="min-h-11 rounded-control bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 hover:opacity-95"
           >
             Add compatibility rule
           </Button>
@@ -502,10 +501,10 @@ export function ActivityCompatibilityPage() {
       {project && !isProjectAdmin && (
         <Alert
           role="note"
-          className="rounded-control border border-line-300 bg-survey-50 p-3 text-[13px] text-graphite-800"
+          className="border border-line-200 bg-survey-50 p-3.5 text-[13px] text-graphite-700"
         >
           Read-only view for role{' '}
-          <span className="tabular-nums-mono font-semibold">
+          <span className="tabular-nums-mono font-semibold text-graphite-900">
             {project.my_role_code}
           </span>
           . Only Project Administrators can create, edit, or revert activity
@@ -516,7 +515,7 @@ export function ActivityCompatibilityPage() {
       {project && project.status === 'ARCHIVED' && (
         <Alert
           role="note"
-          className="rounded-control border border-signal-amber-700 bg-signal-amber-100 p-3 text-[13px] text-graphite-900"
+          className="border border-fault-rust-700 bg-fault-rust-100 p-3.5 text-[13px] text-graphite-900"
         >
           This project is archived. Activity compatibility rules are read-only.
         </Alert>
@@ -525,7 +524,7 @@ export function ActivityCompatibilityPage() {
       {actionStatus && (
         <Alert
           role="status"
-          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 p-3 text-[13px] font-medium text-survey-blue-700"
+          className="border border-survey-blue-700 bg-survey-blue-100 p-3.5 text-[13px] font-medium text-survey-blue-700"
         >
           {actionStatus}
         </Alert>
@@ -534,7 +533,7 @@ export function ActivityCompatibilityPage() {
       {actionWarning && (
         <Alert
           role="status"
-          className="rounded-control border border-signal-amber-700 bg-signal-amber-100 p-3 text-[13px] text-graphite-900"
+          className="border border-fault-rust-700 bg-fault-rust-100 p-3.5 text-[13px] text-graphite-900"
         >
           <p className="font-semibold">Existing Reservation Overlap Notice</p>
           <p className="mt-0.5">{actionWarning}</p>
@@ -544,18 +543,18 @@ export function ActivityCompatibilityPage() {
       {actionError && (
         <Alert
           role="alert"
-          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] font-medium text-hazard-crimson-700"
+          className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3.5 text-[13px] font-medium text-hazard-crimson-700"
         >
           {actionError}
         </Alert>
       )}
 
       {/* Domain Policy & Symmetry Explanation Card */}
-      <Card className="atlas-panel rounded-record border border-line-300 bg-survey-50 p-4">
+      <Card className="atlas-panel border border-line-200 bg-drafting-0 p-5">
         <h2 className="text-[15px] font-semibold text-graphite-900">
           Symmetric Rule Policy &amp; Fail-Closed Reservation Semantics
         </h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-graphite-800">
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-graphite-700">
           <li>
             <strong>Symmetric relationships:</strong> Each rule applies identically
             in both directions (<span className="tabular-nums-mono">A ↔ B</span>{' '}
@@ -587,19 +586,19 @@ export function ActivityCompatibilityPage() {
       </Card>
 
       {/* Filter & Summary Bar */}
-      <Card className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4">
+      <Card className="atlas-panel border border-line-300 bg-drafting-0 p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-2.5 py-1 tabular-nums-mono text-[12px] font-semibold text-graphite-800">
+            <Badge className="whitespace-nowrap border border-line-300 bg-survey-50 px-2.5 py-1 tabular-nums-mono text-graphite-900">
               {counts.total} total symmetric pairs
             </Badge>
-            <Badge className="whitespace-nowrap rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2.5 py-1 tabular-nums-mono text-[12px] font-semibold text-survey-blue-700">
+            <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 px-2.5 py-1 tabular-nums-mono text-survey-blue-700">
               {counts.compatible} COMPATIBLE
             </Badge>
-            <Badge className="whitespace-nowrap rounded-badge border border-hazard-crimson-700 bg-hazard-crimson-100 px-2.5 py-1 tabular-nums-mono text-[12px] font-semibold text-hazard-crimson-700">
+            <Badge className="whitespace-nowrap border border-hazard-crimson-700 bg-hazard-crimson-100 px-2.5 py-1 tabular-nums-mono text-hazard-crimson-700">
               {counts.incompatible} INCOMPATIBLE
             </Badge>
-            <Badge className="whitespace-nowrap rounded-badge border border-signal-amber-700 bg-signal-amber-100 px-2.5 py-1 tabular-nums-mono text-[12px] font-semibold text-signal-amber-700">
+            <Badge className="whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 px-2.5 py-1 tabular-nums-mono text-fault-rust-700">
               {counts.unconfigured} UNCONFIGURED
             </Badge>
           </div>
@@ -607,7 +606,7 @@ export function ActivityCompatibilityPage() {
           <div className="min-w-[220px]">
             <label
               htmlFor="compat-filter-select"
-              className="mr-2 text-[13px] font-semibold text-graphite-900"
+              className="mr-2 text-[12px] font-semibold text-graphite-700"
             >
               Filter pairs
             </label>
@@ -615,7 +614,7 @@ export function ActivityCompatibilityPage() {
               id="compat-filter-select"
               value={pairFilter}
               onChange={(e) => setPairFilter(e.target.value as PairFilter)}
-              className="mt-1 min-h-11 rounded-control border border-line-300 bg-drafting-0 px-3 text-[13px] text-graphite-900"
+              className="mt-1 text-[13px]"
             >
               <option value="ALL">All symmetric pairs ({counts.total})</option>
               <option value="UNCONFIGURED">
@@ -670,7 +669,7 @@ export function ActivityCompatibilityPage() {
           </div>
 
           {filteredPairs.length === 0 ? (
-            <p className="mt-3 text-[13px] text-graphite-600">
+            <p className="mt-3 text-[13px] text-graphite-500">
               No activity pairs match the selected filter.
             </p>
           ) : (
@@ -710,7 +709,7 @@ export function ActivityCompatibilityPage() {
                           <div className="font-semibold text-graphite-900">
                             {pair.activityAName} ↔ {pair.activityBName}
                           </div>
-                          <div className="tabular-nums-mono text-[12px] text-graphite-600">
+                          <div className="tabular-nums-mono text-[12px] text-graphite-500">
                             {pair.activityACode} ↔ {pair.activityBCode}
                             {pair.isSelfPair ? ' · Same-activity pair' : ''}
                             {!bothActive ? ' · Contains inactive activity' : ''}
@@ -718,15 +717,15 @@ export function ActivityCompatibilityPage() {
                         </td>
                         <td className="px-3 py-2.5">
                           {rule === null ? (
-                            <Badge className="inline-block whitespace-nowrap rounded-badge border border-signal-amber-700 bg-signal-amber-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-signal-amber-700">
+                            <Badge className="inline-block whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 tabular-nums-mono text-[11px] text-fault-rust-700">
                               UNCONFIGURED (FAIL CLOSED)
                             </Badge>
                           ) : rule.rule === 'INCOMPATIBLE' ? (
-                            <Badge className="inline-block whitespace-nowrap rounded-badge border border-hazard-crimson-700 bg-hazard-crimson-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-hazard-crimson-700">
+                            <Badge className="inline-block whitespace-nowrap border border-hazard-crimson-700 bg-hazard-crimson-100 tabular-nums-mono text-[11px] text-hazard-crimson-700">
                               INCOMPATIBLE
                             </Badge>
                           ) : (
-                            <Badge className="inline-block whitespace-nowrap rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-survey-blue-700">
+                            <Badge className="inline-block whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 tabular-nums-mono text-[11px] text-survey-blue-700">
                               COMPATIBLE
                             </Badge>
                           )}
@@ -836,7 +835,7 @@ export function ActivityCompatibilityPage() {
             setModalMode(null)
           }
         }}
-        className="w-full max-w-xl rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900 shadow-lg backdrop:bg-graphite-900/40"
+        className="m-auto w-full max-w-xl"
       >
         {modalMode && (
           <form onSubmit={handleModalSubmit} className="flex flex-col gap-4" noValidate>
@@ -920,7 +919,7 @@ export function ActivityCompatibilityPage() {
             {modalMode.kind === 'create' && createModeDuplicateRule && (
               <Alert
                 role="alert"
-                className="rounded-control border border-signal-amber-700 bg-signal-amber-100 p-3 text-[12px] text-graphite-900"
+                className="border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12px] text-graphite-900"
               >
                 <p className="font-semibold">
                   Rule already exists for symmetric pair{' '}
@@ -987,7 +986,7 @@ export function ActivityCompatibilityPage() {
             {impactQuery.data && impactQuery.data.overlapping_reservations_count > 0 && (
               <Alert
                 role="status"
-                className="rounded-control border border-signal-amber-700 bg-signal-amber-100 p-3 text-[12px] text-graphite-900"
+                className="border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12px] text-graphite-900"
               >
                 <p className="font-semibold">
                   Overlap Impact Assessment:{' '}
@@ -1054,7 +1053,7 @@ export function ActivityCompatibilityPage() {
             setPendingRevert(null)
           }
         }}
-        className="w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900 shadow-lg backdrop:bg-graphite-900/40"
+        className="m-auto w-full max-w-md"
       >
         {pendingRevert && (
           <div className="flex flex-col gap-3">
@@ -1080,7 +1079,7 @@ export function ActivityCompatibilityPage() {
             {impactQuery.data && impactQuery.data.overlapping_reservations_count > 0 && (
               <Alert
                 role="status"
-                className="rounded-control border border-signal-amber-700 bg-signal-amber-100 p-3 text-[12px] text-graphite-900"
+                className="border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12px] text-graphite-900"
               >
                 <strong>Warning:</strong>{' '}
                 {impactQuery.data.overlapping_reservations_count} existing

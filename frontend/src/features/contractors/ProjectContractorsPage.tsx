@@ -1,7 +1,11 @@
-import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { Icon } from '../../components/ui/Icon'
+import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
+import { TableSkeleton } from '../../components/ui/Skeleton'
+import { useToast } from '../../components/ui/ToastProvider'
 import { ApiError } from '../../services/apiClient'
 import { contractorApi } from '../../services/contractorApi'
 import { projectApi } from '../../services/projectApi'
@@ -20,18 +24,18 @@ export function ProjectContractorsPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const isValidProjectUuid = UUID_PATTERN.test(projectId)
   const queryClient = useQueryClient()
+  const { pushToast } = useToast()
 
   const [includeInactive, setIncludeInactive] = useState(true)
+  const [searchTerm, setSearchTerm] = useState('')
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Attach existing contractor form
   const [selectedContractorId, setSelectedContractorId] = useState('')
   const [attachFieldError, setAttachFieldError] = useState<string | null>(null)
   const [attachFormError, setAttachFormError] = useState<string | null>(null)
   const attachSelectRef = useRef<HTMLSelectElement>(null)
 
-  // Create & associate new contractor form
   const [newName, setNewName] = useState('')
   const [contactName, setContactName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
@@ -40,7 +44,6 @@ export function ProjectContractorsPage() {
   const [createFormError, setCreateFormError] = useState<string | null>(null)
   const newNameRef = useRef<HTMLInputElement>(null)
 
-  // Confirmation modal
   const [pendingConfirm, setPendingConfirm] = useState<PendingLinkConfirm | null>(null)
   const confirmDialogRef = useRef<HTMLDialogElement>(null)
 
@@ -101,18 +104,18 @@ export function ProjectContractorsPage() {
       setAttachFieldError(null)
       setAttachFormError(null)
       setActionError(null)
-      setStatusMessage(
-        `Associated existing contractor '${attached.contractor_name}' with project.`,
-      )
+      const msg = `Associated existing contractor '${attached.contractor_name}' with project.`
+      setStatusMessage(msg)
+      pushToast({ tone: 'success', title: 'Contractor linked', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-contractors', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['available-contractors', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['project', projectId] })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to attach contractor.'
       setStatusMessage(null)
-      setAttachFormError(
-        err instanceof ApiError ? err.message : 'Unable to attach contractor.',
-      )
+      setAttachFormError(msg)
+      pushToast({ tone: 'error', title: 'Attachment failed', description: msg })
     },
   })
 
@@ -132,18 +135,18 @@ export function ProjectContractorsPage() {
       setNewNameError(null)
       setCreateFormError(null)
       setActionError(null)
-      setStatusMessage(
-        `Created contractor '${created.contractor_name}' and associated it with this project.`,
-      )
+      const msg = `Created contractor '${created.contractor_name}' and associated it with this project.`
+      setStatusMessage(msg)
+      pushToast({ tone: 'success', title: 'Contractor created', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-contractors', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['available-contractors', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['project', projectId] })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to create contractor.'
       setStatusMessage(null)
-      setCreateFormError(
-        err instanceof ApiError ? err.message : 'Unable to create contractor.',
-      )
+      setCreateFormError(msg)
+      pushToast({ tone: 'error', title: 'Creation failed', description: msg })
     },
   })
 
@@ -155,53 +158,65 @@ export function ProjectContractorsPage() {
     onSuccess: (updated) => {
       setPendingConfirm(null)
       setActionError(null)
-      setStatusMessage(
-        updated.is_active
-          ? `Reactivated participation for '${updated.contractor_name}'.`
-          : `Deactivated project participation for '${updated.contractor_name}'.`,
-      )
+      const msg = updated.is_active
+        ? `Reactivated participation for '${updated.contractor_name}'.`
+        : `Deactivated project participation for '${updated.contractor_name}'.`
+      setStatusMessage(msg)
+      pushToast({
+        tone: updated.is_active ? 'success' : 'warning',
+        title: updated.is_active ? 'Contractor reactivated' : 'Contractor deactivated',
+        description: msg,
+      })
       void queryClient.invalidateQueries({ queryKey: ['project-contractors', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['available-contractors', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['project', projectId] })
     },
     onError: (err: unknown) => {
-      setPendingConfirm(null)
-      setStatusMessage(null)
-      setActionError(
+      const msg =
         err instanceof ApiError
           ? err.message
-          : 'Unable to update contractor project participation.',
-      )
+          : 'Unable to update contractor project participation.'
+      setPendingConfirm(null)
+      setStatusMessage(null)
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
+  const rosterItems = useMemo(() => rosterQuery.data?.items ?? [], [rosterQuery.data])
+  const filteredRoster = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    if (!q) return rosterItems
+    return rosterItems.filter(
+      (item) =>
+        item.contractor_name.toLowerCase().includes(q) ||
+        (item.contact_name ?? '').toLowerCase().includes(q) ||
+        (item.contact_email ?? '').toLowerCase().includes(q),
+    )
+  }, [rosterItems, searchTerm])
+
   if (!isValidProjectUuid) {
     return (
-      <section aria-labelledby="contractors-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+      <section aria-labelledby="contractors-invalid-heading" className="atlas-page">
+        <Card className="max-w-2xl border border-hazard-crimson-700 bg-hazard-crimson-100 p-6">
           <h1 id="contractors-invalid-heading" className="text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
-          <Link
-            to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900"
-          >
+          <Link to="/projects" className="ui-button ui-button--secondary mt-4">
             Return to projects
           </Link>
-        </div>
+        </Card>
       </section>
     )
   }
 
   if (projectQuery.isPending || (projectQuery.isSuccess && rosterQuery.isPending)) {
     return (
-      <section aria-label="Loading contractor roster" className="p-4 lg:p-6">
-        <Alert
-          role="status"
-          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
-        >
-          Loading project contractor roster...
-        </Alert>
+      <section aria-label="Loading contractor roster" className="atlas-page">
+        <div role="status">
+          <span className="visually-hidden">Loading project contractor roster...</span>
+          <TableSkeleton rows={4} columns={5} />
+        </div>
       </section>
     )
   }
@@ -210,10 +225,10 @@ export function ProjectContractorsPage() {
     const err = projectQuery.error ?? rosterQuery.error
     const statusCode = err instanceof ApiError ? err.status : 0
     return (
-      <section aria-labelledby="contractors-error-heading" className="p-4 lg:p-6">
+      <section aria-labelledby="contractors-error-heading" className="atlas-page">
         <Alert
           role="alert"
-          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-6"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {statusCode === 403
@@ -228,10 +243,7 @@ export function ProjectContractorsPage() {
           <p className="mt-2 text-[14px] text-graphite-700">
             {err instanceof ApiError ? err.message : 'Unable to load contractor roster.'}
           </p>
-          <Link
-            to="/projects"
-            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
-          >
+          <Link to="/projects" className="ui-button ui-button--secondary mt-4">
             Return to projects
           </Link>
         </Alert>
@@ -245,7 +257,6 @@ export function ProjectContractorsPage() {
 
   const project = projectQuery.data
   const rosterData = rosterQuery.data
-  const roster = rosterData.items
   const availableContractors = availableQuery.data ?? []
 
   function handleAttachSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -277,15 +288,19 @@ export function ProjectContractorsPage() {
       aria-labelledby="contractors-heading"
       className="atlas-page flex flex-1 flex-col"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+        <div className="min-w-0">
+          <Breadcrumbs
+            items={[
+              { label: 'Projects', to: '/projects' },
+              { label: project.name, to: `/projects/${project.id}` },
+              { label: 'Contractors' },
+            ]}
+          />
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Project Contractor Roster · {project.name}
           </p>
-          <h1
-            id="contractors-heading"
-            className="text-[26px] leading-[34px] font-semibold text-graphite-900"
-          >
+          <h1 id="contractors-heading" className="mt-1 text-graphite-900">
             Contractors
           </h1>
           <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
@@ -293,10 +308,7 @@ export function ProjectContractorsPage() {
           </p>
         </div>
 
-        <Link
-          to={`/projects/${project.id}`}
-          className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[13px] font-semibold text-graphite-900 hover:bg-survey-50"
-        >
+        <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
           Back to project
         </Link>
       </header>
@@ -305,7 +317,7 @@ export function ProjectContractorsPage() {
         project.my_role_code === 'FIELD_ENGINEER') && (
         <Alert
           role="status"
-          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="border border-survey-blue-700/40 bg-survey-blue-100 px-4 py-2.5 text-[13px] font-medium text-survey-blue-700"
         >
           Contractor-scoped view: showing only your assigned contractor organisation for this
           project.
@@ -315,7 +327,7 @@ export function ProjectContractorsPage() {
       {statusMessage && (
         <Alert
           role="status"
-          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="border border-survey-blue-700/40 bg-survey-blue-100 px-4 py-2.5 text-[13px] font-medium text-survey-blue-700"
         >
           {statusMessage}
         </Alert>
@@ -324,7 +336,7 @@ export function ProjectContractorsPage() {
       {actionError && (
         <Alert
           role="alert"
-          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-4 py-2.5 text-[13px] font-medium text-hazard-crimson-700"
         >
           {actionError}
         </Alert>
@@ -332,45 +344,62 @@ export function ProjectContractorsPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card
-          className={`rounded-record border border-line-300 bg-drafting-0 p-4 ${
+          className={`border border-line-300 bg-drafting-0 p-5 ${
             isProjectAdmin && isProjectWritable ? 'xl:col-span-2' : 'xl:col-span-3'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-4">
             <div>
-              <h2
-                id="contractors-table-caption"
-                className="text-[20px] leading-[28px] font-semibold text-graphite-900"
-              >
+              <h2 id="contractors-table-caption" className="text-[18px] font-semibold text-graphite-900">
                 Associated Contractors ({rosterData.total})
               </h2>
-              <p className="text-[13px] text-graphite-700">
+              <p className="text-[13px] text-graphite-500">
                 Global contractor records remain intact when project participation is deactivated.
               </p>
             </div>
 
-            {isProjectAdmin && (
-              <label className="inline-flex min-h-11 items-center gap-2 text-[13px] text-graphite-900 lg:min-h-8">
-                <Input
-                  type="checkbox"
-                  checked={includeInactive}
-                  onChange={(e) => setIncludeInactive(e.target.checked)}
-                />
-                Include inactive associations
-              </label>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {rosterItems.length > 0 && (
+                <div className="relative">
+                  <Input
+                    type="search"
+                    aria-label="Search contractors"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search contractor..."
+                    className="min-h-9 w-[180px] pl-8 text-[12.5px]"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-graphite-500">
+                    <Icon name="search" size={13} />
+                  </span>
+                </div>
+              )}
+
+              {isProjectAdmin && (
+                <label className="inline-flex min-h-9 items-center gap-2 text-[13px] text-graphite-900">
+                  <Input
+                    type="checkbox"
+                    checked={includeInactive}
+                    onChange={(e) => setIncludeInactive(e.target.checked)}
+                  />
+                  Include inactive associations
+                </label>
+              )}
+            </div>
           </div>
 
-          {roster.length === 0 ? (
-            <div className="mt-4 rounded-control border border-line-200 bg-survey-50 p-4 text-[14px] text-graphite-700">
-              No contractor organisations associated with this project yet.
+          {filteredRoster.length === 0 ? (
+            <div className="mt-4 rounded-control border border-line-200 bg-survey-50 p-6 text-center text-[14px] text-graphite-700">
+              {rosterItems.length === 0
+                ? 'No contractor organisations associated with this project yet.'
+                : 'No contractors match your search query.'}
             </div>
           ) : (
             <div
               tabIndex={0}
               role="region"
               aria-labelledby="contractors-table-caption"
-              className="membership-table-wrapper mt-4 rounded-control border border-line-200"
+              className="membership-table-wrapper mt-4 rounded-control border border-line-300"
             >
               <Table className="membership-table text-left text-[13px]">
                 <caption className="visually-hidden">
@@ -378,62 +407,65 @@ export function ProjectContractorsPage() {
                   and contact metadata
                 </caption>
                 <thead>
-                  <tr className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
-                    <th scope="col" className="px-3 py-2.5">Contractor Name</th>
-                    <th scope="col" className="px-3 py-2.5">Global Status</th>
-                    <th scope="col" className="px-3 py-2.5">Project Link</th>
-                    <th scope="col" className="px-3 py-2.5">Contact</th>
-                    <th scope="col" className="px-3 py-2.5">Linked (IST)</th>
+                  <tr>
+                    <th scope="col">Contractor Name</th>
+                    <th scope="col">Global Status</th>
+                    <th scope="col">Project Link</th>
+                    <th scope="col">Contact</th>
+                    <th scope="col">Linked (IST)</th>
                     {isProjectAdmin && isProjectWritable && (
-                      <th scope="col" className="px-3 py-2.5 text-right">Actions</th>
+                      <th scope="col" className="text-right">
+                        Actions
+                      </th>
                     )}
                   </tr>
                 </thead>
                 <tbody>
-                  {roster.map((item) => (
-                    <tr
-                      key={item.association_id}
-                      className="border-b border-line-200 last:border-b-0 hover:bg-survey-50"
-                    >
-                      <th scope="row" className="px-3 py-2.5 font-medium text-graphite-900">
+                  {filteredRoster.map((item) => (
+                    <tr key={item.association_id}>
+                      <th scope="row" className="font-semibold text-graphite-900">
                         {item.contractor_name}
                       </th>
-                      <td data-label="Global Status" className="px-3 py-2.5">
-                        <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-700">
+                      <td data-label="Global Status">
+                        <Badge className="border border-line-300 bg-survey-50 text-graphite-700">
                           {item.contractor_status}
                         </Badge>
                       </td>
-                      <td data-label="Project Link" className="px-3 py-2.5">
+                      <td data-label="Project Link">
                         {item.is_active ? (
-                          <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
+                          <Badge className="border border-survey-blue-700/30 bg-survey-blue-100 text-survey-blue-700">
                             ACTIVE
                           </Badge>
                         ) : (
-                          <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
+                          <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
                             INACTIVE
                           </Badge>
                         )}
                       </td>
-                      <td data-label="Contact" className="px-3 py-2.5 text-[12px] text-graphite-700">
+                      <td data-label="Contact" className="text-[12px] text-graphite-700">
                         {item.contact_name || item.contact_email || item.contact_phone ? (
                           <div>
-                            {item.contact_name && <div>{item.contact_name}</div>}
+                            {item.contact_name && <div className="font-medium">{item.contact_name}</div>}
                             {item.contact_email && (
-                              <div className="tabular-nums-mono">{item.contact_email}</div>
+                              <div className="tabular-nums-mono text-graphite-500">
+                                {item.contact_email}
+                              </div>
                             )}
                             {item.contact_phone && (
-                              <div className="tabular-nums-mono">{item.contact_phone}</div>
+                              <div className="tabular-nums-mono text-graphite-500">
+                                {item.contact_phone}
+                              </div>
                             )}
                           </div>
                         ) : (
                           '—'
                         )}
                       </td>
-                      <td data-label="Linked (IST)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
+                      <td data-label="Linked (IST)" className="tabular-nums-mono text-[12px] text-graphite-500">
                         {formatAppDateTime(item.created_at)}
                       </td>
                       {isProjectAdmin && isProjectWritable && (
-                        <td data-label="Actions" className="px-3 py-2.5 text-right">
+                        <td data-label="Actions" className="text-right">
                           {item.is_active ? (
                             <Button
                               type="button"
@@ -463,19 +495,18 @@ export function ProjectContractorsPage() {
 
         {isProjectAdmin && isProjectWritable && (
           <div className="space-y-6">
-            {/* Path A: Attach existing shared global contractor */}
-            <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
+            <Card className="border border-line-200 bg-drafting-0 p-5">
               <h2 id="attach-contractor-heading" className="text-[16px] font-semibold text-graphite-900">
                 Attach Existing Contractor
               </h2>
-              <p className="mt-1 text-[13px] text-graphite-700">
+              <p className="mt-1 text-[13px] text-graphite-500">
                 Link a shared active contractor organisation already registered in InfraPulse.
               </p>
 
               {attachFormError && (
                 <Alert
                   role="alert"
-                  className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  className="mt-3 border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
                 >
                   {attachFormError}
                 </Alert>
@@ -485,7 +516,7 @@ export function ProjectContractorsPage() {
                 onSubmit={handleAttachSubmit}
                 noValidate
                 aria-labelledby="attach-contractor-heading"
-                className="mt-3 space-y-3"
+                className="mt-4 space-y-3"
               >
                 <div>
                   <label
@@ -506,7 +537,7 @@ export function ProjectContractorsPage() {
                     }}
                     aria-invalid={attachFieldError ? 'true' : 'false'}
                     aria-describedby={attachFieldError ? 'attach-contractor-error' : undefined}
-                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block w-full"
                   >
                     <option value="" disabled>
                       Select an available contractor...
@@ -530,26 +561,26 @@ export function ProjectContractorsPage() {
                 <Button
                   type="submit"
                   disabled={attachMutation.isPending}
-                  variant="primary" className="w-full"
+                  variant="primary"
+                  className="w-full"
                 >
                   {attachMutation.isPending ? 'Attaching...' : 'Attach existing contractor'}
                 </Button>
               </form>
             </Card>
 
-            {/* Path B: Create new canonical contractor and associate */}
-            <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
+            <Card className="border border-line-200 bg-drafting-0 p-5">
               <h2 id="create-contractor-heading" className="text-[16px] font-semibold text-graphite-900">
                 Create &amp; Associate New Contractor
               </h2>
-              <p className="mt-1 text-[13px] text-graphite-700">
+              <p className="mt-1 text-[13px] text-graphite-500">
                 Register a new contractor organisation and immediately add it to this project.
               </p>
 
               {createFormError && (
                 <Alert
                   role="alert"
-                  className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  className="mt-3 border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
                 >
                   {createFormError}
                 </Alert>
@@ -559,7 +590,7 @@ export function ProjectContractorsPage() {
                 onSubmit={handleCreateSubmit}
                 noValidate
                 aria-labelledby="create-contractor-heading"
-                className="mt-3 space-y-3"
+                className="mt-4 space-y-3"
               >
                 <div>
                   <label
@@ -582,7 +613,7 @@ export function ProjectContractorsPage() {
                     }}
                     aria-invalid={newNameError ? 'true' : 'false'}
                     aria-describedby={newNameError ? 'new-contractor-name-error' : undefined}
-                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block w-full"
                   />
                   {newNameError && (
                     <p
@@ -608,7 +639,7 @@ export function ProjectContractorsPage() {
                     maxLength={150}
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block w-full"
                   />
                 </div>
 
@@ -626,7 +657,7 @@ export function ProjectContractorsPage() {
                     maxLength={320}
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block w-full"
                   />
                 </div>
 
@@ -644,14 +675,15 @@ export function ProjectContractorsPage() {
                     maxLength={40}
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
-                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block w-full"
                   />
                 </div>
 
                 <Button
                   type="submit"
                   disabled={createMutation.isPending}
-                  variant="primary" className="w-full"
+                  variant="primary"
+                  className="w-full"
                 >
                   {createMutation.isPending
                     ? 'Creating contractor...'
@@ -670,7 +702,7 @@ export function ProjectContractorsPage() {
           e.preventDefault()
           setPendingConfirm(null)
         }}
-        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md"
       >
         {pendingConfirm && (
           <div>
@@ -700,11 +732,7 @@ export function ProjectContractorsPage() {
                 type="button"
                 disabled={toggleMutation.isPending}
                 onClick={() => toggleMutation.mutate(pendingConfirm)}
-                className={
-                  pendingConfirm.mode === 'deactivate'
-                    ? 'inline-flex min-h-11 items-center rounded-control border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
-                    : 'inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
-                }
+                variant={pendingConfirm.mode === 'deactivate' ? 'danger' : 'primary'}
               >
                 {pendingConfirm.mode === 'deactivate'
                   ? toggleMutation.isPending

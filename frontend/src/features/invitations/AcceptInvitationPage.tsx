@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Brand } from '../../components/ui/Icon'
+import { Brand, Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button, Card, Input } from '../../components/ui/Primitives'
+import { CardListSkeleton } from '../../components/ui/Skeleton'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 import { invitationsApi } from '../../services/platformApi'
@@ -22,19 +23,16 @@ export function AcceptInvitationPage() {
   const navigate = useNavigate()
   const { user, isAuthenticated, login, logout, establishSession } = useAuth()
 
-  // Extract token strictly from URL fragment on first render so StrictMode double-effects keep it.
   const [rawToken, setRawToken] = useState<string>(() =>
     typeof window !== 'undefined' ? extractTokenFromHash(window.location.hash) : '',
   )
   const [manualTokenInput, setManualTokenInput] = useState('')
   const [mode, setMode] = useState<AcceptMode>('register')
 
-  // Register-and-accept fields (email/role/project remain strictly server-locked)
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
 
-  // Sign-in existing account fields
   const [signInEmailOverride, setSignInEmailOverride] = useState<string | null>(null)
   const [signInPassword, setSignInPassword] = useState('')
 
@@ -155,27 +153,33 @@ export function AcceptInvitationPage() {
 
   return (
     <div className="login-page">
-      <main className="login-stage max-w-xl w-full">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <Brand />
-          <Link to="/projects" className="text-[12px] font-semibold text-survey-blue-700 underline">
-            {isAuthenticated ? 'Go to Projects' : 'Operator Sign In'}
+      <main className="login-stage w-full max-w-xl">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-record bg-navigation px-3.5 py-2 text-drafting-0">
+            <Brand />
+          </div>
+          <Link
+            to="/projects"
+            className="ui-button ui-button--secondary"
+          >
+            <span>{isAuthenticated ? 'Go to Projects' : 'Operator Sign In'}</span>
+            <Icon name="arrow" size={14} />
           </Link>
         </div>
 
-        <Card className="p-6 space-y-5">
-          <div>
+        <Card className="space-y-5 border border-line-300 bg-drafting-0 p-6">
+          <div className="border-b border-line-200 pb-4">
             <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
               Single-Use Onboarding Invitation
             </p>
-            <h1 className="text-[22px] font-semibold text-graphite-900">
+            <h1 className="mt-1 text-[24px] leading-[32px] font-semibold text-graphite-900">
               Project Administrator Onboarding
             </h1>
           </div>
 
           {acceptedProject ? (
             <div className="space-y-4">
-              <Alert className="border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700">
+              <Alert className="border border-approval-pine-700 bg-approval-pine-100 p-3.5 text-approval-pine-700">
                 Invitation accepted. You are now an active{' '}
                 <code>PROJECT_ADMINISTRATOR</code> on <strong>{acceptedProject.projectName}</strong>.
               </Alert>
@@ -194,7 +198,7 @@ export function AcceptInvitationPage() {
             </div>
           ) : !rawToken ? (
             <div className="space-y-4">
-              <Alert className="border-line-400 bg-drafting-50 text-graphite-800">
+              <Alert className="border border-line-300 bg-survey-50 p-3.5 text-graphite-700">
                 Open your full single-use invitation link (including <code>#token=...</code>), or
                 paste your invitation token below.
               </Alert>
@@ -219,34 +223,45 @@ export function AcceptInvitationPage() {
               </form>
             </div>
           ) : previewQuery.isLoading ? (
-            <p className="text-[13px] text-graphite-700">Verifying single-use invitation...</p>
+            <div role="status" aria-label="Verifying single-use invitation">
+              <p className="mb-3 text-[13px] text-graphite-700">
+                Verifying single-use invitation...
+              </p>
+              <CardListSkeleton cards={1} />
+            </div>
           ) : previewQuery.isError || !previewQuery.data ? (
-            <Alert className="border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700">
+            <Alert
+              role="alert"
+              className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3.5 text-hazard-crimson-700"
+            >
               {previewQuery.error instanceof ApiError
                 ? previewQuery.error.message
                 : 'This invitation could not be verified or completed with the supplied details.'}
             </Alert>
           ) : (
             <div className="space-y-4">
-              <div className="rounded border border-line-200 bg-drafting-50 p-3 text-[13px] space-y-1">
+              <div className="space-y-1 rounded-control border border-line-200 bg-survey-50 p-3.5 text-[13px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-graphite-900">
                     Project: {previewQuery.data.project_name}
                   </span>
-                  <Badge className="whitespace-nowrap border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700">
+                  <Badge className="whitespace-nowrap border border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700">
                     {previewQuery.data.role_code}
                   </Badge>
                 </div>
                 <div className="text-graphite-700">
                   Locked Email: <strong className="font-mono">{previewQuery.data.invited_email}</strong>
                 </div>
-                <div className="text-[12px] text-graphite-600">
+                <div className="text-[12px] text-graphite-500 tabular-nums-mono">
                   Expires: {formatAppDateTime(previewQuery.data.expires_at)}
                 </div>
               </div>
 
               {formError && (
-                <Alert className="border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700">
+                <Alert
+                  role="alert"
+                  className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-hazard-crimson-700"
+                >
                   {formError}
                 </Alert>
               )}
@@ -257,7 +272,7 @@ export function AcceptInvitationPage() {
                     Currently signed in as <strong>{user.email}</strong>.
                   </p>
                   {emailMismatch ? (
-                    <Alert className="border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700">
+                    <Alert className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-hazard-crimson-700">
                       This invitation is locked to <code>{previewQuery.data.invited_email}</code>.
                       Sign out first to continue with the invited email.
                     </Alert>
@@ -284,7 +299,7 @@ export function AcceptInvitationPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2 border-b border-line-200 pb-2">
+                  <div className="flex flex-wrap gap-2 border-b border-line-200 pb-3">
                     <Button
                       type="button"
                       variant={mode === 'register' ? 'primary' : 'secondary'}
@@ -310,7 +325,10 @@ export function AcceptInvitationPage() {
                   {mode === 'register' ? (
                     <form onSubmit={handleRegisterSubmit} className="space-y-3">
                       <div>
-                        <label htmlFor="inv-locked-email" className="block text-[12px] font-semibold text-graphite-700">
+                        <label
+                          htmlFor="inv-locked-email"
+                          className="block text-[12px] font-semibold text-graphite-700"
+                        >
                           Invited Email (Fixed)
                         </label>
                         <Input
@@ -319,12 +337,15 @@ export function AcceptInvitationPage() {
                           readOnly
                           disabled
                           value={previewQuery.data.invited_email}
-                          className="mt-1 w-full bg-drafting-50"
+                          className="mt-1 w-full"
                         />
                       </div>
 
                       <div>
-                        <label htmlFor="inv-display-name" className="block text-[12px] font-semibold text-graphite-700">
+                        <label
+                          htmlFor="inv-display-name"
+                          className="block text-[12px] font-semibold text-graphite-700"
+                        >
                           Full Name / Display Name *
                         </label>
                         <Input
@@ -339,7 +360,10 @@ export function AcceptInvitationPage() {
                       </div>
 
                       <div>
-                        <label htmlFor="inv-password" className="block text-[12px] font-semibold text-graphite-700">
+                        <label
+                          htmlFor="inv-password"
+                          className="block text-[12px] font-semibold text-graphite-700"
+                        >
                           Password (minimum 12 characters) *
                         </label>
                         <Input
@@ -356,7 +380,10 @@ export function AcceptInvitationPage() {
                       </div>
 
                       <div>
-                        <label htmlFor="inv-password-confirm" className="block text-[12px] font-semibold text-graphite-700">
+                        <label
+                          htmlFor="inv-password-confirm"
+                          className="block text-[12px] font-semibold text-graphite-700"
+                        >
                           Confirm Password *
                         </label>
                         <Input
@@ -386,7 +413,10 @@ export function AcceptInvitationPage() {
                   ) : (
                     <form onSubmit={handleSignInSubmit} className="space-y-3">
                       <div>
-                        <label htmlFor="inv-signin-email" className="block text-[12px] font-semibold text-graphite-700">
+                        <label
+                          htmlFor="inv-signin-email"
+                          className="block text-[12px] font-semibold text-graphite-700"
+                        >
                           Email *
                         </label>
                         <Input
@@ -400,7 +430,10 @@ export function AcceptInvitationPage() {
                         />
                       </div>
                       <div>
-                        <label htmlFor="inv-signin-password" className="block text-[12px] font-semibold text-graphite-700">
+                        <label
+                          htmlFor="inv-signin-password"
+                          className="block text-[12px] font-semibold text-graphite-700"
+                        >
                           Password *
                         </label>
                         <Input

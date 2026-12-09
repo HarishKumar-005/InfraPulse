@@ -1,10 +1,10 @@
-import { Brand } from '../../components/ui/Icon'
-import { Alert, Button, Input } from '../../components/ui/Primitives'
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ApiError } from '../../services/apiClient'
+import { Brand, Icon } from '../../components/ui/Icon'
+import { Alert, Button, Input } from '../../components/ui/Primitives'
 import { useAuth } from '../../hooks/useAuth'
+import { ApiError } from '../../services/apiClient'
 
 interface LocationState {
   from?: { pathname?: string }
@@ -15,9 +15,10 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const state = location.state as LocationState | null
-  const redirectTo = state?.from?.pathname && state.from.pathname !== '/login'
-    ? state.from.pathname
-    : '/'
+  const redirectTo =
+    state?.from?.pathname && state.from.pathname !== '/login'
+      ? state.from.pathname
+      : '/'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -97,28 +98,50 @@ export function LoginPage() {
         <Brand />
         <div className="login-message">
           <p className="login-kicker">FROM PLAN TO PROOF</p>
-          <h2>Every work zone.<br />One shared picture.</h2>
-          <p>Coordinate infrastructure work with the location, sequence and evidence in view.</p>
+          <h2>
+            Every work zone.
+            <br />
+            One shared picture.
+          </h2>
+          <p>
+            Coordinate infrastructure work with the location, sequence and evidence in view.
+          </p>
           <ol className="login-sequence">
-            <li><span>01</span><div><strong>Plan with context</strong><p>Work zones, reservations and dependencies.</p></div></li>
-            <li><span>02</span><div><strong>Document the work</strong><p>Required photographs linked to each package.</p></div></li>
-            <li><span>03</span><div><strong>Make accountable decisions</strong><p>Human inspection and an append-only history.</p></div></li>
+            <li>
+              <span>01</span>
+              <div>
+                <strong>Plan with context</strong>
+                <p>Work zones, reservations and dependencies.</p>
+              </div>
+            </li>
+            <li>
+              <span>02</span>
+              <div>
+                <strong>Document the work</strong>
+                <p>Required photographs linked to each package.</p>
+              </div>
+            </li>
+            <li>
+              <span>03</span>
+              <div>
+                <strong>Make accountable decisions</strong>
+                <p>Human inspection and an append-only history.</p>
+              </div>
+            </li>
           </ol>
         </div>
         <p className="login-credit">InfraPulse / Infrastructure operations</p>
       </aside>
+
       <main id="main-workspace" className="login-main">
-        <section
-          aria-labelledby="login-heading"
-          className="login-form"
-        >
+        <section aria-labelledby="login-heading" className="login-form">
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Authorised Operator Access
           </p>
-          <h1 id="login-heading" className="mt-1 text-[26px] leading-[34px] font-semibold text-graphite-900">
+          <h1 id="login-heading" className="text-graphite-900">
             Sign in to InfraPulse
           </h1>
-          <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
+          <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
             Accounts are provisioned by your project administrator. Use your assigned credentials
             to access work zones and inspection records.
           </p>
@@ -126,7 +149,7 @@ export function LoginPage() {
           {sessionNotice && (
             <Alert
               role="status"
-              className="mt-4 rounded-[4px] border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+              className="mt-4 border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
             >
               {sessionNotice}
             </Alert>
@@ -135,7 +158,7 @@ export function LoginPage() {
           {formError && (
             <Alert
               role="alert"
-              className="mt-4 rounded-[4px] border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] font-medium text-hazard-crimson-700"
+              className="mt-4 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] font-medium text-hazard-crimson-700"
             >
               {formError}
             </Alert>
@@ -145,7 +168,7 @@ export function LoginPage() {
             onSubmit={handleSubmit}
             noValidate
             aria-labelledby="login-heading"
-            className="mt-5 space-y-4"
+            className="mt-6 space-y-4"
           >
             <div>
               <label
@@ -175,7 +198,7 @@ export function LoginPage() {
                 }}
                 aria-invalid={Boolean(emailError)}
                 aria-describedby={emailError ? 'login-email-error' : undefined}
-                className="mt-1 block min-h-11 w-full rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                className="mt-1 block w-full"
               />
               {emailError && (
                 <p id="login-email-error" className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -210,16 +233,18 @@ export function LoginPage() {
                   }}
                   aria-invalid={Boolean(passwordError)}
                   aria-describedby={passwordError ? 'login-password-error' : undefined}
-                  className="block min-h-11 flex-1 rounded-[4px] border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+                  className="block flex-1"
                 />
                 <Button
                   type="button"
                   aria-pressed={showPassword}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword((prev) => !prev)}
-                  variant="secondary" className="min-w-11"
+                  variant="secondary"
+                  className="min-w-[74px]"
                 >
-                  {showPassword ? 'Hide' : 'Show'}
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={15} />
+                  <span>{showPassword ? 'Hide' : 'Show'}</span>
                 </Button>
               </div>
               {passwordError && (
@@ -232,15 +257,17 @@ export function LoginPage() {
             <Button
               type="submit"
               disabled={loginMutation.isPending}
-              variant="primary" className="mt-2 w-full"
+              variant="primary"
+              className="mt-2 w-full"
             >
               {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
             </Button>
           </form>
         </section>
-      <footer className="login-footer">
-        Team Tech Igniters · Geospatial Coordination &amp; Evidence QA
-      </footer>
+
+        <footer className="login-footer">
+          Team Tech Igniters · Geospatial Coordination &amp; Evidence QA
+        </footer>
       </main>
     </div>
   )

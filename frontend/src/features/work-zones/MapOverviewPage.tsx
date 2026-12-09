@@ -1,8 +1,9 @@
-import { Alert, Badge, Button, Card, Select } from '../../components/ui/Primitives'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { WorkZoneMap } from '../../components/maps/WorkZoneMap'
+import { Icon } from '../../components/ui/Icon'
+import { Alert, Badge, Button, Card, Select } from '../../components/ui/Primitives'
 import {
   DEFAULT_CHENNAI_LAT,
   DEFAULT_CHENNAI_LNG,
@@ -50,10 +51,8 @@ export function MapOverviewPage() {
     >
       <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
-            Work-Zone Coordination Canvas
-          </h1>
-          <p className="mt-0.5 text-[12px] text-graphite-700 tabular-nums-mono">
+          <h1 className="text-graphite-900">Work-Zone Coordination Canvas</h1>
+          <p className="mt-1 text-[12px] leading-[18px] text-graphite-700 tabular-nums-mono">
             {DEFAULT_MAP_LOCATION_LABEL} · Default Center {DEFAULT_CHENNAI_LAT},{' '}
             {DEFAULT_CHENNAI_LNG} · {APP_TIMEZONE} ({APP_TIMEZONE_LABEL}) · SRID 4326
           </p>
@@ -75,7 +74,7 @@ export function MapOverviewPage() {
                   setSelectedProjectId(e.target.value)
                   setSelectedZoneId(null)
                 }}
-                className="min-h-11 min-w-0 max-w-full flex-1 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+                className="min-w-[200px] max-w-full flex-1 text-[13px]"
               >
                 {projects.map((project) => (
                   <option key={project.id} value={project.id}>
@@ -92,30 +91,31 @@ export function MapOverviewPage() {
             onClick={() => setFitRequestKey((k) => k + 1)}
             variant="secondary"
           >
-            Fit all zones
+            <Icon name="mapPin" size={14} />
+            <span>Fit all zones</span>
           </Button>
 
           {activeProject ? (
             <>
               <Link
                 to={`/projects/${activeProject.id}/work-zones`}
-                className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
+                className="ui-button ui-button--primary"
               >
-                Manage Work Zones
+                <Icon name="map" size={14} />
+                <span>Manage Work Zones</span>
               </Link>
               <Link
                 to={`/projects/${activeProject.id}/coordination`}
-                className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+                className="ui-button ui-button--secondary"
               >
-                Coordination
+                <Icon name="sliders" size={14} />
+                <span>Coordination</span>
               </Link>
             </>
           ) : (
-            <Link
-              to="/projects"
-              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-3 text-[12px] font-semibold text-drafting-0 hover:opacity-95 lg:min-h-8"
-            >
-              Open Projects
+            <Link to="/projects" className="ui-button ui-button--primary">
+              <Icon name="projects" size={14} />
+              <span>Open Projects</span>
             </Link>
           )}
         </div>
@@ -124,17 +124,17 @@ export function MapOverviewPage() {
       {(projectsQuery.isError || zonesQuery.isError) && (
         <Alert
           role="alert"
-          className="mx-4 mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12px] text-hazard-crimson-700"
+          className="mx-4 mt-4 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3.5 py-2.5 text-[13px] text-hazard-crimson-700"
         >
           Unable to load project work zones right now. Map navigation remains available below.
         </Alert>
       )}
 
       {selectedZone && (
-        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[12px]">
+        <div className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-300 bg-drafting-0 px-3.5 py-2.5 text-[13px]">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-graphite-900">{selectedZone.properties.name}</span>
-            <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
+            <Badge className="border border-line-300 bg-survey-50 tabular-nums-mono text-graphite-700">
               {selectedZone.properties.status}
             </Badge>
             <span className="tabular-nums-mono text-[12px] text-graphite-700">
@@ -153,7 +153,17 @@ export function MapOverviewPage() {
       )}
 
       <div className="relative flex min-h-[460px] min-w-0 flex-1 flex-col p-4">
-        <Card className="flex min-h-[440px] min-w-0 flex-1 flex-col overflow-hidden rounded-record border border-line-300 bg-drafting-0">
+        <Card className="flex min-h-[440px] min-w-0 flex-1 flex-col overflow-hidden border border-line-300 bg-drafting-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 bg-survey-50 px-4 py-2.5 text-[12px]">
+            <span className="font-semibold text-graphite-900">
+              {activeProject
+                ? `${activeProject.name} · ${zones.length} work zone${zones.length === 1 ? '' : 's'}`
+                : 'No authorised active project selected'}
+            </span>
+            <span className="tabular-nums-mono text-graphite-700">
+              {activeProject ? `ROLE: ${activeProject.my_role_code} · SRID 4326` : 'SRID 4326'}
+            </span>
+          </div>
           <WorkZoneMap
             key={activeProjectId}
             zones={zones}

@@ -1,16 +1,28 @@
 import type { ComponentProps } from 'react'
 
 /** Native element contracts, including React 19 refs, remain owned by callers. */
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-outline' | 'outline'
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'danger-outline' | 'outline' | 'quiet'
 type ButtonProps = ComponentProps<'button'> & { variant?: ButtonVariant }
 
 export function Button({ className = '', type = 'button', variant, ...props }: ButtonProps) {
-  return <button type={type} className={`ui-button ${variant ? `ui-button--${variant}` : ''} ${className}`} {...props} />
+  return (
+    <button
+      type={type}
+      className={`ui-button ${variant ? `ui-button--${variant}` : ''} ${className}`}
+      {...props}
+    />
+  )
 }
 
 export function Input({ className = '', type = 'text', ...props }: ComponentProps<'input'>) {
   const compact = type === 'checkbox' || type === 'radio'
-  return <input type={type} className={`${compact ? 'ui-check' : 'ui-field'} ${className}`} {...props} />
+  return (
+    <input
+      type={type}
+      className={`${compact ? 'ui-check' : 'ui-field'} ${className}`}
+      {...props}
+    />
+  )
 }
 
 export function Select({ className = '', ...props }: ComponentProps<'select'>) {

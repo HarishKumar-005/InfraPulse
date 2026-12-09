@@ -33,7 +33,7 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 function statusBadgeTone(status: string): string {
-  if (status === 'ACTIVE' || status === 'ACCEPTED') {
+  if (status === 'ACCEPTED') {
     return 'border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700'
   }
   if (status === 'REVOKED' || status === 'EXPIRED' || status === 'ARCHIVED') {
@@ -398,15 +398,15 @@ export function PlatformAdminPage() {
 
   return (
     <section aria-labelledby="platform-admin-heading" className="atlas-page flex flex-1 flex-col gap-5">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-300 pb-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
         <div>
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-survey-blue-700">
             System-Level Administration
           </p>
-          <h1 id="platform-admin-heading" className="text-[26px] leading-[34px] font-semibold text-graphite-900">
+          <h1 id="platform-admin-heading" className="mt-1 text-graphite-900">
             Platform Administration
           </h1>
-          <p className="mt-1 text-[13px] text-graphite-700">
+          <p className="mt-1 max-w-2xl text-[13.5px] text-graphite-700">
             Manage installation-wide projects, initial Project Administrator onboarding, Platform
             Administrator privileges, and immutable system audit history.
           </p>
@@ -419,7 +419,7 @@ export function PlatformAdminPage() {
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-2 border-b border-line-300 pb-3" role="tablist" aria-label="Platform Administration Sections">
+      <div className="flex flex-wrap gap-2 border-b border-line-200 pb-3" role="tablist" aria-label="Platform Administration Sections">
         <Button
           type="button"
           role="tab"
@@ -451,14 +451,14 @@ export function PlatformAdminPage() {
 
       {feedbackBanner && (
         <Alert
-          className={
+          className={`border p-3.5 ${
             feedbackBanner.tone === 'error'
               ? 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700'
-              : 'border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700'
-          }
+              : 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+          }`}
         >
           <div className="flex items-center justify-between gap-3">
-            <span>{feedbackBanner.text}</span>
+            <span className="font-medium">{feedbackBanner.text}</span>
             <Button type="button" variant="secondary" onClick={() => setFeedbackBanner(null)}>
               Dismiss
             </Button>
@@ -468,11 +468,11 @@ export function PlatformAdminPage() {
 
       {deliveryBanner && (
         <Alert
-          className={
+          className={`border p-4 ${
             deliveryBanner.status === 'SENT'
-              ? 'border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700'
-              : 'border-amber-700 bg-amber-50 text-graphite-900'
-          }
+              ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+              : 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
+          }`}
         >
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -510,7 +510,7 @@ export function PlatformAdminPage() {
       {activeTab === 'projects' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
-            <Card className="p-4">
+            <Card className="border border-line-300 bg-drafting-0 p-5">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-[200px] flex-1">
                   <label htmlFor="platform-proj-search" className="block text-[12px] font-semibold text-graphite-700">
@@ -568,11 +568,11 @@ export function PlatformAdminPage() {
                       {projectsQuery.data?.items.map((proj) => {
                         const isSelected = proj.id === effectiveProjectId
                         return (
-                          <tr key={proj.id} className={isSelected ? 'bg-drafting-50' : ''}>
+                          <tr key={proj.id} className={isSelected ? 'bg-survey-blue-100/50' : ''}>
                             <td>
                               <div className="font-semibold text-graphite-900">{proj.name}</div>
                               {proj.description && (
-                                <div className="text-[12px] text-graphite-600 line-clamp-1">
+                                <div className="text-[12px] text-graphite-500 line-clamp-1">
                                   {proj.description}
                                 </div>
                               )}
@@ -605,7 +605,7 @@ export function PlatformAdminPage() {
           </div>
 
           <div className="space-y-4 lg:col-span-5">
-            <Card className="p-4">
+            <Card className="border border-line-300 bg-drafting-0 p-5">
               {!effectiveProjectId ? (
                 <p className="text-[13px] text-graphite-700">
                   Select a project from the directory to manage Project Administrators and invitations.
@@ -633,7 +633,7 @@ export function PlatformAdminPage() {
                           {projectDetailQuery.data.project.description}
                         </p>
                       )}
-                      <p className="mt-1 font-mono text-[11px] text-graphite-600">
+                      <p className="mt-1 font-mono text-[11px] text-graphite-500">
                         Active packages: {projectDetailQuery.data.active_work_package_count} · Confirmed reservations:{' '}
                         {projectDetailQuery.data.confirmed_reservation_count}
                       </p>
@@ -655,18 +655,18 @@ export function PlatformAdminPage() {
                       Project Administrators ({projectDetailQuery.data.project_admins.length})
                     </h3>
                     {projectDetailQuery.data.project_admins.length === 0 ? (
-                      <p className="mt-2 text-[12px] text-graphite-600">
+                      <p className="mt-2 text-[12px] text-graphite-500">
                         No active Project Administrator assigned yet (onboarding pending).
                       </p>
                     ) : (
-                      <ul className="mt-2 divide-y divide-line-200 rounded border border-line-200">
+                      <ul className="mt-2 divide-y divide-line-200 rounded-control border border-line-200">
                         {projectDetailQuery.data.project_admins.map((admin) => (
                           <li key={admin.membership_id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
                             <div>
                               <div className="font-semibold text-graphite-900">{admin.user_display_name}</div>
-                              <div className="text-[12px] text-graphite-600">{admin.user_email}</div>
+                              <div className="text-[12px] text-graphite-500">{admin.user_email}</div>
                             </div>
-                            <Badge className="whitespace-nowrap border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700">
+                            <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
                               PROJECT_ADMINISTRATOR
                             </Badge>
                           </li>
@@ -812,7 +812,7 @@ export function PlatformAdminPage() {
       )}
 
       {activeTab === 'admins' && (
-        <Card className="p-4 space-y-5">
+        <Card className="space-y-5 border border-line-300 bg-drafting-0 p-5">
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-300 pb-4">
             <div>
               <h2 className="text-[18px] font-semibold text-graphite-900">
@@ -834,7 +834,7 @@ export function PlatformAdminPage() {
           </div>
 
           <form
-            className="flex flex-wrap items-end gap-3 rounded border border-line-200 bg-drafting-50 p-3"
+            className="flex flex-wrap items-end gap-3 rounded-control border border-line-200 bg-survey-50 p-3.5"
             onSubmit={(e) => {
               e.preventDefault()
               if (!grantAdminUserId) return
@@ -932,7 +932,7 @@ export function PlatformAdminPage() {
       )}
 
       {activeTab === 'audit' && (
-        <Card className="p-4 space-y-4">
+        <Card className="space-y-4 border border-line-300 bg-drafting-0 p-5">
           <div className="flex flex-wrap items-end gap-3 border-b border-line-300 pb-4">
             <div>
               <label htmlFor="platform-audit-scope" className="block text-[12px] font-semibold text-graphite-700">
@@ -1027,12 +1027,12 @@ export function PlatformAdminPage() {
                         </td>
                         <td className="text-[12px]">{ev.actor_display_name || ev.actor_user_id || 'System'}</td>
                         <td>
-                          <Badge className="whitespace-nowrap border-line-400 bg-drafting-50 text-graphite-800">
+                          <Badge className="whitespace-nowrap border border-line-200 bg-survey-50 text-graphite-700">
                             {ev.actor_role_code || 'SYSTEM'}
                           </Badge>
                         </td>
                         <td className="font-mono text-[11px]">{ev.action}</td>
-                        <td className="text-[12px] text-graphite-800">{ev.summary}</td>
+                        <td className="text-[12px] text-graphite-700">{ev.summary}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1073,7 +1073,7 @@ export function PlatformAdminPage() {
               <h2 id="create-project-dialog-title" className="text-[18px] font-semibold text-graphite-900">
                 Create Infrastructure Project
               </h2>
-              <p className="text-[12px] text-graphite-600">
+              <p className="text-[12px] text-graphite-500">
                 Atomically provisions the project with its mandatory initial Project Administrator.
               </p>
             </div>
@@ -1122,11 +1122,11 @@ export function PlatformAdminPage() {
             />
           </div>
 
-          <fieldset className="space-y-2 rounded border border-line-200 bg-drafting-50 p-3">
-            <legend className="px-1 text-[12px] font-semibold text-graphite-800">
+          <fieldset className="space-y-2 rounded-control border border-line-200 bg-survey-50 p-4">
+            <legend className="px-1.5 text-[12px] font-semibold text-graphite-900">
               Initial Project Administrator Onboarding *
             </legend>
-            <label className="flex items-center gap-2 text-[13px] text-graphite-800">
+            <label className="flex items-center gap-2 text-[13px] text-graphite-900">
               <Input
                 type="radio"
                 name="onboardingMode"
@@ -1135,7 +1135,7 @@ export function PlatformAdminPage() {
               />
               Assign an existing active installation user immediately
             </label>
-            <label className="flex items-center gap-2 text-[13px] text-graphite-800">
+            <label className="flex items-center gap-2 text-[13px] text-graphite-900">
               <Input
                 type="radio"
                 name="onboardingMode"

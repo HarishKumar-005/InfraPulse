@@ -479,7 +479,7 @@ export function ChecklistsPage() {
       {project && project.status === 'ARCHIVED' && (
         <Alert
           role="note"
-          className="rounded-control border border-signal-amber-700 bg-signal-amber-100 p-3 text-[13px] text-graphite-900"
+          className="border border-fault-rust-700 bg-fault-rust-100 p-3.5 text-[13px] text-graphite-900"
         >
           This project is archived. Evidence checklists are read-only.
         </Alert>
@@ -488,7 +488,7 @@ export function ChecklistsPage() {
       {actionStatus && (
         <Alert
           role="status"
-          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 p-3 text-[13px] font-medium text-survey-blue-700"
+          className="border border-survey-blue-700 bg-survey-blue-100 p-3.5 text-[13px] font-medium text-survey-blue-700"
         >
           {actionStatus}
         </Alert>
@@ -497,14 +497,14 @@ export function ChecklistsPage() {
       {actionError && (
         <Alert
           role="alert"
-          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] font-medium text-hazard-crimson-700"
+          className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3.5 text-[13px] font-medium text-hazard-crimson-700"
         >
           {actionError}
         </Alert>
       )}
 
       {/* Activity selector bar */}
-      <Card className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4">
+      <Card className="atlas-panel border border-line-300 bg-drafting-0 p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-[260px] flex-1">
             <label
@@ -662,9 +662,9 @@ export function ChecklistsPage() {
                         <td className="px-3 py-2.5">
                           <Badge
                             className={[
-                              'inline-block whitespace-nowrap rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold',
+                              'inline-block whitespace-nowrap border tabular-nums-mono text-[11px]',
                               item.overrides_global
-                                ? 'border-signal-amber-700 bg-signal-amber-100 text-signal-amber-700'
+                                ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
                                 : item.scope === 'PROJECT'
                                   ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
                                   : 'border-line-300 bg-survey-50 text-graphite-700',
@@ -678,7 +678,7 @@ export function ChecklistsPage() {
                           </Badge>
                         </td>
                         <td className="px-3 py-2.5">
-                          <Badge className="inline-block whitespace-nowrap rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-800">
+                          <Badge className="inline-block whitespace-nowrap border border-line-200 bg-drafting-0 tabular-nums-mono text-[11px] text-graphite-700">
                             {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
                           </Badge>
                         </td>
@@ -725,7 +725,7 @@ export function ChecklistsPage() {
             </div>
 
             {config.inherited_global_items.length === 0 ? (
-              <p className="mt-3 text-[13px] text-graphite-600">
+              <p className="mt-3 text-[13px] text-graphite-500">
                 No global baseline requirements are defined for{' '}
                 <span className="tabular-nums-mono font-semibold">
                   {config.activity_code}
@@ -782,19 +782,19 @@ export function ChecklistsPage() {
                           )}
                         </td>
                         <td className="px-3 py-2.5">
-                          <Badge className="inline-block whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-800">
+                          <Badge className="inline-block whitespace-nowrap border border-line-200 bg-survey-50 tabular-nums-mono text-[11px] text-graphite-700">
                             {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
                           </Badge>
                         </td>
                         <td className="px-3 py-2.5">
                           {item.is_overridden_by_project ? (
-                            <Badge className="inline-block whitespace-nowrap rounded-badge border border-signal-amber-700 bg-signal-amber-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-signal-amber-700">
+                            <Badge className="inline-block whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 tabular-nums-mono text-[11px] text-fault-rust-700">
                               {item.project_override_active
                                 ? 'OVERRIDDEN IN PROJECT'
                                 : 'SUPPRESSED BY PROJECT'}
                             </Badge>
                           ) : (
-                            <Badge className="inline-block whitespace-nowrap rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-survey-blue-700">
+                            <Badge className="inline-block whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 tabular-nums-mono text-[11px] text-survey-blue-700">
                               INHERITED ACTIVE
                             </Badge>
                           )}
@@ -850,7 +850,7 @@ export function ChecklistsPage() {
             </div>
 
             {config.project_items.length === 0 ? (
-              <p className="mt-3 text-[13px] text-graphite-600">
+              <p className="mt-3 text-[13px] text-graphite-500">
                 No project-specific checklist additions or overrides have been
                 created for this activity yet.
               </p>
@@ -914,9 +914,9 @@ export function ChecklistsPage() {
                           <div className="flex flex-wrap gap-1.5">
                             <Badge
                               className={[
-                                'whitespace-nowrap rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold',
+                                'whitespace-nowrap border tabular-nums-mono text-[11px]',
                                 item.overrides_global
-                                  ? 'border-signal-amber-700 bg-signal-amber-100 text-signal-amber-700'
+                                  ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
                                   : 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700',
                               ].join(' ')}
                             >
@@ -926,17 +926,17 @@ export function ChecklistsPage() {
                             </Badge>
                             <Badge
                               className={[
-                                'whitespace-nowrap rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold',
+                                'whitespace-nowrap border tabular-nums-mono text-[11px]',
                                 item.is_active
                                   ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                                  : 'border-line-300 bg-survey-50 text-graphite-600',
+                                  : 'border-line-300 bg-survey-50 text-graphite-500',
                               ].join(' ')}
                             >
                               {item.is_active ? 'ACTIVE' : 'INACTIVE'}
                             </Badge>
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-600">
+                        <td className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-500">
                           {formatAppDateTime(item.updated_at)}
                         </td>
                         <td className="px-3 py-2.5">
@@ -1003,7 +1003,7 @@ export function ChecklistsPage() {
             setModalMode(null)
           }
         }}
-        className="w-full max-w-xl rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900 shadow-lg backdrop:bg-graphite-900/40"
+        className="m-auto w-full max-w-xl"
       >
         {modalMode && (
           <form onSubmit={handleModalSubmit} className="flex flex-col gap-4" noValidate>
@@ -1068,7 +1068,7 @@ export function ChecklistsPage() {
                   {codeError}
                 </p>
               ) : (
-                <p id="req-code-hint" className="mt-1 text-[12px] text-graphite-600">
+                <p id="req-code-hint" className="mt-1 text-[12px] text-graphite-500">
                   Uppercase letters, digits, and underscores (2-64 chars).
                 </p>
               )}
@@ -1228,7 +1228,7 @@ export function ChecklistsPage() {
             setPendingDeactivate(null)
           }
         }}
-        className="w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900 shadow-lg backdrop:bg-graphite-900/40"
+        className="m-auto w-full max-w-md"
       >
         {pendingDeactivate && (
           <div className="flex flex-col gap-3">

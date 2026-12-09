@@ -1,7 +1,11 @@
-import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { Icon } from '../../components/ui/Icon'
+import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
+import { TableSkeleton } from '../../components/ui/Skeleton'
+import { useToast } from '../../components/ui/ToastProvider'
 import { ApiError } from '../../services/apiClient'
 import { membershipApi } from '../../services/membershipApi'
 import {
@@ -24,13 +28,14 @@ export function MembershipsPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const isValidProjectUuid = UUID_PATTERN.test(projectId)
   const queryClient = useQueryClient()
+  const { pushToast } = useToast()
 
   const [includeInactive, setIncludeInactive] = useState(true)
   const [roleFilter, setRoleFilter] = useState<RoleCode | ''>('')
+  const [searchTerm, setSearchTerm] = useState('')
   const [actionStatus, setActionStatus] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Assign form state
   const [assignUserId, setAssignUserId] = useState('')
   const [assignRoleCode, setAssignRoleCode] = useState<RoleCode | ''>('')
   const [assignContractorId, setAssignContractorId] = useState('')
@@ -43,7 +48,6 @@ export function MembershipsPage() {
   const assignRoleRef = useRef<HTMLSelectElement>(null)
   const assignContractorRef = useRef<HTMLSelectElement>(null)
 
-  // Edit membership state
   const [editingMembership, setEditingMembership] = useState<MembershipRead | null>(null)
   const [editRoleCode, setEditRoleCode] = useState<RoleCode>('PROJECT_ADMINISTRATOR')
   const [editContractorId, setEditContractorId] = useState('')
@@ -51,7 +55,6 @@ export function MembershipsPage() {
   const [editFormError, setEditFormError] = useState<string | null>(null)
   const editContractorRef = useRef<HTMLSelectElement>(null)
 
-  // Native confirmation dialog state
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null)
   const confirmDialogRef = useRef<HTMLDialogElement>(null)
 
@@ -119,16 +122,16 @@ export function MembershipsPage() {
       setAssignContractorError(null)
       setAssignFormError(null)
       setActionError(null)
-      setActionStatus(
-        `Assigned ${created.user_display_name} as ${created.role_code}.`,
-      )
+      const msg = `Assigned ${created.user_display_name} as ${created.role_code}.`
+      setActionStatus(msg)
+      pushToast({ tone: 'success', title: 'Membership assigned', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-memberships', projectId] })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to assign project membership.'
       setActionStatus(null)
-      setAssignFormError(
-        err instanceof ApiError ? err.message : 'Unable to assign project membership.',
-      )
+      setAssignFormError(msg)
+      pushToast({ tone: 'error', title: 'Assignment failed', description: msg })
     },
   })
 
@@ -150,11 +153,11 @@ export function MembershipsPage() {
       setEditFormError(null)
       setPendingConfirm(null)
       setActionError(null)
-      setActionStatus(
-        updated.is_active
-          ? `Updated membership for ${updated.user_display_name} (${updated.role_code}).`
-          : `Deactivated membership for ${updated.user_display_name}.`,
-      )
+      const msg = updated.is_active
+        ? `Updated membership for ${updated.user_display_name} (${updated.role_code}).`
+        : `Deactivated membership for ${updated.user_display_name}.`
+      setActionStatus(msg)
+      pushToast({ tone: 'success', title: 'Membership updated', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-memberships', projectId] })
     },
     onError: (err: unknown) => {
@@ -166,6 +169,7 @@ export function MembershipsPage() {
         setActionError(msg)
       }
       setPendingConfirm(null)
+      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
@@ -174,56 +178,61 @@ export function MembershipsPage() {
     onSuccess: (updated) => {
       setPendingConfirm(null)
       setActionError(null)
-      setActionStatus(
-        `Deactivated ${updated.role_code} membership for ${updated.user_display_name}.`,
-      )
+      const msg = `Deactivated ${updated.role_code} membership for ${updated.user_display_name}.`
+      setActionStatus(msg)
+      pushToast({ tone: 'warning', title: 'Membership deactivated', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-memberships', projectId] })
     },
     onError: (err: unknown) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to deactivate project membership.'
       setPendingConfirm(null)
       setActionStatus(null)
-      setActionError(
-        err instanceof ApiError ? err.message : 'Unable to deactivate project membership.',
-      )
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Deactivation failed', description: msg })
     },
   })
 
+  const memberships = useMemo(() => membershipsQuery.data?.items ?? [], [membershipsQuery.data])
+  const filteredMemberships = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    if (!q) return memberships
+    return memberships.filter(
+      (m) =>
+        m.user_display_name.toLowerCase().includes(q) ||
+        m.user_email.toLowerCase().includes(q) ||
+        m.role_code.toLowerCase().includes(q) ||
+        (m.contractor_name ?? '').toLowerCase().includes(q),
+    )
+  }, [memberships, searchTerm])
+
   if (!isValidProjectUuid) {
     return (
-      <section aria-labelledby="memberships-invalid-heading" className="p-4 lg:p-6">
-        <div className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4">
+      <section aria-labelledby="memberships-invalid-heading" className="atlas-page">
+        <Card className="max-w-2xl border border-hazard-crimson-700/40 bg-hazard-crimson-100 p-6">
           <p className="text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             Invalid Project Route
           </p>
-          <h1
-            id="memberships-invalid-heading"
-            className="mt-1 text-[20px] font-semibold text-graphite-900"
-          >
+          <h1 id="memberships-invalid-heading" className="mt-1 text-[20px] font-semibold text-graphite-900">
             Valid Project UUID Required
           </h1>
           <p className="mt-2 text-[14px] text-graphite-700">
             The project identifier in this URL is not a valid UUID.
           </p>
-          <Link
-            to="/"
-            className="mt-4 inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
-          >
+          <Link to="/" className="ui-button ui-button--secondary mt-4">
             Return to workspace
           </Link>
-        </div>
+        </Card>
       </section>
     )
   }
 
   if (membershipsQuery.isPending) {
     return (
-      <section aria-label="Loading project memberships" className="p-4 lg:p-6">
-        <Alert
-          role="status"
-          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
-        >
-          Loading project memberships...
-        </Alert>
+      <section aria-label="Loading project memberships" className="atlas-page">
+        <div role="status">
+          <span className="visually-hidden">Loading project memberships...</span>
+          <TableSkeleton rows={4} columns={6} />
+        </div>
       </section>
     )
   }
@@ -235,10 +244,10 @@ export function MembershipsPage() {
     const isNotFound = statusCode === 404
 
     return (
-      <section aria-labelledby="memberships-error-heading" className="p-4 lg:p-6">
+      <section aria-labelledby="memberships-error-heading" className="atlas-page">
         <Alert
           role="alert"
-          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-5"
+          className="max-w-2xl rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-6"
         >
           <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {isForbidden
@@ -247,10 +256,7 @@ export function MembershipsPage() {
                 ? 'HTTP 404 · Not Found'
                 : 'Unable to Load Project Memberships'}
           </p>
-          <h1
-            id="memberships-error-heading"
-            className="mt-1 text-[20px] font-semibold text-graphite-900"
-          >
+          <h1 id="memberships-error-heading" className="mt-1 text-[20px] font-semibold text-graphite-900">
             {isForbidden
               ? 'Project Administrator Access Required'
               : isNotFound
@@ -263,18 +269,11 @@ export function MembershipsPage() {
               : 'Unable to retrieve project memberships right now.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
-            <Link
-              to="/"
-              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
-            >
+            <Link to="/" className="ui-button ui-button--secondary">
               Return to workspace
             </Link>
             {!isForbidden && !isNotFound && (
-              <Button
-                type="button"
-                onClick={() => void membershipsQuery.refetch()}
-                variant="primary"
-              >
+              <Button type="button" onClick={() => void membershipsQuery.refetch()} variant="primary">
                 Retry
               </Button>
             )}
@@ -284,7 +283,6 @@ export function MembershipsPage() {
     )
   }
 
-  const memberships = membershipsQuery.data?.items ?? []
   const assignableUsers = usersQuery.data ?? []
   const assignableContractors = contractorsQuery.data ?? []
   const needsContractorForAssign = roleRequiresContractor(assignRoleCode)
@@ -372,15 +370,19 @@ export function MembershipsPage() {
       aria-labelledby="memberships-heading"
       className="atlas-page flex flex-1 flex-col"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line-300 pb-4">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+        <div className="min-w-0">
+          <Breadcrumbs
+            items={[
+              { label: 'Projects', to: '/projects' },
+              { label: 'Project', to: `/projects/${projectId}` },
+              { label: 'Memberships' },
+            ]}
+          />
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Project Access Control · RBAC Administration
           </p>
-          <h1
-            id="memberships-heading"
-            className="text-[26px] leading-[34px] font-semibold text-graphite-900"
-          >
+          <h1 id="memberships-heading" className="mt-1 text-graphite-900">
             Project Memberships
           </h1>
           <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
@@ -388,10 +390,7 @@ export function MembershipsPage() {
           </p>
         </div>
 
-        <Link
-          to="/"
-          className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-4 text-[14px] font-semibold text-graphite-900 hover:bg-survey-50"
-        >
+        <Link to="/" className="ui-button ui-button--secondary">
           Back to workspace
         </Link>
       </header>
@@ -399,7 +398,7 @@ export function MembershipsPage() {
       {actionStatus && (
         <Alert
           role="status"
-          className="rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 py-2 text-[13px] text-survey-blue-700"
+          className="border border-survey-blue-700/40 bg-survey-blue-100 px-4 py-2.5 text-[13px] font-medium text-survey-blue-700"
         >
           {actionStatus}
         </Alert>
@@ -408,30 +407,40 @@ export function MembershipsPage() {
       {actionError && (
         <Alert
           role="alert"
-          className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+          className="border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-4 py-2.5 text-[13px] font-medium text-hazard-crimson-700"
         >
           {actionError}
         </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        {/* Membership roster table (2/3 width on wide desktop) */}
-        <Card className="rounded-record border border-line-300 bg-drafting-0 p-4 xl:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-3">
+        <Card className="border border-line-200 bg-drafting-0 p-5 xl:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-4">
             <div>
-              <h2
-                id="memberships-table-caption"
-                className="text-[20px] leading-[28px] font-semibold text-graphite-900"
-              >
+              <h2 id="memberships-table-caption" className="text-[18px] font-semibold text-graphite-900">
                 Assigned Project Members ({membershipsQuery.data?.total ?? 0})
               </h2>
-              <p className="text-[13px] text-graphite-700">
+              <p className="text-[13px] text-graphite-500">
                 Permissions and contractor scope are enforced server-side in PostgreSQL.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex min-h-11 items-center gap-2 text-[13px] text-graphite-900 lg:min-h-8">
+              <div className="relative">
+                <Input
+                  type="search"
+                  aria-label="Search members"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search user or email..."
+                  className="min-h-9 w-[170px] pl-8 text-[12.5px]"
+                />
+                <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-graphite-500">
+                  <Icon name="search" size={13} />
+                </span>
+              </div>
+
+              <label className="inline-flex min-h-9 items-center gap-2 text-[13px] text-graphite-900">
                 <Input
                   type="checkbox"
                   checked={includeInactive}
@@ -448,7 +457,7 @@ export function MembershipsPage() {
                   id="filter-role"
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value as RoleCode | '')}
-                  className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
+                  className="min-h-9 text-[13px]"
                 >
                   <option value="">All roles</option>
                   {OFFICIAL_ROLE_OPTIONS.map((role) => (
@@ -461,8 +470,8 @@ export function MembershipsPage() {
             </div>
           </div>
 
-          {memberships.length === 0 ? (
-            <div className="mt-4 rounded-control border border-line-200 bg-survey-50 p-4 text-[14px] text-graphite-700">
+          {filteredMemberships.length === 0 ? (
+            <div className="mt-4 rounded-control border border-line-200 bg-survey-50 p-6 text-center text-[14px] text-graphite-700">
               No memberships match the current filter.
             </div>
           ) : (
@@ -470,58 +479,57 @@ export function MembershipsPage() {
               tabIndex={0}
               role="region"
               aria-labelledby="memberships-table-caption"
-              className="membership-table-wrapper mt-4 rounded-control border border-line-200"
+              className="membership-table-wrapper mt-4 rounded-control border border-line-300"
             >
               <Table className="membership-table text-left text-[13px]">
                 <caption className="visually-hidden">
                   Project memberships roster with roles, contractor links, status, and IST timestamps
                 </caption>
                 <thead>
-                  <tr className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
-                    <th scope="col" className="px-3 py-2.5">User</th>
-                    <th scope="col" className="px-3 py-2.5">Email</th>
-                    <th scope="col" className="px-3 py-2.5">Project Role</th>
-                    <th scope="col" className="px-3 py-2.5">Contractor</th>
-                    <th scope="col" className="px-3 py-2.5">Status</th>
-                    <th scope="col" className="px-3 py-2.5">Assigned (IST)</th>
-                    <th scope="col" className="px-3 py-2.5 text-right">Actions</th>
+                  <tr>
+                    <th scope="col">User</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Project Role</th>
+                    <th scope="col">Contractor</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Assigned (IST)</th>
+                    <th scope="col" className="text-right">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {memberships.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="border-b border-line-200 last:border-b-0 hover:bg-survey-50"
-                    >
-                      <th scope="row" className="px-3 py-2.5 font-medium text-graphite-900">
+                  {filteredMemberships.map((item) => (
+                    <tr key={item.id}>
+                      <th scope="row" className="font-semibold text-graphite-900">
                         {item.user_display_name}
                       </th>
-                      <td data-label="Email" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
+                      <td data-label="Email" className="tabular-nums-mono text-[12px] text-graphite-500">
                         {item.user_email}
                       </td>
-                      <td data-label="Project Role" className="px-3 py-2.5">
-                        <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[12px] font-medium text-graphite-900">
+                      <td data-label="Project Role">
+                        <Badge className="border border-line-200 bg-survey-50 tabular-nums-mono text-graphite-900">
                           {item.role_code}
                         </Badge>
                       </td>
-                      <td data-label="Contractor" className="px-3 py-2.5 text-graphite-700">
+                      <td data-label="Contractor" className="text-graphite-700">
                         {item.contractor_name ?? '—'}
                       </td>
-                      <td data-label="Status" className="px-3 py-2.5">
+                      <td data-label="Status">
                         {item.is_active ? (
-                          <Badge className="inline-block rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 text-[12px] font-semibold text-survey-blue-700">
+                          <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
                             ACTIVE
                           </Badge>
                         ) : (
-                          <Badge className="inline-block rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[12px] font-semibold text-graphite-500">
+                          <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
                             INACTIVE
                           </Badge>
                         )}
                       </td>
-                      <td data-label="Assigned (IST)" className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-700">
+                      <td data-label="Assigned (IST)" className="tabular-nums-mono text-[12px] text-graphite-500">
                         {formatAppDateTime(item.created_at)}
                       </td>
-                      <td data-label="Actions" className="px-3 py-2.5 text-right">
+                      <td data-label="Actions" className="text-right">
                         <div className="inline-flex flex-wrap justify-end gap-2">
                           <Button
                             type="button"
@@ -561,13 +569,13 @@ export function MembershipsPage() {
           )}
 
           {editingMembership && (
-            <div className="mt-5 rounded-control border border-survey-blue-700 bg-survey-50 p-4">
+            <div className="mt-5 rounded-control border border-survey-blue-700 bg-survey-50 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 id="edit-membership-heading" className="text-[16px] font-semibold text-graphite-900">
                     Edit Membership — {editingMembership.user_display_name}
                   </h3>
-                  <p className="tabular-nums-mono text-[12px] text-graphite-700">
+                  <p className="tabular-nums-mono text-[12px] text-graphite-500">
                     {editingMembership.user_email}
                   </p>
                 </div>
@@ -583,7 +591,7 @@ export function MembershipsPage() {
               {editFormError && (
                 <Alert
                   role="alert"
-                  className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  className="mt-3 border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
                 >
                   {editFormError}
                 </Alert>
@@ -615,7 +623,7 @@ export function MembershipsPage() {
                         setEditContractorId('')
                       }
                     }}
-                    className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                    className="mt-1 block w-full"
                   >
                     {OFFICIAL_ROLE_OPTIONS.map((role) => (
                       <option key={role.code} value={role.code}>
@@ -645,7 +653,7 @@ export function MembershipsPage() {
                       }}
                       aria-invalid={editContractorError ? 'true' : 'false'}
                       aria-describedby={editContractorError ? 'edit-contractor-error' : undefined}
-                      className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                      className="mt-1 block w-full"
                     >
                       <option value="">Select an active contractor...</option>
                       {assignableContractors.map((c) => (
@@ -666,11 +674,7 @@ export function MembershipsPage() {
                 )}
 
                 <div className="flex flex-wrap gap-3 sm:col-span-2">
-                  <Button
-                    type="submit"
-                    disabled={updateMutation.isPending}
-                    variant="primary"
-                  >
+                  <Button type="submit" disabled={updateMutation.isPending} variant="primary">
                     {updateMutation.isPending ? 'Saving changes...' : 'Save membership changes'}
                   </Button>
                   <Button
@@ -686,19 +690,16 @@ export function MembershipsPage() {
           )}
         </Card>
 
-        {/* Assign membership panel */}
-        <Card className="rounded-record border border-line-300 bg-drafting-0 p-4">
-          <h2 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
-            Assign Membership
-          </h2>
-          <p className="mt-1 text-[13px] text-graphite-700">
+        <Card className="border border-line-200 bg-drafting-0 p-5">
+          <h2 className="text-[18px] font-semibold text-graphite-900">Assign Membership</h2>
+          <p className="mt-1 text-[13px] text-graphite-500">
             Grant a project role to an existing provisioned user. Public self-registration is disabled.
           </p>
 
           {assignFormError && (
             <Alert
               role="alert"
-              className="mt-4 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              className="mt-4 border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
               {assignFormError}
             </Alert>
@@ -728,7 +729,7 @@ export function MembershipsPage() {
                 }}
                 aria-invalid={assignUserError ? 'true' : 'false'}
                 aria-describedby={assignUserError ? 'assign-user-error' : undefined}
-                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                className="mt-1 block w-full"
               >
                 <option value="" disabled>
                   Select an existing user...
@@ -770,7 +771,7 @@ export function MembershipsPage() {
                 }}
                 aria-invalid={assignRoleError ? 'true' : 'false'}
                 aria-describedby={assignRoleError ? 'assign-role-error' : undefined}
-                className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                className="mt-1 block w-full"
               >
                 <option value="" disabled>
                   Select one of the four official roles...
@@ -808,7 +809,7 @@ export function MembershipsPage() {
                   }}
                   aria-invalid={assignContractorError ? 'true' : 'false'}
                   aria-describedby={assignContractorError ? 'assign-contractor-error' : undefined}
-                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+                  className="mt-1 block w-full"
                 >
                   <option value="" disabled>
                     Select an active contractor...
@@ -833,7 +834,8 @@ export function MembershipsPage() {
             <Button
               type="submit"
               disabled={assignMutation.isPending}
-              variant="primary" className="w-full"
+              variant="primary"
+              className="w-full"
             >
               {assignMutation.isPending ? 'Assigning membership...' : 'Assign project role'}
             </Button>
@@ -841,7 +843,6 @@ export function MembershipsPage() {
         </Card>
       </div>
 
-      {/* Native <dialog> confirmation modal for membership lifecycle changes */}
       <Dialog
         ref={confirmDialogRef}
         aria-labelledby="confirm-dialog-title"
@@ -849,7 +850,7 @@ export function MembershipsPage() {
           e.preventDefault()
           setPendingConfirm(null)
         }}
-        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+        className="m-auto w-full max-w-md"
       >
         {pendingConfirm && (
           <div>
@@ -876,11 +877,7 @@ export function MembershipsPage() {
                 type="button"
                 disabled={deactivateMutation.isPending || updateMutation.isPending}
                 onClick={handleConfirmLifecycleAction}
-                className={
-                  pendingConfirm.mode === 'deactivate'
-                    ? 'inline-flex min-h-11 items-center rounded-control border border-hazard-crimson-700 bg-hazard-crimson-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
-                    : 'inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-700 px-4 text-[14px] font-semibold text-drafting-0 disabled:opacity-60'
-                }
+                variant={pendingConfirm.mode === 'deactivate' ? 'danger' : 'primary'}
               >
                 {pendingConfirm.mode === 'deactivate'
                   ? deactivateMutation.isPending

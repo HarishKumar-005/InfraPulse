@@ -1,4 +1,7 @@
 import { Alert, Badge, Button, Card } from '../../components/ui/Primitives'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { Icon } from '../../components/ui/Icon'
+import { CardListSkeleton } from '../../components/ui/Skeleton'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -177,13 +180,11 @@ export function CoordinationPage() {
 
   if (projectQuery.isPending) {
     return (
-      <section aria-label="Loading coordination workspace" className="p-4 lg:p-6">
-        <Alert
-          role="status"
-          className="rounded-control border border-line-300 bg-drafting-0 p-4 text-[14px] text-graphite-700"
-        >
-          Loading coordination workspace...
-        </Alert>
+      <section aria-label="Loading coordination workspace" className="atlas-page">
+        <div role="status">
+          <span className="visually-hidden">Loading coordination workspace...</span>
+          <CardListSkeleton cards={3} />
+        </div>
       </section>
     )
   }
@@ -316,20 +317,27 @@ export function CoordinationPage() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-survey-50">
       {/* Compact coordination workspace top bar */}
       <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
+          <Breadcrumbs
+            items={[
+              { label: 'Projects', to: '/projects' },
+              { label: project.name, to: `/projects/${project.id}` },
+              { label: 'Coordination' },
+            ]}
+          />
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Coordination Workspace · {project.name}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+            <h1 className="text-graphite-900">
               Reservations, Conflicts &amp; Dependencies
             </h1>
-            <Badge className="tabular-nums-mono rounded-badge border border-line-300 bg-drafting-0 px-2 py-0.5 text-[12px] font-semibold text-graphite-700">
+            <Badge className="tabular-nums-mono border border-line-300 bg-drafting-0 text-graphite-700">
               ROLE: {project.my_role_code}
             </Badge>
           </div>
           {selectedWorkPackage && (
-            <p className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
+            <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
               ACTIVE WINDOW (IST): {formatAppDateTime(selectedWorkPackage.planned_start_at)} →{' '}
               {formatAppDateTime(selectedWorkPackage.planned_end_at)}
             </p>
@@ -343,14 +351,16 @@ export function CoordinationPage() {
             disabled={zones.length === 0}
             variant="secondary"
           >
-            Fit all zones
+            <Icon name="mapPin" size={14} />
+            <span>Fit all zones</span>
           </Button>
 
           <Button
             type="button"
             onClick={() => setMobilePanelOpen((prev) => !prev)}
             aria-expanded={mobilePanelOpen}
-            variant="outline" className="min-[1400px]:hidden"
+            variant="outline"
+            className="min-[1400px]:hidden"
           >
             {mobilePanelOpen ? 'Collapse Controls' : 'Open Controls'}
           </Button>
@@ -358,25 +368,24 @@ export function CoordinationPage() {
           {project.my_permissions.includes('audit:read') && (
             <Link
               to={`/projects/${project.id}/audit`}
-              className="inline-flex min-h-11 items-center rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[12px] font-semibold text-survey-blue-700 hover:opacity-95 lg:min-h-8"
+              className="ui-button ui-button--secondary"
             >
-              Audit trail
+              <Icon name="history" size={14} />
+              <span>Audit trail</span>
             </Link>
           )}
 
           {project.my_permissions.includes('work_zone:read') && (
             <Link
               to={`/projects/${project.id}/work-zones`}
-              className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
+              className="ui-button ui-button--secondary"
             >
-              Work zones map
+              <Icon name="map" size={14} />
+              <span>Work zones map</span>
             </Link>
           )}
 
-          <Link
-            to={`/projects/${project.id}`}
-            className="inline-flex min-h-11 items-center rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50 lg:min-h-8"
-          >
+          <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
             Back to project
           </Link>
         </div>
@@ -411,7 +420,7 @@ export function CoordinationPage() {
             </Alert>
           )}
 
-          <Card className="overflow-hidden rounded-record border border-line-300 bg-drafting-0">
+          <Card className="overflow-hidden border border-line-300 bg-drafting-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 bg-paper-100 px-3 py-2 text-[12px]">
               <span className="font-semibold text-graphite-900">
                 Geospatial Context ({zones.length} work zone{zones.length === 1 ? '' : 's'})

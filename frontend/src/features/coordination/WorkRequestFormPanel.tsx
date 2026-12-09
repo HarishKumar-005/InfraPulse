@@ -529,7 +529,7 @@ export function WorkRequestFormPanel({
               </option>
             ))}
           </Select>
-          <p id={`${formId}-engineer-help`} className="mt-1 text-[12px] text-graphite-600">
+          <p id={`${formId}-engineer-help`} className="mt-1 text-[12px] text-graphite-500">
             {assignableEngineersError != null
               ? 'Unable to load contractor Field Engineers.'
               : assignableEngineers.length === 0 && !assignableEngineersLoading

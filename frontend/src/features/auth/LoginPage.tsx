@@ -7,7 +7,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 
 interface LocationState {
-  from?: { pathname?: string }
+  from?: { pathname?: string; search?: string }
 }
 
 export function LoginPage() {
@@ -17,7 +17,7 @@ export function LoginPage() {
   const state = location.state as LocationState | null
   const redirectTo =
     state?.from?.pathname && state.from.pathname !== '/login'
-      ? state.from.pathname
+      ? `${state.from.pathname}${state.from.search ?? ''}`
       : '/'
 
   const [email, setEmail] = useState('')

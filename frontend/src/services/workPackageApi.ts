@@ -1,8 +1,10 @@
 import { apiRequest, apiRequestBlob } from './apiClient'
 import type { WorkPackageStatus } from '../types/domain'
+import type { PhotoLocationMetadata } from '../types/evidenceCapture'
 import type {
   ActivityEvidenceChecklistConfigResponse,
   AssignableEngineersListResponse,
+  EvidenceGeofenceEvaluationResponse,
   EvidenceRequirementMutationResponse,
   EvidenceUploadResponse,
   HumanDecisionRequest,
@@ -173,10 +175,14 @@ export const workPackageApi = {
     workPackageId: string,
     requirementId: string,
     file: File,
+    locationMetadata?: PhotoLocationMetadata | null,
   ): Promise<EvidenceUploadResponse> {
     const formData = new FormData()
     formData.append('requirement_id', requirementId)
     formData.append('file', file)
+    if (locationMetadata) {
+      formData.append('location_metadata', JSON.stringify(locationMetadata))
+    }
     return apiRequest<EvidenceUploadResponse>(
       `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/evidence`,
       {
@@ -190,6 +196,26 @@ export const workPackageApi = {
     return apiRequestBlob(
       `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/content`,
       { method: 'GET' },
+    )
+  },
+
+  getEvidenceGeofence(
+    projectId: string,
+    evidenceId: string,
+  ): Promise<EvidenceGeofenceEvaluationResponse> {
+    return apiRequest<EvidenceGeofenceEvaluationResponse>(
+      `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/geofence`,
+      { method: 'GET' },
+    )
+  },
+
+  reEvaluateEvidenceGeofence(
+    projectId: string,
+    evidenceId: string,
+  ): Promise<EvidenceGeofenceEvaluationResponse> {
+    return apiRequest<EvidenceGeofenceEvaluationResponse>(
+      `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/geofence/re-evaluate`,
+      { method: 'POST' },
     )
   },
 

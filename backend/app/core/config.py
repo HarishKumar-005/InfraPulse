@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     MAX_IMAGE_HEIGHT: int = 4096
     MAX_IMAGE_PIXELS: int = 16_777_216
 
+    # Advisory PostGIS geofence verification threshold (aligned with Geo-01 100 m warning)
+    GEOFENCE_MAX_ACCURACY_M: float = Field(default=100.0, gt=0.0, le=100_000.0)
+
     # Vision (disabled by default until Phase 3 ONNX model verification)
     VISION_ENABLED: bool = False
     VISION_MODEL_PATH: str = "models/yolox_s_pothole.onnx"

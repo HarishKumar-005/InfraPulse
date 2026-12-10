@@ -29,6 +29,7 @@ from app.services.checklist_admin_service import ChecklistAdminService
 from app.services.contractor_service import ContractorService
 from app.services.dependency_service import DependencyService
 from app.services.evidence_service import EvidenceService
+from app.services.geofence_service import GeofenceService
 from app.services.human_inspection_service import HumanInspectionService
 from app.services.invitation_service import InvitationService
 from app.services.membership_service import MembershipService
@@ -112,6 +113,11 @@ def get_evidence_service(
 ) -> EvidenceService:
     """Provide EvidenceService wired to configured private object storage."""
     return EvidenceService(storage=storage)
+
+
+def get_geofence_service() -> GeofenceService:
+    """Provide GeofenceService instance."""
+    return GeofenceService()
 
 
 def get_dependency_service() -> DependencyService:

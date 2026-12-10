@@ -36,6 +36,8 @@ EXPECTED_TABLES = frozenset(
         "evidence_requirements",
         "evidence_submissions",
         "evidence",
+        "evidence_locations",
+        "evidence_geofence_checks",
         "ai_findings",
         "human_decisions",
         "audit_events",
@@ -79,6 +81,7 @@ def test_all_tables_use_uuid_primary_keys_and_utc_datetimes() -> None:
 def test_geometry_columns_and_explicit_gist_indexes_metadata() -> None:
     wz = Base.metadata.tables["work_zones"]
     res = Base.metadata.tables["reservations"]
+    ev_loc = Base.metadata.tables["evidence_locations"]
 
     wz_geom = wz.c.geometry.type
     assert isinstance(wz_geom, Geometry)
@@ -90,6 +93,11 @@ def test_geometry_columns_and_explicit_gist_indexes_metadata() -> None:
     assert res_geom.geometry_type == "MULTIPOLYGON"
     assert res_geom.srid == 4326
 
+    ev_loc_geom = ev_loc.c.location_point.type
+    assert isinstance(ev_loc_geom, Geometry)
+    assert ev_loc_geom.geometry_type == "POINT"
+    assert ev_loc_geom.srid == 4326
+
     wz_gist = [
         idx for idx in wz.indexes if idx.dialect_options["postgresql"].get("using") == "gist"
     ]
@@ -99,6 +107,11 @@ def test_geometry_columns_and_explicit_gist_indexes_metadata() -> None:
         idx for idx in res.indexes if idx.dialect_options["postgresql"].get("using") == "gist"
     ]
     assert [idx.name for idx in res_gist] == ["ix_reservations_geometry_gist"]
+
+    ev_loc_gist = [
+        idx for idx in ev_loc.indexes if idx.dialect_options["postgresql"].get("using") == "gist"
+    ]
+    assert [idx.name for idx in ev_loc_gist] == ["ix_evidence_locations_point_gist"]
 
 
 def test_ai_findings_human_decisions_and_audit_events_are_separate() -> None:
@@ -169,11 +182,12 @@ def test_postgres_schema_reference_data_and_spatial_indexes(db_conn: Connection)
         text(
             "SELECT f_table_name, f_geometry_column, srid, type "
             "FROM geometry_columns "
-            "WHERE f_table_name IN ('work_zones', 'reservations') "
+            "WHERE f_table_name IN ('work_zones', 'reservations', 'evidence_locations') "
             "ORDER BY f_table_name"
         )
     ).all()
     assert geom_cols == [
+        ("evidence_locations", "location_point", 4326, "POINT"),
         ("reservations", "reserved_geometry", 4326, "MULTIPOLYGON"),
         ("work_zones", "geometry", 4326, "MULTIPOLYGON"),
     ]
@@ -181,12 +195,13 @@ def test_postgres_schema_reference_data_and_spatial_indexes(db_conn: Connection)
     gist_indexes = db_conn.execute(
         text(
             "SELECT tablename, indexname FROM pg_indexes "
-            "WHERE tablename IN ('work_zones', 'reservations') "
+            "WHERE tablename IN ('work_zones', 'reservations', 'evidence_locations') "
             "AND indexdef ILIKE '%USING gist%' "
             "ORDER BY tablename, indexname"
         )
     ).all()
     assert gist_indexes == [
+        ("evidence_locations", "ix_evidence_locations_point_gist"),
         ("reservations", "ix_reservations_geometry_gist"),
         ("work_zones", "ix_work_zones_geometry_gist"),
     ]
@@ -411,5 +426,109 @@ def test_postgres_enforces_constraints_in_rolled_back_tx(db_conn: Connection) ->
                 "VALUES (:id, :wp, :u, 'AUTO_PASS')"
             ),
             {"id": uuid.uuid4(), "wp": wp1_id, "u": user_id},
+        )
+    sp.rollback()
+
+    # Enforce evidence_locations geometry, bounds, provenance, and 1:1 uniqueness constraints
+    sp = db_conn.begin_nested()
+    with pytest.raises(IntegrityError):
+        db_conn.execute(
+            text(
+                "INSERT INTO evidence_locations "
+                "(id, evidence_id, location_point, latitude, longitude, accuracy_m, "
+                "location_acquired_at, photo_captured_at, capture_method, "
+                "location_provenance, location_status) "
+                "VALUES (:id, :ev, ST_SetSRID(ST_MakePoint(80.27, 95.0), 4326), 95.0, 80.27, "
+                "10.0, :now, :now, 'IN_APP_CAMERA', 'CAPTURE_TIME_DEVICE_FIX', 'ACQUIRED')"
+            ),
+            {"id": uuid.uuid4(), "ev": ev_id, "now": now},
+        )
+    sp.rollback()
+
+    sp = db_conn.begin_nested()
+    with pytest.raises(IntegrityError):
+        db_conn.execute(
+            text(
+                "INSERT INTO evidence_locations "
+                "(id, evidence_id, location_point, latitude, longitude, accuracy_m, "
+                "location_acquired_at, photo_captured_at, capture_method, "
+                "location_provenance, location_status) "
+                "VALUES (:id, :ev, ST_SetSRID(ST_MakePoint(80.27, 13.08), 4326), 13.08, 80.27, "
+                "10.0, :now, :now, 'EXISTING_PHOTO', 'CAPTURE_TIME_DEVICE_FIX', 'ACQUIRED')"
+            ),
+            {"id": uuid.uuid4(), "ev": ev_id, "now": now},
+        )
+    sp.rollback()
+
+    db_conn.execute(
+        text(
+            "INSERT INTO evidence_locations "
+            "(id, evidence_id, location_point, latitude, longitude, accuracy_m, "
+            "location_acquired_at, photo_captured_at, capture_method, "
+            "location_provenance, location_status, timestamp_delta_ms) "
+            "VALUES (:id, :ev, ST_SetSRID(ST_MakePoint(80.2707, 13.0827), 4326), 13.0827, 80.2707, "
+            "12.5, :now, :now, 'IN_APP_CAMERA', 'CAPTURE_TIME_DEVICE_FIX', 'ACQUIRED', 0)"
+        ),
+        {"id": uuid.uuid4(), "ev": ev_id, "now": now},
+    )
+    sp = db_conn.begin_nested()
+    with pytest.raises(IntegrityError):
+        db_conn.execute(
+            text(
+                "INSERT INTO evidence_locations "
+                "(id, evidence_id, capture_method, location_provenance, location_status) "
+                "VALUES (:id, :ev, 'EXISTING_PHOTO', 'NONE', 'SKIPPED')"
+            ),
+            {"id": uuid.uuid4(), "ev": ev_id},
+        )
+    sp.rollback()
+
+    # Enforce evidence_geofence_checks status, sequence uniqueness, and non-negative distance
+    sp = db_conn.begin_nested()
+    with pytest.raises(IntegrityError):
+        db_conn.execute(
+            text(
+                "INSERT INTO evidence_geofence_checks "
+                "(id, evidence_id, work_zone_id, evaluation_sequence, geofence_status, "
+                "max_accuracy_threshold_m, trigger_source, reason) "
+                "VALUES (:id, :ev, :wz, 1, 'AUTO_PASS', 100.0, 'UPLOAD', 'bad status')"
+            ),
+            {"id": uuid.uuid4(), "ev": ev_id, "wz": zone_id},
+        )
+    sp.rollback()
+
+    sp = db_conn.begin_nested()
+    with pytest.raises(IntegrityError):
+        db_conn.execute(
+            text(
+                "INSERT INTO evidence_geofence_checks "
+                "(id, evidence_id, work_zone_id, evaluation_sequence, geofence_status, "
+                "max_accuracy_threshold_m, distance_to_boundary_m, trigger_source, reason) "
+                "VALUES (:id, :ev, :wz, 1, 'WITHIN_ZONE', 100.0, -5.0, 'UPLOAD', 'neg dist')"
+            ),
+            {"id": uuid.uuid4(), "ev": ev_id, "wz": zone_id},
+        )
+    sp.rollback()
+
+    db_conn.execute(
+        text(
+            "INSERT INTO evidence_geofence_checks "
+            "(id, evidence_id, work_zone_id, evaluation_sequence, geofence_status, "
+            "reported_accuracy_m, max_accuracy_threshold_m, distance_to_boundary_m, "
+            "is_point_within_geometry, trigger_source, reason) "
+            "VALUES (:id, :ev, :wz, 1, 'WITHIN_ZONE', 12.5, 100.0, 45.0, true, 'UPLOAD', 'ok')"
+        ),
+        {"id": uuid.uuid4(), "ev": ev_id, "wz": zone_id},
+    )
+    sp = db_conn.begin_nested()
+    with pytest.raises(IntegrityError):
+        db_conn.execute(
+            text(
+                "INSERT INTO evidence_geofence_checks "
+                "(id, evidence_id, work_zone_id, evaluation_sequence, geofence_status, "
+                "max_accuracy_threshold_m, trigger_source, reason) "
+                "VALUES (:id, :ev, :wz, 1, 'OUTSIDE_ZONE', 100.0, 'RE_EVALUATION', 'dup seq')"
+            ),
+            {"id": uuid.uuid4(), "ev": ev_id, "wz": zone_id},
         )
     sp.rollback()

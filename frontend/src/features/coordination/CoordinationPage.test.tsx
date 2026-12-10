@@ -329,6 +329,9 @@ function stubBaselineApis(
     type: 'FeatureCollection',
     features: [ZONE_1, ZONE_2],
   })
+  vi.spyOn(workZoneApi, 'get').mockImplementation((_pid, zoneId) =>
+    Promise.resolve(zoneId === ZONE_2.id ? ZONE_2 : ZONE_1),
+  )
   vi.spyOn(activityApi, 'listActivities').mockResolvedValue({
     items: ACTIVITIES,
     total: ACTIVITIES.length,

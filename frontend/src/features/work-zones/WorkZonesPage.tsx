@@ -503,6 +503,18 @@ export function WorkZonesPage() {
             </Button>
           )}
 
+          <Link
+            to={
+              effectiveSelectedId
+                ? `/projects/${project.id}/spatial-analysis?zoneId=${encodeURIComponent(effectiveSelectedId)}`
+                : `/projects/${project.id}/spatial-analysis`
+            }
+            className="ui-button ui-button--secondary"
+          >
+            <Icon name="search" size={14} />
+            <span>Spatial Analysis</span>
+          </Link>
+
           <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
             Back to project
           </Link>

@@ -331,6 +331,12 @@ export function ProjectDetailPage() {
             description: 'PostGIS boundary polygons & lifecycle state',
             icon: 'map' as const,
           },
+          {
+            to: `/projects/${project.id}/spatial-analysis`,
+            label: 'Spatial analysis',
+            description: 'Intersection, proximity, boundary distance & buffer tools',
+            icon: 'search' as const,
+          },
         ]
       : []),
     ...(canReadContractors

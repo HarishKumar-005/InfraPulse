@@ -28,6 +28,16 @@ from app.repositories.work_zone_repository import (
 from app.schemas.work_zone import (
     GeoJsonPolygonGeometry,
     NormalizedMultiPolygonGeoJson,
+    ProximityAnalysisRequest,
+    ProximityAnalysisResponse,
+    ProximityBufferGeometry,
+    ProximityComparisonResult,
+    ProximityRelationship,
+    SpatialAnalysisComparisonResult,
+    SpatialAnalysisRequest,
+    SpatialAnalysisResponse,
+    SpatialAnalysisZoneSummary,
+    SpatialRelationship,
     WorkZoneCreateRequest,
     WorkZoneFeature,
     WorkZoneFeatureCollection,
@@ -55,6 +65,11 @@ STATUS_AUDIT_ACTION: dict[str, str] = {
     "SUSPENDED": "WORK_ZONE_SUSPENDED",
     "ARCHIVED": "WORK_ZONE_ARCHIVED",
 }
+
+GIS_ADVISORY_NOTE = (
+    "GIS spatial analysis is advisory only and does not determine operational "
+    "reservation conflicts or quality inspection approval."
+)
 
 
 class WorkZoneService:
@@ -555,4 +570,267 @@ class WorkZoneService:
             reloaded[1],
             conflict_status=conflict_status,
             conflict_count=conflict_count,
+        )
+
+    @staticmethod
+    def _coerce_spatial_relationship(raw: str) -> SpatialRelationship:
+        if raw in {
+            "EQUALS",
+            "CONTAINS",
+            "WITHIN",
+            "PARTIAL_OVERLAP",
+            "TOUCHES",
+            "DISJOINT",
+        }:
+            return raw  # type: ignore[return-value]
+        return "DISJOINT"
+
+    @staticmethod
+    def _coerce_proximity_relationship(raw: str) -> ProximityRelationship:
+        if raw in {"INTERSECTING", "TOUCHING", "WITHIN_DISTANCE"}:
+            return raw  # type: ignore[return-value]
+        return "WITHIN_DISTANCE"
+
+    def analyze_spatial_relationships(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        zone_id: uuid.UUID,
+        payload: SpatialAnalysisRequest,
+    ) -> SpatialAnalysisResponse:
+        """Execute GIS-03 PostGIS relationship, shared area, and overlap analysis."""
+        selected = self._zone_repo.get_zone_spatial_summary(
+            session,
+            project_id=auth.project_id,
+            zone_id=zone_id,
+        )
+        if selected is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        warnings: list[str] = []
+        if not selected["is_valid"]:
+            warnings.append(
+                f"Selected zone '{selected['name']}' has PostGIS validity warning: "
+                f"{selected['valid_reason'] or 'invalid topology'}."
+            )
+
+        rows, raw_counts, total_compared = self._zone_repo.analyze_spatial_relationships(
+            session,
+            project_id=auth.project_id,
+            zone_id=zone_id,
+            include_disjoint=payload.include_disjoint,
+            limit=payload.limit,
+        )
+
+        selected_area_m2 = float(selected["area_m2"])
+        selected_summary = SpatialAnalysisZoneSummary(
+            id=selected["id"],
+            name=selected["name"],
+            status=self._coerce_status(selected["status"]),
+            area_m2=round(selected_area_m2, 2),
+            area_ha=round(selected_area_m2 / 10_000.0, 4),
+            geometry=NormalizedMultiPolygonGeoJson.model_validate(selected["geometry"]),
+        )
+
+        results: list[SpatialAnalysisComparisonResult] = []
+        for row in rows:
+            if not row["is_valid"]:
+                warnings.append(
+                    f"Comparison zone '{row['zone_name']}' has PostGIS validity warning: "
+                    f"{row['valid_reason'] or 'invalid topology'}."
+                )
+            comp_area_m2 = float(row["comparison_area_m2"])
+            shared_area_m2 = float(row["shared_area_m2"])
+            pct_selected = (
+                min(100.0, (shared_area_m2 / selected_area_m2) * 100.0)
+                if selected_area_m2 > 0.0
+                else 0.0
+            )
+            pct_comparison = (
+                min(100.0, (shared_area_m2 / comp_area_m2) * 100.0)
+                if comp_area_m2 > 0.0
+                else 0.0
+            )
+            results.append(
+                SpatialAnalysisComparisonResult(
+                    zone_id=row["zone_id"],
+                    zone_name=row["zone_name"],
+                    zone_status=self._coerce_status(row["zone_status"]),
+                    relationship=self._coerce_spatial_relationship(row["relationship"]),
+                    area_m2=round(comp_area_m2, 2),
+                    area_ha=round(comp_area_m2 / 10_000.0, 4),
+                    shared_area_m2=round(shared_area_m2, 2),
+                    shared_area_ha=round(shared_area_m2 / 10_000.0, 4),
+                    overlap_pct_selected=round(pct_selected, 2),
+                    overlap_pct_comparison=round(pct_comparison, 2),
+                    geometry=NormalizedMultiPolygonGeoJson.model_validate(row["geometry"]),
+                    intersection_geojson=row["intersection_geojson"],
+                    shared_polygon_geojson=row["shared_polygon_geojson"],
+                    shared_boundary_geojson=row["shared_boundary_geojson"],
+                    touch_points_geojson=row["touch_points_geojson"],
+                )
+            )
+
+        relationship_counts: dict[SpatialRelationship, int] = {
+            "EQUALS": raw_counts.get("EQUALS", 0),
+            "CONTAINS": raw_counts.get("CONTAINS", 0),
+            "WITHIN": raw_counts.get("WITHIN", 0),
+            "PARTIAL_OVERLAP": raw_counts.get("PARTIAL_OVERLAP", 0),
+            "TOUCHES": raw_counts.get("TOUCHES", 0),
+            "DISJOINT": raw_counts.get("DISJOINT", 0),
+        }
+
+        if total_compared > len(results):
+            warnings.append(
+                f"Showing {len(results)} of {total_compared} matching comparison zones "
+                f"(limit={payload.limit})."
+            )
+
+        return SpatialAnalysisResponse(
+            selected_zone=selected_summary,
+            total_compared=total_compared,
+            returned_count=len(results),
+            relationship_counts=relationship_counts,
+            warnings=warnings,
+            advisory_note=GIS_ADVISORY_NOTE,
+            results=results,
+        )
+
+    def analyze_proximity(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        zone_id: uuid.UUID,
+        payload: ProximityAnalysisRequest,
+    ) -> ProximityAnalysisResponse:
+        """Execute GIS-04 PostGIS proximity, boundary distance, and temporary buffer analysis."""
+        selected = self._zone_repo.get_zone_spatial_summary(
+            session,
+            project_id=auth.project_id,
+            zone_id=zone_id,
+        )
+        if selected is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        if payload.comparison_zone_id is not None:
+            if payload.comparison_zone_id == zone_id:
+                raise AppError(
+                    code="INVALID_COMPARISON_ZONE",
+                    message="Comparison work zone must differ from the selected work zone.",
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                )
+            comparison = self._zone_repo.get_zone_spatial_summary(
+                session,
+                project_id=auth.project_id,
+                zone_id=payload.comparison_zone_id,
+            )
+            if comparison is None:
+                raise AppError(
+                    code="WORK_ZONE_NOT_FOUND",
+                    message="Comparison work zone was not found in this project.",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                )
+
+        warnings: list[str] = []
+        if not selected["is_valid"]:
+            warnings.append(
+                f"Selected zone '{selected['name']}' has PostGIS validity warning: "
+                f"{selected['valid_reason'] or 'invalid topology'}."
+            )
+
+        selected_area_m2 = float(selected["area_m2"])
+        selected_summary = SpatialAnalysisZoneSummary(
+            id=selected["id"],
+            name=selected["name"],
+            status=self._coerce_status(selected["status"]),
+            area_m2=round(selected_area_m2, 2),
+            area_ha=round(selected_area_m2 / 10_000.0, 4),
+            geometry=NormalizedMultiPolygonGeoJson.model_validate(selected["geometry"]),
+        )
+
+        rows, total_matching = self._zone_repo.analyze_proximity(
+            session,
+            project_id=auth.project_id,
+            zone_id=zone_id,
+            radius_m=payload.radius_m,
+            limit=payload.limit,
+            comparison_zone_id=payload.comparison_zone_id,
+        )
+
+        results: list[ProximityComparisonResult] = []
+        for row in rows:
+            if not row["is_valid"]:
+                warnings.append(
+                    f"Comparison zone '{row['zone_name']}' has PostGIS validity warning: "
+                    f"{row['valid_reason'] or 'invalid topology'}."
+                )
+            rel = self._coerce_proximity_relationship(row["relationship"])
+            dist_m = (
+                0.0
+                if rel in {"INTERSECTING", "TOUCHING"}
+                else round(float(row["distance_m"]), 2)
+            )
+            results.append(
+                ProximityComparisonResult(
+                    zone_id=row["zone_id"],
+                    zone_name=row["zone_name"],
+                    zone_status=self._coerce_status(row["zone_status"]),
+                    relationship=rel,
+                    distance_m=dist_m,
+                    distance_km=round(dist_m / 1000.0, 4),
+                    geometry=NormalizedMultiPolygonGeoJson.model_validate(row["geometry"]),
+                    shortest_line_geojson=row["shortest_line_geojson"],
+                )
+            )
+
+        buffer_payload: ProximityBufferGeometry | None = None
+        if payload.include_buffer:
+            raw_buffer = self._zone_repo.generate_temporary_buffer(
+                session,
+                project_id=auth.project_id,
+                zone_id=zone_id,
+                radius_m=payload.radius_m,
+            )
+            if raw_buffer is not None:
+                if not raw_buffer["is_valid"]:
+                    warnings.append(
+                        f"Generated buffer reported a PostGIS validity note: "
+                        f"{raw_buffer['valid_reason'] or 'topology check'}."
+                    )
+                buf_area_m2 = float(raw_buffer["area_m2"])
+                buffer_payload = ProximityBufferGeometry(
+                    radius_m=round(payload.radius_m, 2),
+                    radius_km=round(payload.radius_m / 1000.0, 4),
+                    area_m2=round(buf_area_m2, 2),
+                    area_ha=round(buf_area_m2 / 10_000.0, 4),
+                    geometry=NormalizedMultiPolygonGeoJson.model_validate(raw_buffer["geometry"]),
+                    persisted=False,
+                )
+
+        if total_matching > len(results):
+            warnings.append(
+                f"Showing {len(results)} of {total_matching} matching nearby zones "
+                f"(limit={payload.limit})."
+            )
+
+        return ProximityAnalysisResponse(
+            selected_zone=selected_summary,
+            radius_m=round(payload.radius_m, 2),
+            radius_km=round(payload.radius_m / 1000.0, 4),
+            total_matching=total_matching,
+            returned_count=len(results),
+            buffer=buffer_payload,
+            warnings=warnings,
+            advisory_note=GIS_ADVISORY_NOTE,
+            results=results,
         )

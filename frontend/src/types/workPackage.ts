@@ -1,4 +1,9 @@
 import type { WorkPackageReadinessSummary } from './dependency'
+import type {
+  EvidenceCaptureMethod,
+  LocationProvenance,
+  LocationStatus,
+} from './evidenceCapture'
 import type { WorkPackageStatus } from './domain'
 
 export type ReservationStatus = 'CONFIRMED' | 'CANCELLED'
@@ -166,6 +171,65 @@ export type EvidenceMediaType = 'image/jpeg' | 'image/png'
 export type EvidenceSubmissionStatus = 'DRAFT' | 'SUBMITTED' | 'SUPERSEDED'
 export type EvidenceItemStatus = 'STORED' | 'REJECTED' | 'SUPERSEDED'
 
+export interface EvidenceLocationRead {
+  id: string
+  evidence_id: string
+  latitude: number | null
+  longitude: number | null
+  accuracy_m: number | null
+  location_acquired_at: string | null
+  photo_captured_at: string | null
+  capture_method: EvidenceCaptureMethod
+  location_provenance: LocationProvenance
+  location_status: LocationStatus
+  timestamp_delta_ms: number | null
+  status_detail?: string | null
+  created_at: string
+}
+
+export type GeofenceStatus =
+  | 'WITHIN_ZONE'
+  | 'OUTSIDE_ZONE'
+  | 'BOUNDARY_UNCERTAIN'
+  | 'LOW_ACCURACY'
+  | 'NOT_CHECKED'
+  | 'INVALID_LOCATION'
+  | 'ZONE_UNAVAILABLE'
+  | 'CHECK_FAILED'
+
+export type GeofenceTriggerSource = 'UPLOAD' | 'RE_EVALUATION'
+
+export interface EvidenceGeofenceCheckRead {
+  id: string
+  evidence_id: string
+  work_zone_id: string | null
+  work_zone_name?: string | null
+  evaluation_sequence: number
+  geofence_status: GeofenceStatus
+  location_provenance?: LocationProvenance | null
+  reported_accuracy_m?: number | null
+  max_accuracy_threshold_m: number
+  distance_to_boundary_m?: number | null
+  is_point_within_geometry?: boolean | null
+  zone_geometry_sha256?: string | null
+  trigger_source: GeofenceTriggerSource
+  evaluated_by_user_id?: string | null
+  evaluated_at: string
+  reason: string
+  is_advisory: boolean
+  is_stale: boolean
+  stale_reason?: string | null
+}
+
+export interface EvidenceGeofenceEvaluationResponse {
+  evidence_id: string
+  work_package_id: string
+  assigned_work_zone_id: string
+  assigned_work_zone_name?: string | null
+  latest_check: EvidenceGeofenceCheckRead | null
+  history: EvidenceGeofenceCheckRead[]
+}
+
 export interface EvidenceItemRead {
   id: string
   submission_id: string
@@ -181,6 +245,8 @@ export interface EvidenceItemRead {
   uploaded_by: string
   uploaded_at: string
   status: EvidenceItemStatus
+  location?: EvidenceLocationRead | null
+  geofence?: EvidenceGeofenceCheckRead | null
 }
 
 export type RequirementScope = 'GLOBAL' | 'PROJECT'

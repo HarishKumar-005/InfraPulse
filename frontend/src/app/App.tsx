@@ -17,6 +17,7 @@ import { ProjectDetailPage } from '../features/projects/ProjectDetailPage'
 import { ProjectsListPage } from '../features/projects/ProjectsListPage'
 import { MapOverviewPage } from '../features/work-zones/MapOverviewPage'
 import { WorkZonesPage } from '../features/work-zones/WorkZonesPage'
+import { SpatialAnalysisPage } from '../features/spatial-analysis/SpatialAnalysisPage'
 import { ProtectedRoute } from '../routes/ProtectedRoute'
 
 const queryClient = new QueryClient({
@@ -51,6 +52,7 @@ export function AppRoutes() {
           <Route path="/projects/:projectId/contractors" element={<ProjectContractorsPage />} />
           <Route path="/projects/:projectId/members" element={<MembershipsPage />} />
           <Route path="/projects/:projectId/work-zones" element={<WorkZonesPage />} />
+          <Route path="/projects/:projectId/spatial-analysis" element={<SpatialAnalysisPage />} />
           <Route path="/projects/:projectId/coordination" element={<CoordinationPage />} />
           <Route path="/projects/:projectId/activities" element={<ActivityCompatibilityPage />} />
           <Route path="/projects/:projectId/checklists" element={<ChecklistsPage />} />

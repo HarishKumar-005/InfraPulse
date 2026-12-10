@@ -8,6 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.evidence import Evidence
+from app.models.evidence_geofence_check import EvidenceGeofenceCheck
+from app.models.evidence_location import EvidenceLocation
 from app.models.evidence_requirement import EvidenceRequirement
 from app.models.evidence_submission import EvidenceSubmission
 from app.models.human_decision import HumanDecision
@@ -271,6 +273,10 @@ class EvidenceRepository:
             .options(
                 joinedload(EvidenceSubmission.submitter),
                 joinedload(EvidenceSubmission.evidence_items).joinedload(Evidence.requirement),
+                joinedload(EvidenceSubmission.evidence_items).joinedload(Evidence.location),
+                joinedload(EvidenceSubmission.evidence_items)
+                .joinedload(Evidence.geofence_checks)
+                .joinedload(EvidenceGeofenceCheck.work_zone),
                 joinedload(EvidenceSubmission.human_decision).joinedload(HumanDecision.inspector),
             )
             .where(EvidenceSubmission.work_package_id == work_package_id)
@@ -316,6 +322,45 @@ class EvidenceRepository:
         session.flush()
         return evidence
 
+    def create_evidence_location(
+        self,
+        session: Session,
+        *,
+        evidence_id: uuid.UUID,
+        latitude: float | None,
+        longitude: float | None,
+        accuracy_m: float | None,
+        location_acquired_at: datetime | None,
+        photo_captured_at: datetime | None,
+        capture_method: str,
+        location_provenance: str,
+        location_status: str,
+        timestamp_delta_ms: int | None,
+        status_detail: str | None,
+    ) -> EvidenceLocation:
+        location_point = (
+            func.ST_SetSRID(func.ST_MakePoint(longitude, latitude), 4326)
+            if latitude is not None and longitude is not None
+            else None
+        )
+        location = EvidenceLocation(
+            evidence_id=evidence_id,
+            location_point=location_point,
+            latitude=latitude,
+            longitude=longitude,
+            accuracy_m=accuracy_m,
+            location_acquired_at=location_acquired_at,
+            photo_captured_at=photo_captured_at,
+            capture_method=capture_method,
+            location_provenance=location_provenance,
+            location_status=location_status,
+            timestamp_delta_ms=timestamp_delta_ms,
+            status_detail=status_detail,
+        )
+        session.add(location)
+        session.flush()
+        return location
+
     def list_stored_evidence_for_submission(
         self,
         session: Session,
@@ -325,6 +370,11 @@ class EvidenceRepository:
     ) -> list[Evidence]:
         stmt = (
             select(Evidence)
+            .options(
+                joinedload(Evidence.requirement),
+                joinedload(Evidence.location),
+                joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.work_zone),
+            )
             .where(
                 Evidence.work_package_id == work_package_id,
                 Evidence.submission_id == submission_id,
@@ -332,7 +382,7 @@ class EvidenceRepository:
             )
             .order_by(Evidence.uploaded_at.asc(), Evidence.id.asc())
         )
-        return list(session.scalars(stmt))
+        return list(session.scalars(stmt).unique())
 
     def get_evidence_in_project(
         self,
@@ -351,3 +401,19 @@ class EvidenceRepository:
             )
         )
         return session.scalar(stmt)
+
+    def get_evidence_with_telemetry(
+        self,
+        session: Session,
+        *,
+        evidence_id: uuid.UUID,
+    ) -> Evidence | None:
+        stmt = (
+            select(Evidence)
+            .options(
+                joinedload(Evidence.location),
+                joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.work_zone),
+            )
+            .where(Evidence.id == evidence_id)
+        )
+        return session.scalars(stmt).unique().first()

@@ -338,6 +338,7 @@ describe('workPackageApi', () => {
     const uploadInit = fetchMock.mock.calls[1][1]
     expect(uploadInit?.method).toBe('POST')
     expect(uploadInit?.body).toBeInstanceOf(FormData)
+    expect((uploadInit?.body as FormData).get('location_metadata')).toBeNull()
     const uploadHeaders = uploadInit?.headers as Headers
     expect(uploadHeaders.get('Authorization')).toBe('Bearer ev-jwt')
     expect(uploadHeaders.has('Content-Type')).toBe(false)
@@ -354,6 +355,73 @@ describe('workPackageApi', () => {
     expect(await workPackageApi.submitWorkPackageForInspection('proj-1', 'wp-1')).toEqual(
       inspectSubmitResponse,
     )
+  })
+
+  it('appends serialized location_metadata to FormData when provided during uploadEvidence', async () => {
+    configureApiAuth(() => 'ev-jwt', () => {})
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ evidence: { id: 'ev-loc' }, checklist: { items: [] } }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'cam.jpg', {
+      type: 'image/jpeg',
+    })
+    const meta = {
+      latitude: 13.0827,
+      longitude: 80.2707,
+      accuracy_m: 11.5,
+      location_acquired_at: '2026-12-09T10:00:00.000Z',
+      photo_captured_at: '2026-12-09T10:00:02.000Z',
+      capture_method: 'IN_APP_CAMERA' as const,
+      location_provenance: 'CAPTURE_TIME_DEVICE_FIX' as const,
+      location_status: 'ACQUIRED' as const,
+      timestamp_delta_ms: 2000,
+      status_detail: 'Fresh fix acquired.',
+    }
+
+    await workPackageApi.uploadEvidence('proj-1', 'wp-1', 'req-1', file, meta)
+    const body = fetchMock.mock.calls[0][1]?.body as FormData
+    expect(body.get('requirement_id')).toBe('req-1')
+    expect(body.get('file')).toBeInstanceOf(File)
+    expect(JSON.parse(String(body.get('location_metadata')))).toEqual(meta)
+  })
+
+  it('calls geofence inspection and re-evaluation endpoints cleanly', async () => {
+    configureApiAuth(() => 'qi-jwt', () => {})
+    const gfPayload = {
+      evidence_id: 'ev-1',
+      work_package_id: 'wp-1',
+      assigned_work_zone_id: 'wz-1',
+      assigned_work_zone_name: 'Zone A',
+      latest_check: null,
+      history: [],
+    }
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(gfPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(gfPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+
+    expect(await workPackageApi.getEvidenceGeofence('proj-1', 'ev-1')).toEqual(gfPayload)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/projects\/proj-1\/evidence\/ev-1\/geofence$/)
+
+    expect(await workPackageApi.reEvaluateEvidenceGeofence('proj-1', 'ev-1')).toEqual(gfPayload)
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(
+      /\/projects\/proj-1\/evidence\/ev-1\/geofence\/re-evaluate$/,
+    )
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
   })
 
   it('fetches inspection decision ledger and posts authoritative Quality Inspector decision', async () => {

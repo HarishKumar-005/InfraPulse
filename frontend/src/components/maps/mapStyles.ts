@@ -1,4 +1,5 @@
-import type { PathOptions } from 'leaflet'
+import type { CircleMarkerOptions, PathOptions } from 'leaflet'
+import type { GeofenceStatus } from '../../types/workPackage'
 import type { WorkZoneStatus, ZoneConflictStatus } from '../../types/workZone'
 import { mapColor } from './mapTheme'
 
@@ -103,4 +104,180 @@ export function zoneDescription(
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+export function comparisonZoneStyle(highlighted = false): PathOptions {
+  return {
+    color: '#0F766E',
+    dashArray: highlighted ? undefined : '6 4',
+    weight: highlighted ? 4 : 2.5,
+    opacity: 1,
+    fillColor: '#0F766E',
+    fillOpacity: highlighted ? 0.16 : 0.06,
+    interactive: false,
+  }
+}
+
+export function nearbyZoneStyle(highlighted = false): PathOptions {
+  return {
+    color: '#0D9488',
+    dashArray: highlighted ? undefined : '4 3',
+    weight: highlighted ? 4.5 : 3,
+    opacity: 1,
+    fillColor: '#0D9488',
+    fillOpacity: highlighted ? 0.2 : 0.08,
+    interactive: false,
+  }
+}
+
+export function sharedPolygonStyle(highlighted = false): PathOptions {
+  return {
+    color: '#C2410C',
+    weight: highlighted ? 3 : 2,
+    opacity: 1,
+    fillColor: '#EA580C',
+    fillOpacity: highlighted ? 0.45 : 0.32,
+    interactive: false,
+  }
+}
+
+export function sharedBoundaryStyle(highlighted = false): PathOptions {
+  return {
+    color: '#C2410C',
+    weight: highlighted ? 6 : 4.5,
+    dashArray: '8 4',
+    opacity: 1,
+    fill: false,
+    interactive: false,
+  }
+}
+
+export function touchPointMarkerStyle(highlighted = false): CircleMarkerOptions {
+  return {
+    radius: highlighted ? 8 : 6.5,
+    color: '#C2410C',
+    weight: 2.5,
+    opacity: 1,
+    fillColor: '#FDBA74',
+    fillOpacity: 1,
+    interactive: false,
+  }
+}
+
+export function bufferOverlayStyle(): PathOptions {
+  return {
+    color: '#6D28D9',
+    dashArray: '7 5',
+    weight: 2.5,
+    opacity: 0.95,
+    fillColor: '#7C3AED',
+    fillOpacity: 0.14,
+    interactive: false,
+  }
+}
+
+export function shortestDistanceLineStyle(highlighted = false): PathOptions {
+  return {
+    color: mapColor('advisory-indigo-700', '#56538A'),
+    dashArray: '5 5',
+    weight: highlighted ? 4 : 2.5,
+    opacity: 1,
+    fill: false,
+    interactive: false,
+  }
+}
+
+export interface GeofenceMapVisual {
+  strokeColor: string
+  fillColor: string
+  symbol: string
+  shortLabel: string
+  badgeClasses: string
+}
+
+export function geofenceStatusVisual(status: GeofenceStatus | undefined): GeofenceMapVisual {
+  switch (status) {
+    case 'WITHIN_ZONE':
+      return {
+        strokeColor: mapColor('survey-blue-700', '#245D78'),
+        fillColor: '#E8F1F5',
+        symbol: '✓',
+        shortLabel: 'Within zone',
+        badgeClasses: 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700',
+      }
+    case 'OUTSIDE_ZONE':
+      return {
+        strokeColor: mapColor('hazard-crimson-700', '#A12E40'),
+        fillColor: '#FBECEE',
+        symbol: '✕',
+        shortLabel: 'Outside zone',
+        badgeClasses: 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
+      }
+    case 'BOUNDARY_UNCERTAIN':
+      return {
+        strokeColor: mapColor('fault-rust-700', '#994619'),
+        fillColor: '#FDF0E8',
+        symbol: '±',
+        shortLabel: 'Boundary uncertain',
+        badgeClasses: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
+      }
+    case 'LOW_ACCURACY':
+      return {
+        strokeColor: '#B45309',
+        fillColor: '#FEF3C7',
+        symbol: '◌',
+        shortLabel: 'Low accuracy',
+        badgeClasses: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
+      }
+    case 'INVALID_LOCATION':
+      return {
+        strokeColor: mapColor('hazard-crimson-700', '#A12E40'),
+        fillColor: '#FBECEE',
+        symbol: '!',
+        shortLabel: 'Invalid location',
+        badgeClasses: 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
+      }
+    case 'ZONE_UNAVAILABLE':
+      return {
+        strokeColor: '#7C2D12',
+        fillColor: '#FFEDD5',
+        symbol: '?',
+        shortLabel: 'Zone unavailable',
+        badgeClasses: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
+      }
+    case 'CHECK_FAILED':
+      return {
+        strokeColor: mapColor('hazard-crimson-700', '#A12E40'),
+        fillColor: '#FBECEE',
+        symbol: '⚠',
+        shortLabel: 'Check failed',
+        badgeClasses: 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
+      }
+    case 'NOT_CHECKED':
+    default:
+      return {
+        strokeColor: mapColor('graphite-700', '#52616A'),
+        fillColor: '#EEF2F5',
+        symbol: '—',
+        shortLabel: 'Not checked',
+        badgeClasses: 'border-line-300 bg-survey-50 text-graphite-700',
+      }
+  }
+}
+
+export function accuracyCircleStyle(
+  status: GeofenceStatus | undefined,
+  selected = false,
+): PathOptions {
+  const visual = geofenceStatusVisual(status)
+  const isLowPrecision = status === 'LOW_ACCURACY'
+  return {
+    color: visual.strokeColor,
+    fillColor: visual.strokeColor,
+    weight: selected ? 2.5 : 1.5,
+    dashArray: isLowPrecision ? '2 6' : '5 4',
+    opacity: selected ? 0.95 : 0.72,
+    fillOpacity: isLowPrecision ? (selected ? 0.09 : 0.04) : selected ? 0.16 : 0.08,
+    interactive: false,
+  }
 }

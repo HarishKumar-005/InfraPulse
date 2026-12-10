@@ -29,8 +29,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ? 'Account settings'
           : pathname.includes('/coordination')
             ? 'Coordination workspace'
-            : pathname.includes('/work-zones')
-              ? 'Geospatial work zones'
+            : pathname.includes('/spatial-analysis')
+              ? 'Spatial analysis workspace'
+              : pathname.includes('/work-zones')
+                ? 'Geospatial work zones'
               : pathname.includes('/audit')
                 ? 'Audit history'
                 : 'Project workspace'

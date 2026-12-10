@@ -56,3 +56,147 @@ export interface WorkZoneStatusTransitionRequest {
   status: WorkZoneStatus
   suspension_reason?: string | null
 }
+
+export type GeoJsonGeometry =
+  | GeoJsonPolygonGeometry
+  | GeoJsonMultiPolygonGeometry
+  | { type: 'Point'; coordinates: number[] }
+  | { type: 'MultiPoint'; coordinates: number[][] }
+  | { type: 'LineString'; coordinates: number[][] }
+  | { type: 'MultiLineString'; coordinates: number[][][] }
+  | { type: 'GeometryCollection'; geometries: GeoJsonGeometry[] }
+
+export type SpatialRelationship =
+  | 'EQUALS'
+  | 'CONTAINS'
+  | 'WITHIN'
+  | 'PARTIAL_OVERLAP'
+  | 'TOUCHES'
+  | 'DISJOINT'
+
+export type ProximityRelationship =
+  | 'INTERSECTING'
+  | 'TOUCHING'
+  | 'WITHIN_DISTANCE'
+
+export interface SpatialAnalysisRequest {
+  include_disjoint?: boolean
+  limit?: number
+}
+
+export interface SpatialAnalysisZoneSummary {
+  id: string
+  name: string
+  status: WorkZoneStatus
+  area_m2: number
+  area_ha: number
+  geometry: GeoJsonMultiPolygonGeometry
+}
+
+export interface SpatialAnalysisComparisonResult {
+  zone_id: string
+  zone_name: string
+  zone_status: WorkZoneStatus
+  relationship: SpatialRelationship
+  area_m2: number
+  area_ha: number
+  shared_area_m2: number
+  shared_area_ha: number
+  overlap_pct_selected: number
+  overlap_pct_comparison: number
+  geometry: GeoJsonMultiPolygonGeometry
+  intersection_geojson: GeoJsonGeometry | null
+  shared_polygon_geojson: GeoJsonGeometry | null
+  shared_boundary_geojson: GeoJsonGeometry | null
+  touch_points_geojson: GeoJsonGeometry | null
+}
+
+export interface SpatialAnalysisResponse {
+  selected_zone: SpatialAnalysisZoneSummary
+  total_compared: number
+  returned_count: number
+  relationship_counts: Record<SpatialRelationship, number>
+  warnings: string[]
+  advisory_note: string
+  results: SpatialAnalysisComparisonResult[]
+}
+
+export interface ProximityAnalysisRequest {
+  radius_m?: number
+  include_buffer?: boolean
+  limit?: number
+  comparison_zone_id?: string | null
+}
+
+export interface ProximityComparisonResult {
+  zone_id: string
+  zone_name: string
+  zone_status: WorkZoneStatus
+  relationship: ProximityRelationship
+  distance_m: number
+  distance_km: number
+  geometry: GeoJsonMultiPolygonGeometry
+  shortest_line_geojson: GeoJsonGeometry | null
+}
+
+export interface ProximityBufferGeometry {
+  radius_m: number
+  radius_km: number
+  area_m2: number
+  area_ha: number
+  geometry: GeoJsonMultiPolygonGeometry
+  persisted: false
+}
+
+export interface ProximityAnalysisResponse {
+  selected_zone: SpatialAnalysisZoneSummary
+  radius_m: number
+  radius_km: number
+  total_matching: number
+  returned_count: number
+  buffer: ProximityBufferGeometry | null
+  warnings: string[]
+  advisory_note: string
+  results: ProximityComparisonResult[]
+}
+
+export type SpatialAnalysisToolId =
+  | 'intersection'
+  | 'proximity'
+  | 'distance'
+  | 'buffer'
+
+export interface SpatialAnalysisOverlayState {
+  tool: SpatialAnalysisToolId
+  selectedZoneId: string
+  highlightedResultZoneId: string | null
+  comparisonGeometries: Array<{
+    zoneId: string
+    zoneName: string
+    geometry: GeoJsonMultiPolygonGeometry
+    highlighted: boolean
+    kind: 'comparison' | 'nearby'
+  }>
+  sharedPolygons: Array<{
+    zoneId: string
+    geometry: GeoJsonGeometry
+    highlighted: boolean
+  }>
+  sharedBoundaries: Array<{
+    zoneId: string
+    geometry: GeoJsonGeometry
+    highlighted: boolean
+  }>
+  touchPoints: Array<{
+    zoneId: string
+    geometry: GeoJsonGeometry
+    highlighted: boolean
+  }>
+  bufferGeometry: GeoJsonMultiPolygonGeometry | null
+  bufferVisible: boolean
+  shortestLines: Array<{
+    zoneId: string
+    geometry: GeoJsonGeometry
+    highlighted: boolean
+  }>
+}

@@ -4,7 +4,11 @@ import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MapContainer, useMap } from 'react-leaflet'
 import { BasemapLayer } from './BasemapLayer'
-import { MapLeftControls, MapLegendOverlay } from './MapControlsPanels'
+import {
+  type AnalysisLegendSummary,
+  MapLeftControls,
+  MapLegendOverlay,
+} from './MapControlsPanels'
 import { MapFurniture } from './MapFurniture'
 import {
   type ConflictStatusFilter,
@@ -20,7 +24,14 @@ import {
   resolveZoneConflictStatus,
 } from './mapFilters'
 import {
+  bufferOverlayStyle,
+  comparisonZoneStyle,
+  nearbyZoneStyle,
   selectionOutlineStyle,
+  sharedBoundaryStyle,
+  sharedPolygonStyle,
+  shortestDistanceLineStyle,
+  touchPointMarkerStyle,
   warningStyle,
   zoneDescription,
   zoneStyle,
@@ -33,6 +44,7 @@ import {
 } from '../../config/mapConfig'
 import type {
   GeoJsonZoneGeometry,
+  SpatialAnalysisOverlayState,
   WorkZoneFeature,
 } from '../../types/workZone'
 
@@ -51,6 +63,9 @@ export interface WorkZoneMapProps {
   focusZoneId?: string | null
   focusZoneRequestKey?: number
   showCoordinationLegend?: boolean
+  analysisOverlay?: SpatialAnalysisOverlayState | null
+  fitAnalysisKey?: number
+  controlsPlacement?: 'rail' | 'overlay'
 }
 
 const EMPTY_IDS: readonly string[] = []
@@ -195,15 +210,19 @@ function WorkZoneMapController({
   blockedZoneIds = EMPTY_IDS,
   focusZoneId = null,
   focusZoneRequestKey = 0,
+  analysisOverlay = null,
+  fitAnalysisKey = 0,
 }: ControllerProps) {
   const map = useMap()
   const patternId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const persistedGroupRef = useRef<L.FeatureGroup | null>(null)
   const previewGroupRef = useRef<L.FeatureGroup | null>(null)
   const editGroupRef = useRef<L.FeatureGroup | null>(null)
+  const analysisGroupRef = useRef<L.FeatureGroup | null>(null)
   const hasFittedInitialRef = useRef(false)
   const lastFitKeyRef = useRef(fitRequestKey)
   const lastZoneFocusKeyRef = useRef(focusZoneRequestKey)
+  const lastAnalysisFitKeyRef = useRef(fitAnalysisKey)
 
   const onSelectRef = useRef(onSelectZone)
   const onDraftCaptureRef = useRef(onDraftGeometryCaptured)
@@ -391,6 +410,124 @@ function WorkZoneMapController({
     }
   }, [map, zones, focusZoneId, focusZoneRequestKey])
 
+  // Render non-editable temporary GIS-03 / GIS-04 analysis overlays cleanly without duplication
+  useEffect(() => {
+    const analysisGroup = analysisGroupRef.current ?? L.featureGroup().addTo(map)
+    analysisGroupRef.current = analysisGroup
+    analysisGroup.clearLayers()
+
+    if (!analysisOverlay) {
+      return
+    }
+
+    if (analysisOverlay.bufferVisible && analysisOverlay.bufferGeometry) {
+      const bufferLayer = L.geoJSON(analysisOverlay.bufferGeometry, {
+        pmIgnore: true,
+        interactive: false,
+        style: () => bufferOverlayStyle(),
+      })
+      markNonEditableRecursively(bufferLayer)
+      analysisGroup.addLayer(bufferLayer)
+    }
+
+    for (const comp of analysisOverlay.comparisonGeometries) {
+      const layer = L.geoJSON(comp.geometry, {
+        pmIgnore: true,
+        interactive: false,
+        style: () =>
+          comp.kind === 'nearby'
+            ? nearbyZoneStyle(comp.highlighted)
+            : comparisonZoneStyle(comp.highlighted),
+      })
+      markNonEditableRecursively(layer)
+      analysisGroup.addLayer(layer)
+    }
+
+    for (const poly of analysisOverlay.sharedPolygons) {
+      const layer = L.geoJSON(poly.geometry as GeoJSON.GeoJsonObject, {
+        pmIgnore: true,
+        interactive: false,
+        style: () => sharedPolygonStyle(poly.highlighted),
+      })
+      markNonEditableRecursively(layer)
+      analysisGroup.addLayer(layer)
+    }
+
+    for (const line of analysisOverlay.sharedBoundaries) {
+      const layer = L.geoJSON(line.geometry as GeoJSON.GeoJsonObject, {
+        pmIgnore: true,
+        interactive: false,
+        style: () => sharedBoundaryStyle(line.highlighted),
+      })
+      markNonEditableRecursively(layer)
+      analysisGroup.addLayer(layer)
+    }
+
+    for (const distLine of analysisOverlay.shortestLines) {
+      const layer = L.geoJSON(distLine.geometry as GeoJSON.GeoJsonObject, {
+        pmIgnore: true,
+        interactive: false,
+        style: () => shortestDistanceLineStyle(distLine.highlighted),
+      })
+      markNonEditableRecursively(layer)
+      analysisGroup.addLayer(layer)
+    }
+
+    for (const pt of analysisOverlay.touchPoints) {
+      const layer = L.geoJSON(pt.geometry as GeoJSON.GeoJsonObject, {
+        pmIgnore: true,
+        interactive: false,
+        pointToLayer: (_, latlng) => L.circleMarker(latlng, touchPointMarkerStyle(pt.highlighted)),
+      })
+      markNonEditableRecursively(layer)
+      analysisGroup.addLayer(layer)
+    }
+  }, [map, analysisOverlay])
+
+  // Fit bounds to active analysis result or overlay when requested
+  useEffect(() => {
+    if (lastAnalysisFitKeyRef.current === fitAnalysisKey) {
+      return
+    }
+    lastAnalysisFitKeyRef.current = fitAnalysisKey
+    if (!analysisOverlay) {
+      return
+    }
+
+    const fitGroup = L.featureGroup()
+    const selectedZone = zones.find((z) => z.id === analysisOverlay.selectedZoneId)
+    if (selectedZone) {
+      fitGroup.addLayer(L.geoJSON(selectedZone))
+    }
+
+    if (analysisOverlay.highlightedResultZoneId) {
+      const targetComp = analysisOverlay.comparisonGeometries.find(
+        (c) => c.zoneId === analysisOverlay.highlightedResultZoneId,
+      )
+      if (targetComp) {
+        fitGroup.addLayer(L.geoJSON(targetComp.geometry))
+      }
+      const targetLine = analysisOverlay.shortestLines.find(
+        (l) => l.zoneId === analysisOverlay.highlightedResultZoneId,
+      )
+      if (targetLine) {
+        fitGroup.addLayer(L.geoJSON(targetLine.geometry as GeoJSON.GeoJsonObject))
+      }
+    } else {
+      if (analysisOverlay.bufferVisible && analysisOverlay.bufferGeometry) {
+        fitGroup.addLayer(L.geoJSON(analysisOverlay.bufferGeometry))
+      }
+      for (const comp of analysisOverlay.comparisonGeometries) {
+        fitGroup.addLayer(L.geoJSON(comp.geometry))
+      }
+    }
+
+    const bounds = fitGroup.getBounds()
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 18, animate: false })
+    }
+  }, [map, zones, analysisOverlay, fitAnalysisKey])
+
   // Preview unsaved newly drawn Polygon/MultiPolygon
   useEffect(() => {
     const previewGroup = previewGroupRef.current ?? L.featureGroup().addTo(map)
@@ -521,10 +658,12 @@ function WorkZoneMapController({
       persistedGroupRef.current?.clearLayers().remove()
       previewGroupRef.current?.clearLayers().remove()
       editGroupRef.current?.clearLayers().remove()
+      analysisGroupRef.current?.clearLayers().remove()
       // StrictMode replays effects after cleanup. Never reuse detached groups.
       persistedGroupRef.current = null
       previewGroupRef.current = null
       editGroupRef.current = null
+      analysisGroupRef.current = null
       hasFittedInitialRef.current = false
       map.getContainer().querySelectorAll(`[id^="${patternId}-"]`).forEach((node) => node.remove())
     }
@@ -581,6 +720,39 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
   const showBlockedOverlayLayer =
     Boolean(props.showCoordinationLegend) || (props.blockedZoneIds?.length ?? 0) > 0
   const filtersActive = hasActiveZoneFilters(zoneFilters)
+  const controlsPlacement = props.controlsPlacement ?? 'rail'
+
+  const analysisLegend = useMemo<AnalysisLegendSummary | undefined>(() => {
+    const overlay = props.analysisOverlay
+    if (!overlay) return undefined
+    const hasComparisonZones = overlay.comparisonGeometries.some((c) => c.kind === 'comparison')
+    const hasNearbyZones = overlay.comparisonGeometries.some((c) => c.kind === 'nearby')
+    const hasSharedPolygons = overlay.sharedPolygons.length > 0
+    const hasSharedBoundaries = overlay.sharedBoundaries.length > 0
+    const hasTouchPoints = overlay.touchPoints.length > 0
+    const hasBuffer = Boolean(overlay.bufferVisible && overlay.bufferGeometry)
+    const hasShortestLine = overlay.shortestLines.length > 0
+    if (
+      !hasComparisonZones &&
+      !hasNearbyZones &&
+      !hasSharedPolygons &&
+      !hasSharedBoundaries &&
+      !hasTouchPoints &&
+      !hasBuffer &&
+      !hasShortestLine
+    ) {
+      return undefined
+    }
+    return {
+      hasComparisonZones,
+      hasNearbyZones,
+      hasSharedPolygons,
+      hasSharedBoundaries,
+      hasTouchPoints,
+      hasBuffer,
+      hasShortestLine,
+    }
+  }, [props.analysisOverlay])
 
   function handleToggleLayer(layerId: MapLayerId) {
     setLayerVisibility((prev) => ({ ...prev, [layerId]: !prev[layerId] }))
@@ -625,21 +797,24 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
       )}
 
       <div className="map-workspace">
-        <MapLeftControls
-          layerVisibility={layerVisibility}
-          onToggleLayer={handleToggleLayer}
-          basemapConfigured={basemapConfigured}
-          basemapFailed={tilesFailed}
-          zoneFilters={zoneFilters}
-          onToggleOperationalFilter={handleToggleOperationalFilter}
-          onToggleConflictFilter={handleToggleConflictFilter}
-          onClearFilters={handleClearFilters}
-          counts={counts}
-          filteredCount={visibleZones.length}
-          conflictOverlayCount={conflictOverlayCount}
-          blockedOverlayCount={blockedOverlayCount}
-          showBlockedOverlayLayer={showBlockedOverlayLayer}
-        />
+        {controlsPlacement === 'rail' && (
+          <MapLeftControls
+            layerVisibility={layerVisibility}
+            onToggleLayer={handleToggleLayer}
+            basemapConfigured={basemapConfigured}
+            basemapFailed={tilesFailed}
+            zoneFilters={zoneFilters}
+            onToggleOperationalFilter={handleToggleOperationalFilter}
+            onToggleConflictFilter={handleToggleConflictFilter}
+            onClearFilters={handleClearFilters}
+            counts={counts}
+            filteredCount={visibleZones.length}
+            conflictOverlayCount={conflictOverlayCount}
+            blockedOverlayCount={blockedOverlayCount}
+            showBlockedOverlayLayer={showBlockedOverlayLayer}
+            controlsPlacement="rail"
+          />
+        )}
 
         <div className="map-canvas-column">
           <div className="map-canvas-wrap">
@@ -662,6 +837,25 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
               />
             </MapContainer>
 
+            {controlsPlacement === 'overlay' && (
+              <MapLeftControls
+                layerVisibility={layerVisibility}
+                onToggleLayer={handleToggleLayer}
+                basemapConfigured={basemapConfigured}
+                basemapFailed={tilesFailed}
+                zoneFilters={zoneFilters}
+                onToggleOperationalFilter={handleToggleOperationalFilter}
+                onToggleConflictFilter={handleToggleConflictFilter}
+                onClearFilters={handleClearFilters}
+                counts={counts}
+                filteredCount={visibleZones.length}
+                conflictOverlayCount={conflictOverlayCount}
+                blockedOverlayCount={blockedOverlayCount}
+                showBlockedOverlayLayer={showBlockedOverlayLayer}
+                controlsPlacement="overlay"
+              />
+            )}
+
             {filtersActive && visibleZones.length === 0 && props.zones.length > 0 && (
               <div className="map-empty-filter-notice" role="status">
                 <span>No work zones match the active filters.</span>
@@ -679,6 +873,7 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
               layerVisibility={layerVisibility}
               showBlockedOverlay={showBlockedOverlayLayer}
               basemapVisible={showBasemapTiles}
+              analysisLegend={analysisLegend}
             />
           </div>
 

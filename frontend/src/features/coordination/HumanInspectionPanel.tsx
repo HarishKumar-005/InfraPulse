@@ -1,9 +1,11 @@
+import { EvidenceLocationMap } from '../../components/maps/EvidenceLocationMap'
 import { ScreeningAdvisory } from '../../components/ui/ScreeningAdvisory'
 import { Alert, Badge, Button, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
 import { workPackageApi } from '../../services/workPackageApi'
+import { workZoneApi } from '../../services/workZoneApi'
 import type { RoleCode } from '../../types/domain'
 import type {
   EvidenceItemRead,
@@ -11,6 +13,7 @@ import type {
   WorkPackageInspectionDecisionResponse,
   WorkPackageRead,
 } from '../../types/workPackage'
+import { EvidenceLocationSummary } from './EvidenceLocationSummary'
 import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
 
 interface EvidenceSlide {
@@ -94,6 +97,12 @@ export function HumanInspectionPanel({
     enabled: Boolean(projectId && wpId),
   })
 
+  const assignedWorkZoneQuery = useQuery({
+    queryKey: ['work-zone', projectId, selectedWorkPackage.work_zone_id],
+    queryFn: () => workZoneApi.get(projectId, selectedWorkPackage.work_zone_id),
+    enabled: Boolean(projectId && selectedWorkPackage.work_zone_id),
+  })
+
   const cycles = useMemo(() => historyQuery.data?.submissions ?? [], [historyQuery.data])
   const selectedCycle = useMemo(() => {
     if (cycles.length === 0) {
@@ -139,6 +148,17 @@ export function HumanInspectionPanel({
     slides.length === 0 ? 0 : Math.min(Math.max(activeSlideIndex, 0), slides.length - 1)
   const activeSlide = slides[boundedIndex] ?? null
   const activeEvidenceId = activeSlide?.item.id ?? null
+
+  const mapEvidenceItems = useMemo(
+    () =>
+      slides.map((slide, idx) => ({
+        item: slide.item,
+        requirementCode: slide.requirementCode,
+        requirementLabel: slide.requirementLabel,
+        slideIndex: idx,
+      })),
+    [slides],
+  )
 
   const photoQuery = useQuery({
     queryKey: ['evidence-content-blob', projectId, activeEvidenceId],
@@ -305,6 +325,26 @@ export function HumanInspectionPanel({
         setDecisionApiError(null)
         setDecisionGenericError('Unable to record human inspection decision. Please retry.')
       }
+    },
+  })
+
+  const canReEvaluateGeofence =
+    isProjectActive &&
+    (myRoleCode === 'QUALITY_INSPECTOR' || myRoleCode === 'PROJECT_ADMINISTRATOR')
+
+  const reEvaluateGeofenceMutation = useMutation({
+    mutationFn: (evidenceId: string) =>
+      workPackageApi.reEvaluateEvidenceGeofence(projectId, evidenceId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['work-package-evidence-checklist', projectId, wpId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['work-package-evidence-history', projectId, wpId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['project-audit-events', projectId],
+      })
     },
   })
 
@@ -533,6 +573,16 @@ export function HumanInspectionPanel({
                     SHA-256: {activeSlide.item.sha256}
                   </p>
                 </div>
+                <EvidenceLocationSummary
+                  location={activeSlide.item.location}
+                  geofence={activeSlide.item.geofence}
+                  onReEvaluateGeofence={
+                    canReEvaluateGeofence
+                      ? () => reEvaluateGeofenceMutation.mutate(activeSlide.item.id)
+                      : undefined
+                  }
+                  isReEvaluatingGeofence={reEvaluateGeofenceMutation.isPending}
+                />
               </div>
 
               {/* Navigation between multiple photographs */}
@@ -581,6 +631,53 @@ export function HumanInspectionPanel({
                 </div>
               </div>
             </>
+          )}
+
+          {reEvaluateGeofenceMutation.isError && (
+            <Alert
+              role="alert"
+              className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[12.5px] text-hazard-crimson-700"
+            >
+              {reEvaluateGeofenceMutation.error instanceof ApiError
+                ? `${reEvaluateGeofenceMutation.error.code}: ${reEvaluateGeofenceMutation.error.message}`
+                : 'Unable to re-evaluate geofence status.'}
+            </Alert>
+          )}
+
+          {!checklistQuery.isPending && !checklistQuery.isError && (
+            <EvidenceLocationMap
+              assignedZone={assignedWorkZoneQuery.data ?? null}
+              assignedZoneLoading={assignedWorkZoneQuery.isPending}
+              assignedZoneError={
+                assignedWorkZoneQuery.isError
+                  ? assignedWorkZoneQuery.error instanceof ApiError
+                    ? `${assignedWorkZoneQuery.error.code}: ${assignedWorkZoneQuery.error.message}`
+                    : 'Unable to load assigned work-zone geometry.'
+                  : null
+              }
+              onRetryZone={() => void assignedWorkZoneQuery.refetch()}
+              evidenceItems={mapEvidenceItems}
+              selectedEvidenceId={activeEvidenceId}
+              onSelectEvidence={(evidenceId) => {
+                const idx = slides.findIndex((slide) => slide.item.id === evidenceId)
+                if (idx >= 0) {
+                  setActiveSlideIndex(idx)
+                }
+              }}
+              onOpenFullPreview={(evidenceId) => {
+                const idx = slides.findIndex((slide) => slide.item.id === evidenceId)
+                if (idx >= 0) {
+                  setActiveSlideIndex(idx)
+                }
+                setFullViewOpen(true)
+              }}
+              onReEvaluateGeofence={
+                canReEvaluateGeofence
+                  ? (evidenceId) => reEvaluateGeofenceMutation.mutate(evidenceId)
+                  : undefined
+              }
+              isReEvaluatingGeofence={reEvaluateGeofenceMutation.isPending}
+            />
           )}
         </div>
 
@@ -1155,7 +1252,18 @@ export function HumanInspectionPanel({
                 Close
               </Button>
             </div>
-            {previewBlobUrl && (
+            {previewLoading ? (
+              <div className="rounded-control border border-line-200 bg-paper-100 p-4 text-[13px] text-graphite-700">
+                Loading full-size original photograph...
+              </div>
+            ) : previewError ? (
+              <Alert
+                role="alert"
+                className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+              >
+                {previewError}
+              </Alert>
+            ) : previewBlobUrl ? (
               <div className="overflow-auto rounded-control border border-line-200 bg-paper-100 p-2">
                 <img
                   src={previewBlobUrl}
@@ -1163,7 +1271,7 @@ export function HumanInspectionPanel({
                   className="mx-auto max-h-[75dvh] w-auto object-contain"
                 />
               </div>
-            )}
+            ) : null}
           </div>
         )}
       </Dialog>

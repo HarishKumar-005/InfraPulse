@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Body, Depends, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import (
@@ -15,6 +15,10 @@ from app.api.v1.dependencies import (
 )
 from app.core.permissions import Permission, ProjectAuthContext
 from app.schemas.work_zone import (
+    ProximityAnalysisRequest,
+    ProximityAnalysisResponse,
+    SpatialAnalysisRequest,
+    SpatialAnalysisResponse,
     WorkZoneCreateRequest,
     WorkZoneFeature,
     WorkZoneFeatureCollection,
@@ -145,4 +149,52 @@ def transition_work_zone_status(
         zone_id=zone_id,
         payload=payload,
         request_id=request_id,
+    )
+
+
+@router.post(
+    "/{zone_id}/spatial-analysis",
+    response_model=SpatialAnalysisResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Analyze GIS-03 spatial relationships and overlap areas against other project zones",
+)
+def run_spatial_analysis(
+    zone_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.WORK_ZONE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkZoneService, Depends(get_work_zone_service)],
+    payload: Annotated[SpatialAnalysisRequest | None, Body()] = None,
+) -> SpatialAnalysisResponse:
+    return service.analyze_spatial_relationships(
+        db,
+        auth=auth,
+        zone_id=zone_id,
+        payload=payload or SpatialAnalysisRequest(),
+    )
+
+
+@router.post(
+    "/{zone_id}/proximity-analysis",
+    response_model=ProximityAnalysisResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Analyze GIS-04 proximity search, boundary-to-boundary distance, and temporary buffer",
+)
+def run_proximity_analysis(
+    zone_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.WORK_ZONE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkZoneService, Depends(get_work_zone_service)],
+    payload: Annotated[ProximityAnalysisRequest | None, Body()] = None,
+) -> ProximityAnalysisResponse:
+    return service.analyze_proximity(
+        db,
+        auth=auth,
+        zone_id=zone_id,
+        payload=payload or ProximityAnalysisRequest(),
     )

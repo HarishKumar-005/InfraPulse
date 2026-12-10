@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
 import { workPackageApi } from '../../services/workPackageApi'
+import type { EvidenceDraftPhoto, PhotoLocationMetadata } from '../../types/evidenceCapture'
 import type { RoleCode } from '../../types/domain'
 import type {
   EvidenceChecklistItemRead,
   EvidenceItemRead,
   WorkPackageRead,
 } from '../../types/workPackage'
+import { EvidenceCaptureComposer } from './EvidenceCaptureComposer'
+import { EvidenceLocationSummary } from './EvidenceLocationSummary'
 import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
 
 export interface EvidenceChecklistPanelProps {
@@ -44,8 +47,9 @@ export function EvidenceChecklistPanel({
   const reopenNotesId = useId()
   const queryClient = useQueryClient()
 
-  const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({})
+  const [draftsByReq, setDraftsByReq] = useState<Record<string, EvidenceDraftPhoto[]>>({})
   const [uploadingReqId, setUploadingReqId] = useState<string | null>(null)
+  const [uploadingDraftId, setUploadingDraftId] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [actionApiError, setActionApiError] = useState<ApiError | null>(null)
   const [actionGenericError, setActionGenericError] = useState<string | null>(null)
@@ -59,7 +63,7 @@ export function EvidenceChecklistPanel({
   const [viewerLoading, setViewerLoading] = useState(false)
   const [viewerError, setViewerError] = useState<string | null>(null)
 
-  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
+  const draftsRef = useRef<Record<string, EvidenceDraftPhoto[]>>({})
   const viewerDialogRef = useRef<HTMLDialogElement>(null)
   const reopenDialogRef = useRef<HTMLDialogElement>(null)
   const viewerRequestTokenRef = useRef(0)
@@ -82,6 +86,10 @@ export function EvidenceChecklistPanel({
   })
 
   useEffect(() => {
+    draftsRef.current = draftsByReq
+  }, [draftsByReq])
+
+  useEffect(() => {
     isMountedRef.current = true
     return () => {
       isMountedRef.current = false
@@ -90,6 +98,16 @@ export function EvidenceChecklistPanel({
       }
     }
   }, [viewerBlobUrl])
+
+  useEffect(() => {
+    return () => {
+      for (const list of Object.values(draftsRef.current)) {
+        for (const d of list) {
+          URL.revokeObjectURL(d.previewUrl)
+        }
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const dialog = reopenDialogRef.current
@@ -273,23 +291,48 @@ export function EvidenceChecklistPanel({
   })
 
   const uploadMutation = useMutation({
-    mutationFn: (args: { requirementId: string; file: File }) =>
-      workPackageApi.uploadEvidence(projectId, selectedWpId ?? '', args.requirementId, args.file),
+    mutationFn: (args: {
+      requirementId: string
+      draftId: string
+      file: File
+      locationMetadata: PhotoLocationMetadata
+    }) =>
+      workPackageApi.uploadEvidence(
+        projectId,
+        selectedWpId ?? '',
+        args.requirementId,
+        args.file,
+        args.locationMetadata,
+      ),
     onMutate: (args) => {
       setUploadingReqId(args.requirementId)
+      setUploadingDraftId(args.draftId)
       setActionNotice(null)
       setActionApiError(null)
       setActionGenericError(null)
     },
     onSuccess: (response, args) => {
       setUploadingReqId(null)
-      setSelectedFiles((prev) => ({ ...prev, [args.requirementId]: null }))
-      const inputEl = fileInputRefs.current[args.requirementId]
-      if (inputEl) {
-        inputEl.value = ''
-      }
+      setUploadingDraftId(null)
+      setDraftsByReq((prev) => {
+        const list = prev[args.requirementId] ?? []
+        const removed = list.find((d) => d.id === args.draftId)
+        if (removed) {
+          URL.revokeObjectURL(removed.previewUrl)
+        }
+        return {
+          ...prev,
+          [args.requirementId]: list.filter((d) => d.id !== args.draftId),
+        }
+      })
+      const locNote = response.evidence.location
+        ? ` Location metadata saved (${response.evidence.location.location_status}, ${response.evidence.location.location_provenance}).`
+        : ''
+      const gfNote = response.evidence.geofence
+        ? ` Geofence: ${response.evidence.geofence.geofence_status}.`
+        : ''
       setActionNotice(
-        `Stored ${response.evidence.original_filename} (${response.evidence.width}×${response.evidence.height} px, ${formatBytes(response.evidence.size_bytes)}) in private storage.`,
+        `Stored ${response.evidence.original_filename} (${response.evidence.width}×${response.evidence.height} px, ${formatBytes(response.evidence.size_bytes)}) in private storage.${locNote}${gfNote}`,
       )
       queryClient.setQueryData(
         ['work-package-evidence-checklist', projectId, selectedWpId],
@@ -299,6 +342,7 @@ export function EvidenceChecklistPanel({
     },
     onError: (err: unknown) => {
       setUploadingReqId(null)
+      setUploadingDraftId(null)
       setActionNotice(null)
       if (err instanceof ApiError) {
         setActionApiError(err)
@@ -309,6 +353,97 @@ export function EvidenceChecklistPanel({
       } else {
         setActionApiError(null)
         setActionGenericError('Evidence upload failed. Please verify the image and try again.')
+      }
+    },
+  })
+
+  function handleAddDrafts(requirementId: string, newDrafts: EvidenceDraftPhoto[]) {
+    setDraftsByReq((prev) => ({
+      ...prev,
+      [requirementId]: [...(prev[requirementId] ?? []), ...newDrafts],
+    }))
+  }
+
+  function handleReplaceExistingDrafts(requirementId: string, newDrafts: EvidenceDraftPhoto[]) {
+    setDraftsByReq((prev) => {
+      const current = prev[requirementId] ?? []
+      const keptCameraDrafts: EvidenceDraftPhoto[] = []
+      for (const item of current) {
+        if (item.metadata.capture_method === 'IN_APP_CAMERA') {
+          keptCameraDrafts.push(item)
+        } else {
+          URL.revokeObjectURL(item.previewUrl)
+        }
+      }
+      return {
+        ...prev,
+        [requirementId]: [...newDrafts, ...keptCameraDrafts],
+      }
+    })
+  }
+
+  function handleUpdateDraftsLocation(
+    requirementId: string,
+    updater: (prev: EvidenceDraftPhoto[]) => EvidenceDraftPhoto[],
+  ) {
+    setDraftsByReq((prev) => ({
+      ...prev,
+      [requirementId]: updater(prev[requirementId] ?? []),
+    }))
+  }
+
+  function handleRemoveDraft(requirementId: string, draftId: string) {
+    setDraftsByReq((prev) => {
+      const list = prev[requirementId] ?? []
+      const target = list.find((d) => d.id === draftId)
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl)
+      }
+      return {
+        ...prev,
+        [requirementId]: list.filter((d) => d.id !== draftId),
+      }
+    })
+  }
+
+  function handleUploadDraft(requirementId: string, draft: EvidenceDraftPhoto) {
+    uploadMutation.mutate({
+      requirementId,
+      draftId: draft.id,
+      file: draft.file,
+      locationMetadata: draft.metadata,
+    })
+  }
+
+  const canReEvaluateGeofence =
+    isProjectActive &&
+    (myRoleCode === 'QUALITY_INSPECTOR' || myRoleCode === 'PROJECT_ADMINISTRATOR')
+
+  const reEvaluateGeofenceMutation = useMutation({
+    mutationFn: (evidenceId: string) =>
+      workPackageApi.reEvaluateEvidenceGeofence(projectId, evidenceId),
+    onMutate: () => {
+      setActionApiError(null)
+      setActionGenericError(null)
+    },
+    onSuccess: (response) => {
+      if (response.latest_check && viewerItem && viewerItem.id === response.evidence_id) {
+        setViewerItem({ ...viewerItem, geofence: response.latest_check })
+      }
+      if (response.latest_check) {
+        setActionNotice(
+          `Geofence re-evaluated (${response.latest_check.geofence_status}). Historical checks preserved.`,
+        )
+      }
+      invalidateAfterEvidenceChange()
+    },
+    onError: (err: unknown) => {
+      if (err instanceof ApiError) {
+        setActionApiError(err)
+        setActionGenericError(null)
+      } else {
+        setActionApiError(null)
+        setActionGenericError('Unable to re-evaluate geofence status.')
       }
     },
   })
@@ -370,9 +505,8 @@ export function EvidenceChecklistPanel({
     isProjectActive && isAssignedEngineer && selectedWorkPackage.status === 'EVIDENCE_PENDING'
 
   const renderRequirementRow = (item: EvidenceChecklistItemRead) => {
-    const selectedFile = selectedFiles[item.requirement_id] ?? null
+    const drafts = draftsByReq[item.requirement_id] ?? []
     const isThisUploading = uploadMutation.isPending && uploadingReqId === item.requirement_id
-    const inputId = `${headingId}-file-${item.requirement_id}`
 
     return (
       <li
@@ -449,6 +583,7 @@ export function EvidenceChecklistPanel({
                   <p className="truncate tabular-nums-mono text-[12px] text-graphite-500">
                     SHA-256: {ev.sha256.slice(0, 16)}…
                   </p>
+                  <EvidenceLocationSummary location={ev.location} geofence={ev.geofence} compact />
                 </div>
                 <Button
                   type="button"
@@ -463,47 +598,19 @@ export function EvidenceChecklistPanel({
         )}
 
         {canUploadForSelected && (
-          <div className="mt-2.5 flex flex-col gap-2 border-t border-line-200 pt-2.5">
-            <label htmlFor={inputId} className="text-[12px] font-semibold text-graphite-700">
-              Select JPEG or PNG photo for {item.label}
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                ref={(el) => {
-                  fileInputRefs.current[item.requirement_id] = el
-                }}
-                id={inputId}
-                type="file"
-                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                disabled={uploadMutation.isPending || submitForInspectionMutation.isPending}
-                onChange={(e) => {
-                  const file = e.target.files?.[0] ?? null
-                  setSelectedFiles((prev) => ({ ...prev, [item.requirement_id]: file }))
-                }}
-                className="min-w-0 flex-1 text-[12px] text-graphite-900 file:mr-2 file:min-h-11 file:rounded-control file:border file:border-line-300 file:bg-survey-50 file:px-2.5 file:text-[12px] file:font-semibold file:text-graphite-900 lg:file:min-h-8"
-              />
-              <Button
-                type="button"
-                disabled={
-                  !selectedFile ||
-                  uploadMutation.isPending ||
-                  submitForInspectionMutation.isPending
-                }
-                onClick={() => {
-                  if (!selectedFile) {
-                    return
-                  }
-                  uploadMutation.mutate({
-                    requirementId: item.requirement_id,
-                    file: selectedFile,
-                  })
-                }}
-                variant="primary" className="shrink-0"
-              >
-                {isThisUploading ? 'Uploading...' : 'Upload'}
-              </Button>
-            </div>
-          </div>
+          <EvidenceCaptureComposer
+            requirementId={item.requirement_id}
+            requirementLabel={item.label}
+            drafts={drafts}
+            isUploading={isThisUploading}
+            uploadingDraftId={uploadingDraftId}
+            disabled={uploadMutation.isPending || submitForInspectionMutation.isPending}
+            onAddDrafts={handleAddDrafts}
+            onReplaceExistingDrafts={handleReplaceExistingDrafts}
+            onUpdateDraftsLocation={handleUpdateDraftsLocation}
+            onRemoveDraft={handleRemoveDraft}
+            onUploadDraft={handleUploadDraft}
+          />
         )}
       </li>
     )
@@ -842,6 +949,16 @@ export function EvidenceChecklistPanel({
             <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[12px] text-graphite-700">
               <p className="break-all">SHA-256: {viewerItem.sha256}</p>
               <p className="mt-0.5">Uploaded: {formatAppDateTime(viewerItem.uploaded_at)}</p>
+              <EvidenceLocationSummary
+                location={viewerItem.location}
+                geofence={viewerItem.geofence}
+                onReEvaluateGeofence={
+                  canReEvaluateGeofence
+                    ? () => reEvaluateGeofenceMutation.mutate(viewerItem.id)
+                    : undefined
+                }
+                isReEvaluatingGeofence={reEvaluateGeofenceMutation.isPending}
+              />
             </div>
           </div>
         )}

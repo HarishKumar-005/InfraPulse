@@ -7,6 +7,8 @@ from app.models.ai_finding import AIFinding
 from app.models.audit_event import AuditEvent
 from app.models.contractor import Contractor
 from app.models.evidence import Evidence
+from app.models.evidence_geofence_check import EvidenceGeofenceCheck
+from app.models.evidence_location import EvidenceLocation
 from app.models.evidence_requirement import EvidenceRequirement
 from app.models.evidence_submission import EvidenceSubmission
 from app.models.human_decision import HumanDecision
@@ -30,6 +32,8 @@ __all__ = [
     "AuditEvent",
     "Contractor",
     "Evidence",
+    "EvidenceGeofenceCheck",
+    "EvidenceLocation",
     "EvidenceRequirement",
     "EvidenceSubmission",
     "HumanDecision",

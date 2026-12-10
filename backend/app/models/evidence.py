@@ -22,6 +22,8 @@ from app.db.base import Base, UUIDPrimaryKeyMixin, utc_now
 
 if TYPE_CHECKING:
     from app.models.ai_finding import AIFinding
+    from app.models.evidence_geofence_check import EvidenceGeofenceCheck
+    from app.models.evidence_location import EvidenceLocation
     from app.models.evidence_requirement import EvidenceRequirement
     from app.models.evidence_submission import EvidenceSubmission
     from app.models.user import User
@@ -99,5 +101,15 @@ class Evidence(UUIDPrimaryKeyMixin, Base):
     uploader: Mapped[User] = relationship(foreign_keys=[uploaded_by])
     ai_findings: Mapped[list[AIFinding]] = relationship(
         back_populates="evidence",
+        cascade="all, delete-orphan",
+    )
+    location: Mapped[EvidenceLocation | None] = relationship(
+        back_populates="evidence",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    geofence_checks: Mapped[list[EvidenceGeofenceCheck]] = relationship(
+        back_populates="evidence",
+        order_by="EvidenceGeofenceCheck.evaluation_sequence.asc()",
         cascade="all, delete-orphan",
     )

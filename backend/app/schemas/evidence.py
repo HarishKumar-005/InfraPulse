@@ -1,8 +1,9 @@
 """Pydantic schemas for evidence checklists, uploads, metadata, and inspection gating."""
 from __future__ import annotations
 
+import math
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -13,6 +14,288 @@ from app.schemas.work_package import WorkPackageStatus
 EvidenceMediaType = Literal["image/jpeg", "image/png"]
 EvidenceSubmissionStatus = Literal["DRAFT", "SUBMITTED", "SUPERSEDED"]
 EvidenceItemStatus = Literal["STORED", "REJECTED", "SUPERSEDED"]
+
+EvidenceCaptureMethod = Literal["IN_APP_CAMERA", "EXISTING_PHOTO"]
+LocationProvenance = Literal[
+    "CAPTURE_TIME_DEVICE_FIX",
+    "SUBMISSION_TIME_DEVICE_FIX",
+    "NONE",
+]
+LocationStatus = Literal[
+    "ACQUIRED",
+    "POOR_ACCURACY",
+    "PERMISSION_DENIED",
+    "PERMISSION_UNAVAILABLE",
+    "TIMEOUT",
+    "POSITION_UNAVAILABLE",
+    "UNSUPPORTED",
+    "INSECURE_CONTEXT",
+    "SKIPPED",
+    "INVALID",
+    "STALE",
+]
+GeofenceStatus = Literal[
+    "WITHIN_ZONE",
+    "OUTSIDE_ZONE",
+    "BOUNDARY_UNCERTAIN",
+    "LOW_ACCURACY",
+    "NOT_CHECKED",
+    "INVALID_LOCATION",
+    "ZONE_UNAVAILABLE",
+    "CHECK_FAILED",
+]
+GeofenceTriggerSource = Literal["UPLOAD", "RE_EVALUATION"]
+
+MAX_LOCATION_ACCURACY_M = 100_000.0
+POOR_ACCURACY_THRESHOLD_M = 100.0
+MAX_CAPTURE_AFTER_FIX_MS = 300_000
+MAX_FIX_AFTER_CAPTURE_MS = 60_000
+MAX_CLIENT_DELTA_DRIFT_MS = 1_000
+
+
+class EvidenceLocationMetadataInput(BaseModel):
+    """Strict validated schema for Geo-01 per-photo location metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    latitude: float | None = None
+    longitude: float | None = None
+    accuracy_m: float | None = None
+    location_acquired_at: datetime | None = None
+    photo_captured_at: datetime | None = None
+    capture_method: EvidenceCaptureMethod
+    location_provenance: LocationProvenance
+    location_status: LocationStatus
+    timestamp_delta_ms: int | None = None
+    status_detail: str | None = Field(default=None, max_length=500)
+
+    @field_validator("latitude", "longitude", "accuracy_m", mode="before")
+    @classmethod
+    def _reject_bool_numeric(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("Numeric location fields cannot be booleans.")
+        return value
+
+    @field_validator("timestamp_delta_ms", mode="before")
+    @classmethod
+    def _reject_bool_delta(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("timestamp_delta_ms cannot be a boolean.")
+        return value
+
+    @field_validator("latitude")
+    @classmethod
+    def _validate_latitude(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        if not math.isfinite(value) or value < -90.0 or value > 90.0:
+            raise ValueError("latitude must be a finite WGS84 value between -90 and 90.")
+        return float(value)
+
+    @field_validator("longitude")
+    @classmethod
+    def _validate_longitude(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        if not math.isfinite(value) or value < -180.0 or value > 180.0:
+            raise ValueError("longitude must be a finite WGS84 value between -180 and 180.")
+        return float(value)
+
+    @field_validator("accuracy_m")
+    @classmethod
+    def _validate_accuracy(cls, value: float | None) -> float | None:
+        if value is None:
+            return None
+        if not math.isfinite(value) or value <= 0.0 or value > MAX_LOCATION_ACCURACY_M:
+            raise ValueError(
+                f"accuracy_m must be finite, > 0, and <= {int(MAX_LOCATION_ACCURACY_M)} metres."
+            )
+        return float(value)
+
+    @field_validator("location_acquired_at", "photo_captured_at")
+    @classmethod
+    def _require_utc_datetime(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Timestamps must include explicit timezone information (UTC).")
+        return value.astimezone(UTC)
+
+    @field_validator("status_detail")
+    @classmethod
+    def _clean_status_detail(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped if stripped else None
+
+    @model_validator(mode="after")
+    def _validate_location_semantics(self) -> EvidenceLocationMetadataInput:
+        fix_statuses = {"ACQUIRED", "POOR_ACCURACY"}
+        no_fix_statuses = {
+            "PERMISSION_DENIED",
+            "PERMISSION_UNAVAILABLE",
+            "TIMEOUT",
+            "POSITION_UNAVAILABLE",
+            "UNSUPPORTED",
+            "INSECURE_CONTEXT",
+            "SKIPPED",
+            "INVALID",
+            "STALE",
+        }
+
+        if self.capture_method == "IN_APP_CAMERA" and (
+            self.location_provenance == "SUBMISSION_TIME_DEVICE_FIX"
+        ):
+            raise ValueError(
+                "IN_APP_CAMERA uploads cannot claim SUBMISSION_TIME_DEVICE_FIX provenance."
+            )
+        if self.capture_method == "EXISTING_PHOTO" and (
+            self.location_provenance == "CAPTURE_TIME_DEVICE_FIX"
+        ):
+            raise ValueError(
+                "EXISTING_PHOTO uploads cannot claim CAPTURE_TIME_DEVICE_FIX provenance."
+            )
+
+        if self.location_provenance == "NONE":
+            if self.location_status not in no_fix_statuses:
+                raise ValueError(
+                    "NONE provenance requires a non-acquired location_status "
+                    "(e.g. SKIPPED or TIMEOUT)."
+                )
+            if any(
+                v is not None
+                for v in (
+                    self.latitude,
+                    self.longitude,
+                    self.accuracy_m,
+                    self.location_acquired_at,
+                    self.timestamp_delta_ms,
+                )
+            ):
+                raise ValueError(
+                    "Coordinates, accuracy_m, location_acquired_at, and timestamp_delta_ms must "
+                    "be null when location_provenance is NONE."
+                )
+        else:
+            if self.location_status not in fix_statuses:
+                raise ValueError(
+                    "Device-fix provenance requires location_status to be "
+                    "ACQUIRED or POOR_ACCURACY."
+                )
+            if (
+                self.latitude is None
+                or self.longitude is None
+                or self.accuracy_m is None
+                or self.location_acquired_at is None
+            ):
+                raise ValueError(
+                    "latitude, longitude, accuracy_m, and location_acquired_at are required when "
+                    "a device-location fix is provided."
+                )
+            # Server enforces poor-accuracy threshold independently of client badge claims.
+            if self.accuracy_m > POOR_ACCURACY_THRESHOLD_M and self.location_status == "ACQUIRED":
+                self.location_status = "POOR_ACCURACY"
+
+        if self.capture_method == "EXISTING_PHOTO":
+            if self.photo_captured_at is not None:
+                raise ValueError(
+                    "EXISTING_PHOTO uploads must not set photo_captured_at "
+                    "(capture time is not established)."
+                )
+            if self.timestamp_delta_ms is not None:
+                raise ValueError("EXISTING_PHOTO uploads must not set timestamp_delta_ms.")
+        else:
+            if self.photo_captured_at is None:
+                raise ValueError("IN_APP_CAMERA uploads require photo_captured_at.")
+            if self.location_provenance == "CAPTURE_TIME_DEVICE_FIX":
+                assert self.location_acquired_at is not None
+                computed_delta_ms = round(
+                    (self.photo_captured_at - self.location_acquired_at).total_seconds() * 1000
+                )
+                if (
+                    computed_delta_ms > MAX_CAPTURE_AFTER_FIX_MS
+                    or computed_delta_ms < -MAX_FIX_AFTER_CAPTURE_MS
+                ):
+                    raise ValueError(
+                        "Time difference between location_acquired_at and photo_captured_at "
+                        "exceeds allowed capture window tolerances."
+                    )
+                if (
+                    self.timestamp_delta_ms is not None
+                    and abs(self.timestamp_delta_ms - computed_delta_ms) > MAX_CLIENT_DELTA_DRIFT_MS
+                ):
+                    raise ValueError(
+                        "timestamp_delta_ms does not match location_acquired_at "
+                        "and photo_captured_at."
+                    )
+                self.timestamp_delta_ms = computed_delta_ms
+            else:
+                if self.timestamp_delta_ms is not None:
+                    raise ValueError(
+                        "timestamp_delta_ms must be null when no location fix was acquired."
+                    )
+
+        return self
+
+
+class EvidenceLocationRead(BaseModel):
+    """Persisted self-reported device location record linked 1:1 with an evidence photo."""
+
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    latitude: float | None
+    longitude: float | None
+    accuracy_m: float | None
+    location_acquired_at: datetime | None
+    photo_captured_at: datetime | None
+    capture_method: EvidenceCaptureMethod
+    location_provenance: LocationProvenance
+    location_status: LocationStatus
+    timestamp_delta_ms: int | None
+    status_detail: str | None = None
+    created_at: datetime
+
+
+class EvidenceGeofenceCheckRead(BaseModel):
+    """Advisory PostGIS geofence verification check linked to an evidence photograph."""
+
+    id: uuid.UUID
+    evidence_id: uuid.UUID
+    work_zone_id: uuid.UUID | None
+    work_zone_name: str | None = None
+    evaluation_sequence: int
+    geofence_status: GeofenceStatus
+    location_provenance: LocationProvenance | None = None
+    reported_accuracy_m: float | None = None
+    max_accuracy_threshold_m: float
+    distance_to_boundary_m: float | None = None
+    is_point_within_geometry: bool | None = None
+    zone_geometry_sha256: str | None = None
+    trigger_source: GeofenceTriggerSource
+    evaluated_by_user_id: uuid.UUID | None = None
+    evaluated_at: datetime
+    reason: str
+    is_advisory: bool = True
+    is_stale: bool = False
+    stale_reason: str | None = None
+
+
+class GeofenceReevaluateRequest(BaseModel):
+    """Strict empty-body request rejecting client attempts to specify a target zone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class EvidenceGeofenceEvaluationResponse(BaseModel):
+    """Latest geofence verification check plus preserved historical evaluations."""
+
+    evidence_id: uuid.UUID
+    work_package_id: uuid.UUID
+    assigned_work_zone_id: uuid.UUID
+    assigned_work_zone_name: str | None = None
+    latest_check: EvidenceGeofenceCheckRead | None
+    history: list[EvidenceGeofenceCheckRead]
 
 
 class EvidenceItemRead(BaseModel):
@@ -32,6 +315,8 @@ class EvidenceItemRead(BaseModel):
     uploaded_by: uuid.UUID
     uploaded_at: datetime
     status: EvidenceItemStatus
+    location: EvidenceLocationRead | None = None
+    geofence: EvidenceGeofenceCheckRead | None = None
 
 
 class EvidenceChecklistItemRead(BaseModel):

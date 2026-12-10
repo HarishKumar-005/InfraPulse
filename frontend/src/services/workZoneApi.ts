@@ -1,5 +1,9 @@
 import { apiRequest } from './apiClient'
 import type {
+  ProximityAnalysisRequest,
+  ProximityAnalysisResponse,
+  SpatialAnalysisRequest,
+  SpatialAnalysisResponse,
   WorkZoneCreateRequest,
   WorkZoneFeature,
   WorkZoneFeatureCollection,
@@ -76,6 +80,38 @@ export const workZoneApi = {
       {
         method: 'PATCH',
         body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  spatialAnalysis(
+    projectId: string,
+    zoneId: string,
+    payload: SpatialAnalysisRequest = {},
+    signal?: AbortSignal,
+  ): Promise<SpatialAnalysisResponse> {
+    return apiRequest<SpatialAnalysisResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}/spatial-analysis`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal,
+      },
+    )
+  },
+
+  proximityAnalysis(
+    projectId: string,
+    zoneId: string,
+    payload: ProximityAnalysisRequest = {},
+    signal?: AbortSignal,
+  ): Promise<ProximityAnalysisResponse> {
+    return apiRequest<ProximityAnalysisResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}/proximity-analysis`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal,
       },
     )
   },

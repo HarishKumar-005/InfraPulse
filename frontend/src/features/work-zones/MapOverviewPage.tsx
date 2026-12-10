@@ -105,6 +105,17 @@ export function MapOverviewPage() {
                 <span>Manage Work Zones</span>
               </Link>
               <Link
+                to={
+                  selectedZoneId
+                    ? `/projects/${activeProject.id}/spatial-analysis?zoneId=${encodeURIComponent(selectedZoneId)}`
+                    : `/projects/${activeProject.id}/spatial-analysis`
+                }
+                className="ui-button ui-button--secondary"
+              >
+                <Icon name="search" size={14} />
+                <span>Spatial Analysis</span>
+              </Link>
+              <Link
                 to={`/projects/${activeProject.id}/coordination`}
                 className="ui-button ui-button--secondary"
               >
@@ -142,12 +153,20 @@ export function MapOverviewPage() {
             </span>
           </div>
           {activeProject && (
-            <Link
-              to={`/projects/${activeProject.id}/work-zones`}
-              className="text-[12px] font-semibold text-survey-blue-700 hover:underline"
-            >
-              Inspect in Work Zones →
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to={`/projects/${activeProject.id}/spatial-analysis?zoneId=${encodeURIComponent(selectedZone.id)}`}
+                className="text-[12px] font-semibold text-survey-blue-700 hover:underline"
+              >
+                Analyse in Spatial Workspace →
+              </Link>
+              <Link
+                to={`/projects/${activeProject.id}/work-zones`}
+                className="text-[12px] font-semibold text-survey-blue-700 hover:underline"
+              >
+                Inspect in Work Zones →
+              </Link>
+            </div>
           )}
         </div>
       )}

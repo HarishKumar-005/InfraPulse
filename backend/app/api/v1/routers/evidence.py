@@ -14,6 +14,7 @@ from app.api.v1.dependencies import (
     get_checklist_admin_service,
     get_db_session,
     get_evidence_service,
+    get_geofence_service,
     get_request_id,
     require_project_permission,
     require_project_roles,
@@ -23,8 +24,10 @@ from app.core.config import Settings
 from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.schemas.evidence import (
     ActivityEvidenceChecklistConfigResponse,
+    EvidenceGeofenceEvaluationResponse,
     EvidenceRequirementMutationResponse,
     EvidenceUploadResponse,
+    GeofenceReevaluateRequest,
     ProjectEvidenceRequirementCreateRequest,
     ProjectEvidenceRequirementUpdateRequest,
     ReopenForReworkRequest,
@@ -36,6 +39,7 @@ from app.schemas.evidence import (
 )
 from app.services.checklist_admin_service import ChecklistAdminService
 from app.services.evidence_service import EvidenceService
+from app.services.geofence_service import GeofenceService
 from app.storage.image_processor import ImageValidationError, read_upload_bounded
 
 router = APIRouter(
@@ -84,6 +88,7 @@ async def upload_work_package_evidence(
     request_id: Annotated[str | None, Depends(get_request_id)],
     requirement_id: Annotated[uuid.UUID, Form(...)],
     file: Annotated[UploadFile, File(...)],
+    location_metadata: Annotated[str | None, Form()] = None,
 ) -> EvidenceUploadResponse:
     try:
         raw_bytes = await read_upload_bounded(
@@ -109,6 +114,7 @@ async def upload_work_package_evidence(
         declared_content_type=file.content_type,
         raw_filename=file.filename,
         settings=settings,
+        raw_location_metadata=location_metadata,
         request_id=request_id,
     )
 
@@ -142,6 +148,56 @@ def download_evidence_content(
             "X-Content-Type-Options": "nosniff",
             "ETag": f'"{sha256_hex}"',
         },
+    )
+
+
+@router.get(
+    "/evidence/{evidence_id}/geofence",
+    response_model=EvidenceGeofenceEvaluationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Inspect persisted advisory PostGIS geofence status and evaluation history",
+)
+def get_evidence_geofence_status(
+    evidence_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.EVIDENCE_READ)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    geofence_service: Annotated[GeofenceService, Depends(get_geofence_service)],
+) -> EvidenceGeofenceEvaluationResponse:
+    return geofence_service.get_geofence_history(
+        db,
+        auth=auth,
+        evidence_id=evidence_id,
+    )
+
+
+@router.post(
+    "/evidence/{evidence_id}/geofence/re-evaluate",
+    response_model=EvidenceGeofenceEvaluationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Re-evaluate evidence location against current assigned work zone (PA/QI only)",
+)
+def re_evaluate_evidence_geofence(
+    evidence_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.PROJECT_ADMINISTRATOR, RoleCode.QUALITY_INSPECTOR)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    geofence_service: Annotated[GeofenceService, Depends(get_geofence_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+    payload: Annotated[GeofenceReevaluateRequest | None, Body()] = None,
+) -> EvidenceGeofenceEvaluationResponse:
+    _ = payload
+    return geofence_service.re_evaluate_evidence(
+        db,
+        auth=auth,
+        evidence_id=evidence_id,
+        settings=settings,
+        request_id=request_id,
     )
 
 

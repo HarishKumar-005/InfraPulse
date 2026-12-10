@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { L } from './leafletGlobal'
 import { WorkZoneMap, type WorkZoneMapProps } from './WorkZoneMap'
-import type { WorkZoneFeature } from '../../types/workZone'
+import type { SpatialAnalysisOverlayState, WorkZoneFeature } from '../../types/workZone'
 
 vi.mock('../../config/mapConfig', () => ({
   MAP_TILE_URL: 'https://tiles.example.test/{z}/{x}/{y}.png',
@@ -282,6 +282,136 @@ describe('real Leaflet operational layers', () => {
         container.querySelectorAll('.leaflet-overlay-pane path')[1].getAttribute('fill'),
       ).toMatch(/^url\(#.+-blocked\)$/),
     )
+    unmount()
+  })
+
+  it('renders non-editable GIS-03 and GIS-04 analysis overlays, syncs dynamic legend, and clears without duplication', async () => {
+    const intersectionOverlay: SpatialAnalysisOverlayState = {
+      tool: 'intersection',
+      selectedZoneId: 'zone',
+      highlightedResultZoneId: 'zone-b',
+      comparisonGeometries: [
+        {
+          zoneId: 'zone-b',
+          zoneName: 'Zone B',
+          geometry: {
+            type: 'MultiPolygon',
+            coordinates: [[[[80.275, 13.08], [80.285, 13.08], [80.285, 13.09], [80.275, 13.08]]]],
+          },
+          highlighted: true,
+          kind: 'comparison',
+        },
+      ],
+      sharedPolygons: [
+        {
+          zoneId: 'zone-b',
+          geometry: {
+            type: 'MultiPolygon',
+            coordinates: [[[[80.275, 13.082], [80.28, 13.082], [80.28, 13.088], [80.275, 13.082]]]],
+          },
+          highlighted: true,
+        },
+      ],
+      sharedBoundaries: [
+        {
+          zoneId: 'zone-b',
+          geometry: {
+            type: 'LineString',
+            coordinates: [[80.28, 13.08], [80.28, 13.09]],
+          },
+          highlighted: true,
+        },
+      ],
+      touchPoints: [
+        {
+          zoneId: 'zone-b',
+          geometry: {
+            type: 'Point',
+            coordinates: [80.28, 13.09],
+          },
+          highlighted: true,
+        },
+      ],
+      bufferGeometry: null,
+      bufferVisible: false,
+      shortestLines: [],
+    }
+
+    const { container, rerender, unmount } = render(
+      <WorkZoneMap {...props} analysisOverlay={intersectionOverlay} controlsPlacement="overlay" />,
+    )
+
+    // 2 persisted paths (casing + geo) + 1 comparison + 1 shared polygon + 1 shared boundary + 1 touch point circleMarker = 6 paths
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(6),
+    )
+
+    const paths = [...container.querySelectorAll('.leaflet-overlay-pane path')]
+    expect(paths.some((p) => p.getAttribute('stroke') === '#0F766E')).toBe(true)
+    expect(paths.some((p) => p.getAttribute('fill') === '#EA580C')).toBe(true)
+    expect(paths.some((p) => p.getAttribute('stroke') === '#C2410C')).toBe(true)
+
+    const legend = screen.getByRole('region', { name: 'Work-zone cartographic legend' })
+    expect(legend).toHaveTextContent('Comparison zone')
+    expect(legend).toHaveTextContent('Shared overlap area')
+    expect(legend).toHaveTextContent('Shared boundary')
+    expect(legend).toHaveTextContent('Touch point')
+    expect(legend).not.toHaveTextContent('Temporary buffer')
+
+    // Switch to GIS-04 buffer + nearby zone + shortest line overlay (must replace, never duplicate)
+    const bufferOverlay: SpatialAnalysisOverlayState = {
+      tool: 'proximity',
+      selectedZoneId: 'zone',
+      highlightedResultZoneId: 'zone-c',
+      comparisonGeometries: [
+        {
+          zoneId: 'zone-c',
+          zoneName: 'Zone C',
+          geometry: {
+            type: 'MultiPolygon',
+            coordinates: [[[[80.282, 13.08], [80.286, 13.08], [80.286, 13.085], [80.282, 13.08]]]],
+          },
+          highlighted: true,
+          kind: 'nearby',
+        },
+      ],
+      sharedPolygons: [],
+      sharedBoundaries: [],
+      touchPoints: [],
+      bufferGeometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[80.269, 13.079], [80.281, 13.079], [80.281, 13.091], [80.269, 13.079]]]],
+      },
+      bufferVisible: true,
+      shortestLines: [
+        {
+          zoneId: 'zone-c',
+          geometry: {
+            type: 'LineString',
+            coordinates: [[80.28, 13.082], [80.282, 13.082]],
+          },
+          highlighted: true,
+        },
+      ],
+    }
+
+    rerender(<WorkZoneMap {...props} analysisOverlay={bufferOverlay} controlsPlacement="overlay" />)
+    // 2 persisted + 1 buffer + 1 nearby + 1 shortest line = 5 paths
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(5),
+    )
+    expect(legend).toHaveTextContent('Temporary buffer')
+    expect(legend).toHaveTextContent('Nearby zone')
+    expect(legend).toHaveTextContent('Shortest distance')
+    expect(legend).not.toHaveTextContent('Shared overlap area')
+
+    // Clearing overlay removes all temporary paths and analysis legend entries
+    rerender(<WorkZoneMap {...props} analysisOverlay={null} controlsPlacement="overlay" />)
+    await waitFor(() =>
+      expect(container.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(2),
+    )
+    expect(legend).not.toHaveTextContent('Temporary buffer')
+    expect(legend).not.toHaveTextContent('Nearby zone')
     unmount()
   })
 })

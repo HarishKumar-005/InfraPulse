@@ -206,3 +206,129 @@ def parse_bbox_query(raw_bbox: str) -> tuple[float, float, float, float]:
     if min_lat < -90.0 or max_lat > 90.0 or min_lat >= max_lat:
         raise ValueError("Bounding box latitudes must satisfy -90 <= minLat < maxLat <= 90.")
     return min_lon, min_lat, max_lon, max_lat
+
+
+SpatialRelationship = Literal[
+    "EQUALS",
+    "CONTAINS",
+    "WITHIN",
+    "PARTIAL_OVERLAP",
+    "TOUCHES",
+    "DISJOINT",
+]
+
+ProximityRelationship = Literal[
+    "INTERSECTING",
+    "TOUCHING",
+    "WITHIN_DISTANCE",
+]
+
+MAX_PROXIMITY_RADIUS_M = 10_000.0
+
+
+class SpatialAnalysisRequest(BaseModel):
+    """Parameters for GIS-03 work-zone spatial relationship & overlap analysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    include_disjoint: bool = False
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+class SpatialAnalysisZoneSummary(BaseModel):
+    """Authoritative selected work-zone summary with PostGIS geography area."""
+
+    id: uuid.UUID
+    name: str
+    status: WorkZoneStatus
+    area_m2: float
+    area_ha: float
+    geometry: NormalizedMultiPolygonGeoJson
+
+
+class SpatialAnalysisComparisonResult(BaseModel):
+    """Single comparison work-zone spatial relationship and overlap measurement."""
+
+    zone_id: uuid.UUID
+    zone_name: str
+    zone_status: WorkZoneStatus
+    relationship: SpatialRelationship
+    area_m2: float
+    area_ha: float
+    shared_area_m2: float
+    shared_area_ha: float
+    overlap_pct_selected: float
+    overlap_pct_comparison: float
+    geometry: NormalizedMultiPolygonGeoJson
+    intersection_geojson: dict[str, Any] | None = None
+    shared_polygon_geojson: dict[str, Any] | None = None
+    shared_boundary_geojson: dict[str, Any] | None = None
+    touch_points_geojson: dict[str, Any] | None = None
+
+
+class SpatialAnalysisResponse(BaseModel):
+    """GIS-03 authoritative PostGIS spatial intersection & overlap response."""
+
+    selected_zone: SpatialAnalysisZoneSummary
+    total_compared: int
+    returned_count: int
+    relationship_counts: dict[SpatialRelationship, int]
+    warnings: list[str]
+    advisory_note: str
+    results: list[SpatialAnalysisComparisonResult]
+
+
+class ProximityAnalysisRequest(BaseModel):
+    """Parameters for GIS-04 proximity, shortest-distance, and buffer analysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    radius_m: float = Field(default=100.0, gt=0.0, le=MAX_PROXIMITY_RADIUS_M)
+    include_buffer: bool = True
+    limit: int = Field(default=100, ge=1, le=500)
+    comparison_zone_id: uuid.UUID | None = None
+
+    @field_validator("radius_m")
+    @classmethod
+    def _validate_finite_radius(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Search radius must be a finite number in metres.")
+        return float(value)
+
+
+class ProximityComparisonResult(BaseModel):
+    """Boundary-to-boundary PostGIS distance result for a comparison work zone."""
+
+    zone_id: uuid.UUID
+    zone_name: str
+    zone_status: WorkZoneStatus
+    relationship: ProximityRelationship
+    distance_m: float
+    distance_km: float
+    geometry: NormalizedMultiPolygonGeoJson
+    shortest_line_geojson: dict[str, Any] | None = None
+
+
+class ProximityBufferGeometry(BaseModel):
+    """Temporary PostGIS geography buffer (never persisted to the database)."""
+
+    radius_m: float
+    radius_km: float
+    area_m2: float
+    area_ha: float
+    geometry: NormalizedMultiPolygonGeoJson
+    persisted: Literal[False] = False
+
+
+class ProximityAnalysisResponse(BaseModel):
+    """GIS-04 authoritative PostGIS proximity, distance, and buffer response."""
+
+    selected_zone: SpatialAnalysisZoneSummary
+    radius_m: float
+    radius_km: float
+    total_matching: int
+    returned_count: int
+    buffer: ProximityBufferGeometry | None = None
+    warnings: list[str]
+    advisory_note: str
+    results: list[ProximityComparisonResult]

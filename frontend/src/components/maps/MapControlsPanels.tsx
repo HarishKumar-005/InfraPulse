@@ -11,7 +11,28 @@ import {
   type ZoneFilterState,
   hasActiveZoneFilters,
 } from './mapFilters'
-import { ZONE_STATES, warningStyle, zoneStyle } from './mapStyles'
+import {
+  ZONE_STATES,
+  bufferOverlayStyle,
+  comparisonZoneStyle,
+  nearbyZoneStyle,
+  sharedBoundaryStyle,
+  sharedPolygonStyle,
+  shortestDistanceLineStyle,
+  touchPointMarkerStyle,
+  warningStyle,
+  zoneStyle,
+} from './mapStyles'
+
+export interface AnalysisLegendSummary {
+  hasComparisonZones?: boolean
+  hasNearbyZones?: boolean
+  hasSharedPolygons?: boolean
+  hasSharedBoundaries?: boolean
+  hasTouchPoints?: boolean
+  hasBuffer?: boolean
+  hasShortestLine?: boolean
+}
 
 export interface MapLeftControlsProps {
   layerVisibility: LayerVisibilityState
@@ -27,6 +48,7 @@ export interface MapLeftControlsProps {
   conflictOverlayCount: number
   blockedOverlayCount: number
   showBlockedOverlayLayer: boolean
+  controlsPlacement?: 'rail' | 'overlay'
 }
 
 export function MapLeftControls({
@@ -43,19 +65,24 @@ export function MapLeftControls({
   conflictOverlayCount,
   blockedOverlayCount,
   showBlockedOverlayLayer,
+  controlsPlacement = 'rail',
 }: MapLeftControlsProps) {
+  const isOverlay = controlsPlacement === 'overlay'
   const [layersOpen, setLayersOpen] = useState(
-    () => (typeof window === 'undefined' ? true : window.innerWidth >= 1024),
+    () => (isOverlay ? false : typeof window === 'undefined' ? true : window.innerWidth >= 1024),
   )
   const [filtersOpen, setFiltersOpen] = useState(
-    () => (typeof window === 'undefined' ? true : window.innerWidth >= 1024),
+    () => (isOverlay ? false : typeof window === 'undefined' ? true : window.innerWidth >= 1024),
   )
   const layersBodyId = useId()
   const filtersBodyId = useId()
   const activeFilters = hasActiveZoneFilters(zoneFilters)
 
   return (
-    <aside aria-label="Map layers and zone filters" className="map-left-rail">
+    <aside
+      aria-label="Map layers and zone filters"
+      className={isOverlay ? 'map-controls-overlay' : 'map-left-rail'}
+    >
       {/* Collapsible Layers Panel */}
       <section aria-label="Layers" className="map-control-card">
         <button
@@ -349,16 +376,56 @@ function PolygonLegendSwatch({
   )
 }
 
+function LineLegendSwatch({
+  stroke,
+  dashArray,
+  strokeWidth = 3,
+}: {
+  stroke: string
+  dashArray?: string
+  strokeWidth?: number
+}) {
+  return (
+    <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true" className="shrink-0">
+      <line
+        x1="2"
+        y1="8"
+        x2="24"
+        y2="8"
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+        strokeDasharray={dashArray}
+      />
+    </svg>
+  )
+}
+
+function PointLegendSwatch({
+  stroke,
+  fill,
+}: {
+  stroke: string
+  fill: string
+}) {
+  return (
+    <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true" className="shrink-0">
+      <circle cx="13" cy="8" r="5" fill={fill} stroke={stroke} strokeWidth="2.2" />
+    </svg>
+  )
+}
+
 export interface MapLegendOverlayProps {
   layerVisibility: LayerVisibilityState
   showBlockedOverlay: boolean
   basemapVisible: boolean
+  analysisLegend?: AnalysisLegendSummary
 }
 
 export function MapLegendOverlay({
   layerVisibility,
   showBlockedOverlay,
   basemapVisible,
+  analysisLegend,
 }: MapLegendOverlayProps) {
   const [open, setOpen] = useState(
     () => (typeof window === 'undefined' ? true : window.innerWidth >= 1024),
@@ -373,6 +440,24 @@ export function MapLegendOverlay({
   const selectedStyle = zoneStyle('ACTIVE', true)
   const conflictOverlayStyle = warningStyle(true)
   const blockedOverlayStyle = warningStyle(false)
+  const compStyle = comparisonZoneStyle()
+  const nearbyStyle = nearbyZoneStyle()
+  const sharedPolyStyle = sharedPolygonStyle()
+  const sharedLineStyle = sharedBoundaryStyle()
+  const touchStyle = touchPointMarkerStyle()
+  const bufStyle = bufferOverlayStyle()
+  const distLineStyle = shortestDistanceLineStyle()
+
+  const hasAnalysisEntries = Boolean(
+    analysisLegend &&
+      (analysisLegend.hasComparisonZones ||
+        analysisLegend.hasNearbyZones ||
+        analysisLegend.hasSharedPolygons ||
+        analysisLegend.hasSharedBoundaries ||
+        analysisLegend.hasTouchPoints ||
+        analysisLegend.hasBuffer ||
+        analysisLegend.hasShortestLine),
+  )
 
   const stateLabels: Record<(typeof ZONE_STATES)[number], string> = {
     ACTIVE: 'Active zone',
@@ -481,7 +566,84 @@ export function MapLegendOverlay({
             </div>
           )}
 
-          {!showWorkZones && !showConflicts && !showBlocked && (
+          {hasAnalysisEntries && analysisLegend && (
+            <div className="map-legend-section">
+              <strong className="map-legend-heading">Spatial analysis overlays</strong>
+              {analysisLegend.hasComparisonZones && (
+                <div className="map-legend-item">
+                  <PolygonLegendSwatch
+                    stroke={compStyle.color ?? '#0F766E'}
+                    dashArray={typeof compStyle.dashArray === 'string' ? compStyle.dashArray : undefined}
+                    fillColor={compStyle.fillColor ?? '#0F766E'}
+                    fillOpacity={compStyle.fillOpacity ?? 0.08}
+                  />
+                  <span>Comparison zone</span>
+                </div>
+              )}
+              {analysisLegend.hasNearbyZones && (
+                <div className="map-legend-item">
+                  <PolygonLegendSwatch
+                    stroke={nearbyStyle.color ?? '#0D9488'}
+                    dashArray={typeof nearbyStyle.dashArray === 'string' ? nearbyStyle.dashArray : undefined}
+                    fillColor={nearbyStyle.fillColor ?? '#0D9488'}
+                    fillOpacity={nearbyStyle.fillOpacity ?? 0.1}
+                  />
+                  <span>Nearby zone</span>
+                </div>
+              )}
+              {analysisLegend.hasSharedPolygons && (
+                <div className="map-legend-item">
+                  <PolygonLegendSwatch
+                    stroke={sharedPolyStyle.color ?? '#C2410C'}
+                    fillColor={sharedPolyStyle.fillColor ?? '#EA580C'}
+                    fillOpacity={sharedPolyStyle.fillOpacity ?? 0.34}
+                  />
+                  <span>Shared overlap area</span>
+                </div>
+              )}
+              {analysisLegend.hasSharedBoundaries && (
+                <div className="map-legend-item">
+                  <LineLegendSwatch
+                    stroke={sharedLineStyle.color ?? '#C2410C'}
+                    dashArray={typeof sharedLineStyle.dashArray === 'string' ? sharedLineStyle.dashArray : undefined}
+                  />
+                  <span>Shared boundary</span>
+                </div>
+              )}
+              {analysisLegend.hasTouchPoints && (
+                <div className="map-legend-item">
+                  <PointLegendSwatch
+                    stroke={touchStyle.color ?? '#C2410C'}
+                    fill={touchStyle.fillColor ?? '#FDBA74'}
+                  />
+                  <span>Touch point</span>
+                </div>
+              )}
+              {analysisLegend.hasBuffer && (
+                <div className="map-legend-item">
+                  <PolygonLegendSwatch
+                    stroke={bufStyle.color ?? '#6D28D9'}
+                    dashArray={typeof bufStyle.dashArray === 'string' ? bufStyle.dashArray : undefined}
+                    fillColor={bufStyle.fillColor ?? '#7C3AED'}
+                    fillOpacity={bufStyle.fillOpacity ?? 0.14}
+                  />
+                  <span>Temporary buffer</span>
+                </div>
+              )}
+              {analysisLegend.hasShortestLine && (
+                <div className="map-legend-item">
+                  <LineLegendSwatch
+                    stroke={distLineStyle.color ?? '#56538A'}
+                    dashArray={typeof distLineStyle.dashArray === 'string' ? distLineStyle.dashArray : undefined}
+                    strokeWidth={2.5}
+                  />
+                  <span>Shortest distance</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!showWorkZones && !showConflicts && !showBlocked && !hasAnalysisEntries && (
             <p className="text-[11.5px] text-graphite-700">
               {basemapVisible
                 ? 'All work-zone vector layers hidden. Basemap only.'

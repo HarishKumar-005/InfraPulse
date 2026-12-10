@@ -22,6 +22,7 @@ from app.db.locks import (
     acquire_project_advisory_lock,
 )
 from app.models.evidence import Evidence
+from app.models.evidence_location import EvidenceLocation
 from app.models.evidence_requirement import EvidenceRequirement
 from app.models.evidence_submission import EvidenceSubmission
 from app.models.project import Project
@@ -29,21 +30,27 @@ from app.models.work_package import WorkPackage
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.contractor_repository import ContractorRepository
 from app.repositories.evidence_repository import EvidenceRepository
+from app.repositories.geofence_repository import GeofenceRepository, WorkZoneGeometryContext
 from app.repositories.human_decision_repository import HumanDecisionRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.work_package_repository import WorkPackageRepository
 from app.schemas.evidence import (
+    EvidenceCaptureMethod,
     EvidenceChecklistItemRead,
     EvidenceCycleItemRead,
+    EvidenceGeofenceCheckRead,
     EvidenceItemRead,
     EvidenceItemStatus,
+    EvidenceLocationRead,
     EvidenceMediaType,
     EvidenceSubmissionCycleRead,
     EvidenceSubmissionStatus,
     EvidenceUploadResponse,
     InspectionTimelineEntryRead,
     InspectionTimelineRecordKind,
+    LocationProvenance,
+    LocationStatus,
     ReopenForReworkRequest,
     WorkPackageEvidenceChecklistResponse,
     WorkPackageInspectionSubmissionResponse,
@@ -54,6 +61,8 @@ from app.schemas.evidence import (
 from app.schemas.inspection import HumanDecisionOutcome, HumanDecisionRead
 from app.schemas.work_package import WorkPackageStatus
 from app.services.authorization_service import AuthorizationService
+from app.services.evidence_location_validator import parse_and_validate_location_metadata
+from app.services.geofence_service import GeofenceService
 from app.storage.image_processor import (
     ImageValidationError,
     build_evidence_object_key,
@@ -175,6 +184,8 @@ class EvidenceService:
         pc_repo: ProjectContractorRepository | None = None,
         audit_repo: AuditRepository | None = None,
         authz_service: AuthorizationService | None = None,
+        geofence_repo: GeofenceRepository | None = None,
+        geofence_service: GeofenceService | None = None,
     ) -> None:
         self._storage = storage
         self._evidence_repo = evidence_repo or EvidenceRepository()
@@ -185,6 +196,13 @@ class EvidenceService:
         self._pc_repo = pc_repo or ProjectContractorRepository()
         self._audit_repo = audit_repo or AuditRepository()
         self._authz_service = authz_service or AuthorizationService()
+        self._geofence_repo = geofence_repo or GeofenceRepository()
+        self._geofence_service = geofence_service or GeofenceService(
+            geofence_repo=self._geofence_repo,
+            project_repo=self._project_repo,
+            audit_repo=self._audit_repo,
+            authz_service=self._authz_service,
+        )
 
     @staticmethod
     def _coerce_wp_status(raw: str) -> WorkPackageStatus:
@@ -203,7 +221,45 @@ class EvidenceService:
         return cast(EvidenceMediaType, raw)
 
     @classmethod
-    def to_evidence_dto(cls, ev: Evidence) -> EvidenceItemRead:
+    def to_evidence_location_dto(cls, loc: EvidenceLocation | None) -> EvidenceLocationRead | None:
+        if loc is None:
+            return None
+        return EvidenceLocationRead(
+            id=loc.id,
+            evidence_id=loc.evidence_id,
+            latitude=loc.latitude,
+            longitude=loc.longitude,
+            accuracy_m=loc.accuracy_m,
+            location_acquired_at=loc.location_acquired_at,
+            photo_captured_at=loc.photo_captured_at,
+            capture_method=cast(EvidenceCaptureMethod, loc.capture_method),
+            location_provenance=cast(LocationProvenance, loc.location_provenance),
+            location_status=cast(LocationStatus, loc.location_status),
+            timestamp_delta_ms=loc.timestamp_delta_ms,
+            status_detail=loc.status_detail,
+            created_at=loc.created_at,
+        )
+
+    @classmethod
+    def to_geofence_dto(
+        cls,
+        ev: Evidence,
+        *,
+        current_zone_context: WorkZoneGeometryContext | None = None,
+    ) -> EvidenceGeofenceCheckRead | None:
+        checks = getattr(ev, "geofence_checks", None) or []
+        if not checks:
+            return None
+        latest = max(checks, key=lambda c: (c.evaluation_sequence, c.evaluated_at))
+        return GeofenceService.to_geofence_dto(latest, current_zone_context=current_zone_context)
+
+    @classmethod
+    def to_evidence_dto(
+        cls,
+        ev: Evidence,
+        *,
+        current_zone_context: WorkZoneGeometryContext | None = None,
+    ) -> EvidenceItemRead:
         return EvidenceItemRead(
             id=ev.id,
             submission_id=ev.submission_id,
@@ -219,6 +275,8 @@ class EvidenceService:
             uploaded_by=ev.uploaded_by,
             uploaded_at=ev.uploaded_at,
             status=cls._coerce_ev_status(ev.status),
+            location=cls.to_evidence_location_dto(ev.location),
+            geofence=cls.to_geofence_dto(ev, current_zone_context=current_zone_context),
         )
 
     def _require_writable_project(self, session: Session, project_id: uuid.UUID) -> Project:
@@ -338,10 +396,17 @@ class EvidenceService:
             else []
         )
 
+        current_zone_context = self._geofence_repo.get_zone_geometry_context(
+            session,
+            work_zone_id=wp.work_zone_id,
+            project_id=wp.project_id,
+        )
         grouped: dict[uuid.UUID, list[EvidenceItemRead]] = defaultdict(list)
         for ev in stored_items:
             if ev.work_package_id == wp.id and ev.status == "STORED":
-                grouped[ev.requirement_id].append(self.to_evidence_dto(ev))
+                grouped[ev.requirement_id].append(
+                    self.to_evidence_dto(ev, current_zone_context=current_zone_context)
+                )
 
         # Preserve uploaded items even if a pre-snapshot requirement was later deactivated.
         spec_ids = {spec.requirement_id for spec in specs}
@@ -501,6 +566,7 @@ class EvidenceService:
         declared_content_type: str | None,
         raw_filename: str | None,
         settings: Settings,
+        raw_location_metadata: str | None = None,
         request_id: str | None = None,
     ) -> EvidenceUploadResponse:
         """Validate, normalize, hash, store to private SeaweedFS, and record metadata atomically."""
@@ -527,6 +593,10 @@ class EvidenceService:
             requirement_id=requirement_id,
             project_id=preflight_wp.project_id,
             activity_type_id=preflight_wp.activity_type_id,
+        )
+        validated_location = parse_and_validate_location_metadata(
+            raw_location_metadata,
+            server_now=utc_now(),
         )
 
         # Decode, verify magic bytes/dimensions/MIME, EXIF-transpose, strip metadata, SHA-256 hash
@@ -658,6 +728,48 @@ class EvidenceService:
                 uploaded_by=auth.user_id,
                 uploaded_at=now,
             )
+            if validated_location is not None:
+                self._evidence_repo.create_evidence_location(
+                    session,
+                    evidence_id=evidence.id,
+                    latitude=validated_location.latitude,
+                    longitude=validated_location.longitude,
+                    accuracy_m=validated_location.accuracy_m,
+                    location_acquired_at=validated_location.location_acquired_at,
+                    photo_captured_at=validated_location.photo_captured_at,
+                    capture_method=validated_location.capture_method,
+                    location_provenance=validated_location.location_provenance,
+                    location_status=validated_location.location_status,
+                    timestamp_delta_ms=validated_location.timestamp_delta_ms,
+                    status_detail=validated_location.status_detail,
+                )
+            audit_details: dict[str, Any] = {
+                "evidence_id": str(evidence_id),
+                "submission_id": str(submission.id),
+                "work_package_id": str(wp_id),
+                "requirement_id": str(req_id),
+                "requirement_code": req_code,
+                "original_filename": normalized.sanitized_filename,
+                "content_type": normalized.content_type,
+                "size_bytes": normalized.size_bytes,
+                "sha256": normalized.sha256,
+                "width": normalized.width,
+                "height": normalized.height,
+                "uploaded_at": now.isoformat(),
+                "has_location_metadata": validated_location is not None,
+            }
+            if validated_location is not None:
+                audit_details.update(
+                    {
+                        "capture_method": validated_location.capture_method,
+                        "location_provenance": validated_location.location_provenance,
+                        "location_status": validated_location.location_status,
+                        "has_coordinates": (
+                            validated_location.latitude is not None
+                            and validated_location.longitude is not None
+                        ),
+                    }
+                )
             self._audit_repo.create_event(
                 session,
                 project_id=auth.project_id,
@@ -667,20 +779,7 @@ class EvidenceService:
                 entity_type="evidence",
                 entity_id=str(evidence_id),
                 request_id=request_id,
-                details={
-                    "evidence_id": str(evidence_id),
-                    "submission_id": str(submission.id),
-                    "work_package_id": str(wp_id),
-                    "requirement_id": str(req_id),
-                    "requirement_code": req_code,
-                    "original_filename": normalized.sanitized_filename,
-                    "content_type": normalized.content_type,
-                    "size_bytes": normalized.size_bytes,
-                    "sha256": normalized.sha256,
-                    "width": normalized.width,
-                    "height": normalized.height,
-                    "uploaded_at": now.isoformat(),
-                },
+                details=audit_details,
             )
             session.commit()
         except Exception as db_exc:
@@ -705,8 +804,60 @@ class EvidenceService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             ) from db_exc
 
-        evidence_dto = self.to_evidence_dto(evidence)
-        checklist = self._build_checklist_response(session, wp=wp, submission=submission)
+        # Run advisory PostGIS geofence evaluation in an isolated transaction so a
+        # geofence evaluation failure can never corrupt or roll back the stored evidence.
+        reloaded_ev = self._evidence_repo.get_evidence_with_telemetry(
+            session,
+            evidence_id=evidence_id,
+        )
+        reloaded_wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=wp_id,
+            project_id=auth.project_id,
+        )
+        if reloaded_ev is not None and reloaded_wp is not None:
+            self._geofence_service.evaluate_for_evidence(
+                session,
+                evidence=reloaded_ev,
+                wp=reloaded_wp,
+                auth=auth,
+                settings=settings,
+                trigger_source="UPLOAD",
+                request_id=request_id,
+            )
+
+        final_ev = self._evidence_repo.get_evidence_with_telemetry(
+            session,
+            evidence_id=evidence_id,
+        )
+        final_wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=wp_id,
+            project_id=auth.project_id,
+        )
+        final_sub = self._evidence_repo.get_submission_by_id(
+            session,
+            submission_id=submission.id,
+            work_package_id=wp_id,
+        )
+        zone_ctx = (
+            self._geofence_repo.get_zone_geometry_context(
+                session,
+                work_zone_id=final_wp.work_zone_id,
+                project_id=final_wp.project_id,
+            )
+            if final_wp is not None
+            else None
+        )
+        evidence_dto = self.to_evidence_dto(
+            final_ev if final_ev is not None else evidence,
+            current_zone_context=zone_ctx,
+        )
+        checklist = self._build_checklist_response(
+            session,
+            wp=final_wp if final_wp is not None else wp,
+            submission=final_sub if final_sub is not None else submission,
+        )
         return EvidenceUploadResponse(evidence=evidence_dto, checklist=checklist)
 
     def download_evidence_content(
@@ -1057,6 +1208,11 @@ class EvidenceService:
             work_package_id=wp.id,
         )
         active_sub = self._resolve_active_submission(session, wp=wp)
+        current_zone_context = self._geofence_repo.get_zone_geometry_context(
+            session,
+            work_zone_id=wp.work_zone_id,
+            project_id=wp.project_id,
+        )
 
         cycles: list[EvidenceSubmissionCycleRead] = []
         for sub in submissions:
@@ -1103,6 +1259,10 @@ class EvidenceService:
                         uploaded_by=ev.uploaded_by,
                         uploaded_at=ev.uploaded_at,
                         status=self._coerce_ev_status(ev.status),
+                        location=self.to_evidence_location_dto(ev.location),
+                        geofence=self.to_geofence_dto(
+                            ev, current_zone_context=current_zone_context
+                        ),
                         requirement_code=req_code,
                         requirement_label=req_label,
                         is_required=req_required,

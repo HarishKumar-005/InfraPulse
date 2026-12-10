@@ -1349,6 +1349,19 @@ dialog::backdrop {
 .zone-inspector {
   max-height: none;
 }
+.evidence-geofence-div-icon {
+  background: transparent;
+  border: 0;
+}
+.evidence-location-map-frame .leaflet-bottom.leaflet-right {
+  max-width: calc(100% - 88px);
+}
+.evidence-location-map-frame .leaflet-control-attribution {
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: right;
+}
+
 .inspection-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1378,6 +1391,100 @@ dialog::backdrop {
     width: 380px;
     border-top: 0;
     border-left: 1px solid var(--color-line-300);
+  }
+}
+
+/* GIS-05 Unified Spatial Analysis Three-Panel Workspace */
+.spatial-workspace-layout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.spatial-tools-panel {
+  border-bottom: 1px solid var(--color-line-200);
+}
+.spatial-map-column {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 440px;
+  padding: 12px;
+}
+.spatial-results-panel {
+  border-top: 1px solid var(--color-line-200);
+}
+.spatial-tool-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-line-200);
+  gap: 2px;
+}
+.spatial-tool-tab {
+  position: relative;
+  flex: none;
+  min-height: 40px;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-graphite-700);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms, background-color 120ms;
+}
+.spatial-tool-tab:hover {
+  color: var(--color-graphite-900);
+  background: var(--color-survey-50);
+}
+.spatial-tool-tab[aria-selected="true"] {
+  color: var(--color-survey-blue-700);
+}
+.spatial-tool-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--color-survey-blue-700);
+}
+.map-controls-overlay {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 460;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(244px, calc(100% - 76px));
+  max-height: min(220px, calc(100% - 140px));
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+@media (min-width: 1280px) {
+  .spatial-workspace-layout {
+    flex-direction: row;
+  }
+  .spatial-tools-panel {
+    width: 304px;
+    flex-shrink: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--color-line-300);
+    overflow-y: auto;
+  }
+  .spatial-results-panel {
+    width: 336px;
+    flex-shrink: 0;
+    border-top: 0;
+    border-left: 1px solid var(--color-line-300);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 1023px) {
+  .spatial-tool-tab {
+    min-height: 44px;
   }
 }
 @media (max-width: 1399px) and (min-width: 768px) {

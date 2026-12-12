@@ -770,4 +770,59 @@ describe('workPackageApi', () => {
     await workPackageApi.deactivateProjectRequirement('proj-1', 'req-p1')
     expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE')
   })
+
+  it('calls AI screening history/trigger endpoints without client overrides and surfaces 503 disabled error', async () => {
+    configureApiAuth(() => 'test-jwt', () => {})
+    const historyPayload = {
+      is_advisory: true,
+      advisory_notice: 'AI ADVISORY - NON-BINDING.',
+      ai_inspection_enabled: false,
+      activity_code: 'ROAD_RESTORATION',
+      requirement_code: 'COMPLETED_SURFACE',
+      criterion_catalog_supported: true,
+      criteria_specs: [],
+      evidence_id: 'ev-1',
+      work_package_id: 'wp-1',
+      latest_finding: null,
+      findings: [],
+    }
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(historyPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'AI_INSPECTION_DISABLED',
+              message: 'Advisory AI visual inspection screening is currently disabled.',
+              details: [],
+              request_id: 'req-1',
+            },
+          }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      )
+
+    expect(await workPackageApi.getEvidenceAIScreeningHistory('proj-1', 'ev-1')).toEqual(
+      historyPayload,
+    )
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/projects\/proj-1\/evidence\/ev-1\/ai-screening$/)
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('GET')
+
+    await expect(workPackageApi.triggerEvidenceAIScreening('proj-1', 'ev-1')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 503,
+      code: 'AI_INSPECTION_DISABLED',
+    })
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('POST')
+    expect(fetchMock.mock.calls[1][1]?.body).toBeUndefined()
+  })
 })

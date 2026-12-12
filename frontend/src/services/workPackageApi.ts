@@ -3,6 +3,8 @@ import type { WorkPackageStatus } from '../types/domain'
 import type { PhotoLocationMetadata } from '../types/evidenceCapture'
 import type {
   ActivityEvidenceChecklistConfigResponse,
+  AIScreeningExecutionResponse,
+  AIScreeningHistoryResponse,
   AssignableEngineersListResponse,
   EvidenceGeofenceEvaluationResponse,
   EvidenceRequirementMutationResponse,
@@ -215,6 +217,26 @@ export const workPackageApi = {
   ): Promise<EvidenceGeofenceEvaluationResponse> {
     return apiRequest<EvidenceGeofenceEvaluationResponse>(
       `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/geofence/re-evaluate`,
+      { method: 'POST' },
+    )
+  },
+
+  getEvidenceAIScreeningHistory(
+    projectId: string,
+    evidenceId: string,
+  ): Promise<AIScreeningHistoryResponse> {
+    return apiRequest<AIScreeningHistoryResponse>(
+      `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/ai-screening`,
+      { method: 'GET' },
+    )
+  },
+
+  triggerEvidenceAIScreening(
+    projectId: string,
+    evidenceId: string,
+  ): Promise<AIScreeningExecutionResponse> {
+    return apiRequest<AIScreeningExecutionResponse>(
+      `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/ai-screening`,
       { method: 'POST' },
     )
   },

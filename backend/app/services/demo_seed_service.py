@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.permissions import RoleCode, role_requires_contractor
+from app.core.permissions import PlatformRoleCode, RoleCode, role_requires_contractor
 from app.core.security import (
     hash_password,
     normalize_email,
@@ -25,8 +25,10 @@ from app.db.locks import (
     LOCK_NAMESPACE_CONTRACTOR,
     LOCK_NAMESPACE_DEPENDENCY,
     LOCK_NAMESPACE_MEMBERSHIP,
+    LOCK_NAMESPACE_PLATFORM_ADMIN,
     LOCK_NAMESPACE_RESERVATION,
     LOCK_NAMESPACE_WORK_ZONE,
+    PLATFORM_GLOBAL_LOCK_ID,
     acquire_project_advisory_lock,
 )
 from app.models.activity_type import ActivityType
@@ -42,6 +44,7 @@ from app.repositories.audit_repository import AuditRepository
 from app.repositories.contractor_repository import ContractorRepository
 from app.repositories.dependency_repository import DependencyRepository
 from app.repositories.membership_repository import MembershipRepository
+from app.repositories.platform_role_repository import PlatformRoleRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.reservation_repository import ReservationRepository
@@ -92,6 +95,26 @@ class SeedAccountSummary:
 
 
 @dataclass(frozen=True)
+class SeedPlatformAdminSummary:
+    """Non-secret summary of a provisioned demo Platform Administrator."""
+
+    user_id: uuid.UUID
+    email: str
+    display_name: str
+    role_code: PlatformRoleCode
+    user_outcome: ActionOutcome
+    role_outcome: ActionOutcome
+
+
+@dataclass(frozen=True)
+class DemoPlatformAdminSeedSummary:
+    """Non-secret report for standalone demo Platform Administrator provisioning."""
+
+    dry_run: bool
+    account: SeedPlatformAdminSummary
+
+
+@dataclass(frozen=True)
 class SeedItemSummary:
     """Summary of a created or reused domain entity."""
 
@@ -114,6 +137,7 @@ class DemoSeedSummary:
     work_zones: tuple[SeedItemSummary, ...]
     work_packages: tuple[SeedItemSummary, ...]
     dependency_outcome: ActionOutcome
+    platform_admin: SeedPlatformAdminSummary | None = None
 
 
 DEMO_PROJECT_NAME = "Metro Corridor Phase 1 (Demo)"
@@ -123,6 +147,9 @@ DEMO_PROJECT_DESCRIPTION = (
 )
 DEMO_CONTRACTOR_ALPHA = "Alpha Civil Works"
 DEMO_CONTRACTOR_BETA = "Beta Utility Networks"
+DEMO_PLATFORM_ADMIN_EMAIL = "platformadmin@infrapulse.example.com"
+DEMO_PLATFORM_ADMIN_DISPLAY_NAME = "Demo Platform Administrator"
+DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY = "DEMO_PLATFORM_ADMIN_PASSWORD"
 
 _USER_SPECS: tuple[_DemoUserSpec, ...] = (
     _DemoUserSpec(
@@ -240,6 +267,7 @@ class DemoSeedService:
         reservation_repo: ReservationRepository | None = None,
         dep_repo: DependencyRepository | None = None,
         audit_repo: AuditRepository | None = None,
+        platform_role_repo: PlatformRoleRepository | None = None,
     ) -> None:
         self._user_repo = user_repo or UserRepository()
         self._project_repo = project_repo or ProjectRepository()
@@ -252,19 +280,35 @@ class DemoSeedService:
         self._reservation_repo = reservation_repo or ReservationRepository()
         self._dep_repo = dep_repo or DependencyRepository()
         self._audit_repo = audit_repo or AuditRepository()
+        self._platform_role_repo = platform_role_repo or PlatformRoleRepository()
 
     @staticmethod
-    def _validate_security_and_passwords(settings: Settings) -> dict[str, str]:
+    def _validate_dev_demo_guard(settings: Settings, *, command_label: str) -> None:
         if settings.APP_ENV != "development":
             raise DemoSeedSecurityError(
-                f"seed-demo is strictly restricted to APP_ENV='development' "
+                f"{command_label} is strictly restricted to APP_ENV='development' "
                 f"(current APP_ENV='{settings.APP_ENV}'). Refusing to execute."
             )
         if not settings.DEMO_SEED_ENABLED:
             raise DemoSeedSecurityError(
-                "seed-demo is disabled. Set DEMO_SEED_ENABLED=true in your local .env "
+                f"{command_label} is disabled. Set DEMO_SEED_ENABLED=true in your local .env "
                 "when running in development."
             )
+
+    @staticmethod
+    def _validate_password_value(*, env_key: str, raw_val: object) -> str:
+        secret = str(raw_val)
+        try:
+            validate_password_policy(secret)
+        except ValueError as exc:
+            raise DemoSeedConfigError(
+                f"Environment variable '{env_key}' failed password policy: {exc}"
+            ) from exc
+        return secret
+
+    @classmethod
+    def _validate_security_and_passwords(cls, settings: Settings) -> dict[str, str]:
+        cls._validate_dev_demo_guard(settings, command_label="seed-demo")
 
         passwords: dict[str, str] = {}
         missing: list[str] = []
@@ -273,14 +317,10 @@ class DemoSeedService:
             if raw_val is None or not str(raw_val).strip():
                 missing.append(spec.password_env_key)
                 continue
-            secret = str(raw_val)
-            try:
-                validate_password_policy(secret)
-            except ValueError as exc:
-                raise DemoSeedConfigError(
-                    f"Environment variable '{spec.password_env_key}' failed password policy: {exc}"
-                ) from exc
-            passwords[spec.password_env_key] = secret
+            passwords[spec.password_env_key] = cls._validate_password_value(
+                env_key=spec.password_env_key,
+                raw_val=raw_val,
+            )
 
         if missing:
             raise DemoSeedConfigError(
@@ -288,7 +328,148 @@ class DemoSeedService:
                 + ", ".join(missing)
                 + ". Configure them in your local .env before running seed-demo."
             )
+
+        raw_platform_pw = getattr(settings, DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY, None)
+        if raw_platform_pw is not None and str(raw_platform_pw).strip():
+            passwords[DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY] = cls._validate_password_value(
+                env_key=DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY,
+                raw_val=raw_platform_pw,
+            )
         return passwords
+
+    def _ensure_demo_platform_admin(
+        self,
+        session: Session,
+        *,
+        plaintext_password: str,
+        settings: Settings,
+    ) -> SeedPlatformAdminSummary:
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_PLATFORM_ADMIN,
+            project_id=PLATFORM_GLOBAL_LOCK_ID,
+        )
+        platform_role = self._platform_role_repo.get_role_by_code(
+            session, PlatformRoleCode.PLATFORM_ADMINISTRATOR
+        )
+        if platform_role is None:
+            raise DemoSeedConflictError(
+                "Platform role 'PLATFORM_ADMINISTRATOR' is missing from database seed data."
+            )
+
+        normalized = normalize_email(DEMO_PLATFORM_ADMIN_EMAIL)
+        existing = self._user_repo.get_by_email(session, normalized)
+        if existing is not None:
+            if not existing.is_active:
+                raise DemoSeedConflictError(
+                    f"Existing demo platform admin '{normalized}' is inactive; "
+                    "refusing to reactivate or overwrite."
+                )
+            user = existing
+            user_outcome: ActionOutcome = "REUSED"
+        else:
+            pw_hash = hash_password(plaintext_password, settings)
+            user = self._user_repo.create(
+                session,
+                email=normalized,
+                password_hash=pw_hash,
+                display_name=DEMO_PLATFORM_ADMIN_DISPLAY_NAME,
+                is_active=True,
+            )
+            self._audit_repo.create_event(
+                session,
+                action="USER_CREATED_CLI",
+                entity_type="user",
+                entity_id=str(user.id),
+                actor_user_id=user.id,
+                actor_role_code="CLI_OPERATOR",
+                details={"email": user.email, "is_active": True, "demo_seed": True},
+            )
+            user_outcome = "CREATED"
+
+        active_assignment = self._platform_role_repo.get_active_assignment(
+            session,
+            user_id=user.id,
+            platform_role_id=platform_role.id,
+            for_update=True,
+        )
+        if active_assignment is not None:
+            role_outcome: ActionOutcome = "REUSED"
+        else:
+            assignment = self._platform_role_repo.create_assignment(
+                session,
+                user_id=user.id,
+                platform_role_id=platform_role.id,
+                assigned_by_user_id=None,
+            )
+            self._audit_repo.create_event(
+                session,
+                action="PLATFORM_ROLE_ASSIGNED",
+                entity_type="user_platform_role",
+                entity_id=str(assignment.id),
+                actor_user_id=None,
+                actor_role_code="CLI_OPERATOR",
+                details={
+                    "target_user_id": str(user.id),
+                    "target_email": user.email,
+                    "role_code": PlatformRoleCode.PLATFORM_ADMINISTRATOR.value,
+                    "demo_seed": True,
+                },
+            )
+            role_outcome = "CREATED"
+
+        return SeedPlatformAdminSummary(
+            user_id=user.id,
+            email=user.email,
+            display_name=user.display_name,
+            role_code=PlatformRoleCode.PLATFORM_ADMINISTRATOR,
+            user_outcome=user_outcome,
+            role_outcome=role_outcome,
+        )
+
+    def seed_demo_platform_admin(
+        self,
+        session: Session,
+        *,
+        settings: Settings,
+        password_override: str | None = None,
+        dry_run: bool = False,
+    ) -> DemoPlatformAdminSeedSummary:
+        """Provision or reuse the dedicated dev-only PLATFORM_ADMINISTRATOR demo account."""
+        self._validate_dev_demo_guard(settings, command_label="seed-demo-platform-admin")
+        raw_val = (
+            password_override
+            if password_override is not None
+            else getattr(settings, DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY, None)
+        )
+        if raw_val is None or not str(raw_val).strip():
+            raise DemoSeedConfigError(
+                f"Missing required demo password environment variable "
+                f"'{DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY}'. Configure it in your local .env "
+                "or pass --prompt-password in development."
+            )
+        plaintext_password = self._validate_password_value(
+            env_key=DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY,
+            raw_val=raw_val,
+        )
+
+        savepoint = session.begin_nested()
+        try:
+            account = self._ensure_demo_platform_admin(
+                session,
+                plaintext_password=plaintext_password,
+                settings=settings,
+            )
+            summary = DemoPlatformAdminSeedSummary(dry_run=dry_run, account=account)
+            if dry_run:
+                savepoint.rollback()
+            else:
+                savepoint.commit()
+            return summary
+        except Exception:
+            if savepoint.is_active:
+                savepoint.rollback()
+            raise
 
     def _ensure_demo_user(
         self,
@@ -990,6 +1171,14 @@ class DemoSeedService:
                 admin_user=admin_user,
             )
 
+            platform_admin_summary: SeedPlatformAdminSummary | None = None
+            if DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY in passwords:
+                platform_admin_summary = self._ensure_demo_platform_admin(
+                    session,
+                    plaintext_password=passwords[DEMO_PLATFORM_ADMIN_PASSWORD_ENV_KEY],
+                    settings=settings,
+                )
+
             summary = DemoSeedSummary(
                 dry_run=dry_run,
                 project=SeedItemSummary(
@@ -1028,6 +1217,7 @@ class DemoSeedService:
                     ),
                 ),
                 dependency_outcome=dep_outcome,
+                platform_admin=platform_admin_summary,
             )
 
             if dry_run:

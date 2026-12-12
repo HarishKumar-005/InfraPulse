@@ -125,12 +125,17 @@ InfraPulse intentionally disables public self-signup (`Sign up` / `Register` doe
 Push-Location backend
 .\.venv\Scripts\python.exe -m app.cli seed-demo --dry-run
 
-# Step B: Apply demo seed idempotently
+# Step B: Apply demo seed idempotently (includes 5th platformadmin account when DEMO_PLATFORM_ADMIN_PASSWORD is set)
 .\.venv\Scripts\python.exe -m app.cli seed-demo
+
+# Step C (optional standalone): Provision or verify only the local dev PLATFORM_ADMINISTRATOR demo account
+.\.venv\Scripts\python.exe -m app.cli seed-demo-platform-admin
 Pop-Location
 ```
 
-**Expected Result:** Prints `=== InfraPulse Development Demo Seed [APPLIED] ===` along with the created/reused IDs for the project, contractors, 4 accounts, 6 compatibility rules, 2 work zones, 3 work packages, and 1 dependency edge (`WP1 -> WP3`), without printing any passwords.
+**Expected Result:** Prints `=== InfraPulse Development Demo Seed [APPLIED] ===` along with the created/reused IDs for the project, contractors, 4 project-role accounts (plus the 5th `platformadmin@infrapulse.example.com` account when `DEMO_PLATFORM_ADMIN_PASSWORD` is configured), 6 compatibility rules, 2 work zones, 3 work packages, and 1 dependency edge (`WP1 -> WP3`), without printing any passwords.
+
+> **Local Demo Restriction:** All demo accounts — including `platformadmin@infrapulse.example.com` (local demo password `123456789012345`) — are strictly restricted to local development (`APP_ENV=development` and `DEMO_SEED_ENABLED=true`). They are never provisioned automatically in staging or production, and they leave existing installation administrators untouched without bypassing the one-time `bootstrap-platform-admin` lock.
 
 ### What `seed-demo` Creates for You
 
@@ -142,6 +147,7 @@ Pop-Location
 | **Account 2** | `supervisor@infrapulse.example.com` | `CONTRACTOR_SUPERVISOR` (Bound to `Alpha Civil Works`) |
 | **Account 3** | `engineer@infrapulse.example.com` | `FIELD_ENGINEER` (Bound to `Alpha Civil Works`) |
 | **Account 4** | `inspector@infrapulse.example.com` | `QUALITY_INSPECTOR` (Project-wide, no contractor) |
+| **Account 5** | `platformadmin@infrapulse.example.com` (password: `123456789012345`) | `PLATFORM_ADMINISTRATOR` (Installation-wide; signs in at `http://localhost:5173/login`, accesses `http://localhost:5173/platform-admin`; provisioned via `seed-demo` with `DEMO_PLATFORM_ADMIN_PASSWORD` or `seed-demo-platform-admin`, development-only) |
 | **Activity Rules** | Same-activity pairs = `COMPATIBLE` (`3` rules); Different-activity pairs (`ROAD_CUTTING`, `UNDERGROUND_CABLE_INSTALLATION`, `ROAD_RESTORATION`) = `INCOMPATIBLE` (`3` rules) | Enforced symmetrically (`A ↔ B`) |
 | **Work Zones** | `Zone A — North Arterial Corridor`, `Zone B — East Junction Utility Bay` | Both `ACTIVE`, Chennai polygons near `13.0600, 80.2400–80.2500` |
 | **WP1** | `Trench Excavation — North Corridor` | `ROAD_CUTTING` · `Zone A` · `Alpha Civil Works` · Assigned to `Demo Field Engineer` · `READY_TO_START` · Tomorrow `09:00–17:00 IST` |

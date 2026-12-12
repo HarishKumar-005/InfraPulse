@@ -5,10 +5,13 @@ import uuid
 from collections.abc import Callable, Generator
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, Path, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.ai.providers.base import VisionProvider
+from app.ai.services.inspection_service import AIInspectionService
 from app.api.v1.error_handlers import AppError
 from app.core.config import Settings, get_settings
 from app.core.permissions import (
@@ -113,6 +116,25 @@ def get_evidence_service(
 ) -> EvidenceService:
     """Provide EvidenceService wired to configured private object storage."""
     return EvidenceService(storage=storage)
+
+
+def get_http_client(request: Request) -> httpx.AsyncClient | None:
+    """Provide the FastAPI lifespan shared asynchronous HTTP client when initialized."""
+    client = getattr(request.app.state, "http_client", None)
+    return client if isinstance(client, httpx.AsyncClient) else None
+
+
+def get_vision_provider_override() -> VisionProvider | None:
+    """Dependency hook allowing tests to inject a fake VisionProvider cleanly."""
+    return None
+
+
+def get_ai_inspection_service(
+    storage: Annotated[EvidenceObjectStorage, Depends(get_evidence_storage)],
+    provider: Annotated[VisionProvider | None, Depends(get_vision_provider_override)],
+) -> AIInspectionService:
+    """Provide AIInspectionService wired to private storage and optional provider override."""
+    return AIInspectionService(storage=storage, provider=provider)
 
 
 def get_geofence_service() -> GeofenceService:

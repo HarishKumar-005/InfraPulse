@@ -402,6 +402,29 @@ class EvidenceRepository:
         )
         return session.scalar(stmt)
 
+    def get_evidence_for_ai_preparation(
+        self,
+        session: Session,
+        *,
+        evidence_id: uuid.UUID,
+        project_id: uuid.UUID,
+    ) -> Evidence | None:
+        """Load project-scoped Evidence with activity and requirement metadata for AI prep."""
+        stmt = (
+            select(Evidence)
+            .join(WorkPackage, Evidence.work_package_id == WorkPackage.id)
+            .options(
+                joinedload(Evidence.work_package).joinedload(WorkPackage.activity_type),
+                joinedload(Evidence.requirement),
+                joinedload(Evidence.submission),
+            )
+            .where(
+                Evidence.id == evidence_id,
+                WorkPackage.project_id == project_id,
+            )
+        )
+        return session.scalar(stmt)
+
     def get_evidence_with_telemetry(
         self,
         session: Session,

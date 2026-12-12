@@ -49,6 +49,7 @@ class Permission(StrEnum):
     EVIDENCE_SUBMIT = "evidence:submit"
     INSPECTION_READ = "inspection:read"
     INSPECTION_DECIDE = "inspection:decide"
+    AI_SCREENING_RUN = "ai_screening:run"
     AUDIT_READ = "audit:read"
 
 
@@ -91,6 +92,7 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
             Permission.EVIDENCE_READ,
             Permission.EVIDENCE_SUBMIT,
             Permission.INSPECTION_READ,
+            Permission.AI_SCREENING_RUN,
             Permission.AUDIT_READ,
         }
     ),
@@ -128,6 +130,7 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
             Permission.EVIDENCE_READ,
             Permission.INSPECTION_READ,
             Permission.INSPECTION_DECIDE,
+            Permission.AI_SCREENING_RUN,
             Permission.AUDIT_READ,
         }
     ),

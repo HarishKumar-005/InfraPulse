@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -18,6 +18,12 @@ PLACEHOLDER_JWT_PREFIXES = (
     "local_only_replace_with_",
     "dev-only-insecure-secret",
     "changeme",
+)
+PLACEHOLDER_CLOUDFLARE_PREFIXES = (
+    "replace_with_",
+    "your_",
+    "changeme",
+    "example_",
 )
 
 
@@ -87,7 +93,7 @@ class Settings(BaseSettings):
     # Advisory PostGIS geofence verification threshold (aligned with Geo-01 100 m warning)
     GEOFENCE_MAX_ACCURACY_M: float = Field(default=100.0, gt=0.0, le=100_000.0)
 
-    # Vision (disabled by default until Phase 3 ONNX model verification)
+    # Vision (legacy ONNX placeholder — disabled by default)
     VISION_ENABLED: bool = False
     VISION_MODEL_PATH: str = "models/yolox_s_pothole.onnx"
     VISION_MODEL_NAME: str = "yolox-s-pothole"
@@ -99,12 +105,34 @@ class Settings(BaseSettings):
     VISION_MAX_CONCURRENCY: int = 2
     VISION_EXECUTION_PROVIDER: Literal["CPUExecutionProvider"] = "CPUExecutionProvider"
 
+    # AI Inspection (Cloudflare Workers AI — disabled by default until adapter & safety gates pass)
+    AI_INSPECTION_ENABLED: bool = False
+    AI_PROVIDER: Literal["cloudflare"] = "cloudflare"
+    AI_MODEL_ID: str = "@cf/cloudflare/clef-flash"
+    AI_POLICY_VERSION: str = "2026-12-v1"
+    AI_PREPROCESSING_VERSION: str = "ai-prep-v1"
+    AI_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0.0, le=60.0)
+    AI_READ_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0, le=120.0)
+    AI_MAX_CONCURRENCY: int = Field(default=2, ge=1, le=20)
+    AI_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+
+    # AI in-memory image derivative limits (original SeaweedFS evidence remains immutable)
+    AI_IMAGE_MAX_DIMENSION: int = Field(default=1536, ge=256, le=4096)
+    AI_IMAGE_MAX_BYTES: int = Field(default=2_097_152, ge=65_536, le=10_485_760)
+    AI_IMAGE_MAX_PIXELS: int = Field(default=16_777_216, ge=65_536, le=40_000_000)
+    AI_IMAGE_JPEG_QUALITY: int = Field(default=88, ge=70, le=95)
+
+    # Backend-only Cloudflare credentials (optional while AI_INSPECTION_ENABLED=false)
+    CLOUDFLARE_ACCOUNT_ID: str | None = Field(default=None, repr=False)
+    CLOUDFLARE_API_TOKEN: SecretStr | None = None
+
     # Development-only demo seeding (CLI only; must stay disabled outside local dev)
     DEMO_SEED_ENABLED: bool = False
     DEMO_ADMIN_PASSWORD: str | None = None
     DEMO_SUPERVISOR_PASSWORD: str | None = None
     DEMO_ENGINEER_PASSWORD: str | None = None
     DEMO_INSPECTOR_PASSWORD: str | None = None
+    DEMO_PLATFORM_ADMIN_PASSWORD: str | None = None
 
     # Standard configurable SMTP delivery for project onboarding invitations
     SMTP_ENABLED: bool = False
@@ -161,6 +189,37 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
         return stripped
 
+    @field_validator("AI_MODEL_ID", "AI_POLICY_VERSION", "AI_PREPROCESSING_VERSION")
+    @classmethod
+    def _validate_non_blank_ai_setting(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("AI configuration identifiers must not be blank.")
+        return stripped
+
+    @field_validator("CLOUDFLARE_ACCOUNT_ID", mode="before")
+    @classmethod
+    def _clean_cloudflare_account_id(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped if stripped else None
+        raise ValueError("CLOUDFLARE_ACCOUNT_ID must be a string.")
+
+    @field_validator("CLOUDFLARE_API_TOKEN", mode="before")
+    @classmethod
+    def _clean_cloudflare_api_token(cls, value: object) -> SecretStr | None:
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            stripped = value.get_secret_value().strip()
+            return SecretStr(stripped) if stripped else None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return SecretStr(stripped) if stripped else None
+        raise ValueError("CLOUDFLARE_API_TOKEN must be a string or SecretStr.")
+
     def model_post_init(self, __context: object) -> None:
         if not self.DATABASE_URL.strip():
             if self.APP_DB_USER and self.APP_DB_PASSWORD:
@@ -185,6 +244,28 @@ class Settings(BaseSettings):
             ):
                 raise ValueError(
                     "JWT_SECRET_KEY must not use a sample or default secret outside test/dev."
+                )
+        if self.AI_INSPECTION_ENABLED and self.AI_PROVIDER == "cloudflare":
+            account_id = (self.CLOUDFLARE_ACCOUNT_ID or "").strip()
+            token_val = (
+                self.CLOUDFLARE_API_TOKEN.get_secret_value().strip()
+                if self.CLOUDFLARE_API_TOKEN is not None
+                else ""
+            )
+            if not account_id or not token_val:
+                raise ValueError(
+                    "CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be configured "
+                    "when AI_INSPECTION_ENABLED is true."
+                )
+            lowered_account = account_id.lower()
+            lowered_token = token_val.lower()
+            if any(
+                lowered_account.startswith(prefix) or lowered_token.startswith(prefix)
+                for prefix in PLACEHOLDER_CLOUDFLARE_PREFIXES
+            ):
+                raise ValueError(
+                    "Cloudflare credentials must not use placeholder values when "
+                    "AI_INSPECTION_ENABLED is true."
                 )
 
 

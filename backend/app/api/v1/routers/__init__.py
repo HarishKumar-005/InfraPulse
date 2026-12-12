@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from app.api.v1.routers import (
     activities,
+    ai_inspection,
     audit,
     auth,
     contractors,
@@ -33,5 +34,6 @@ api_v1_router.include_router(activities.router)
 api_v1_router.include_router(work_packages.router)
 api_v1_router.include_router(dependencies.router)
 api_v1_router.include_router(evidence.router)
+api_v1_router.include_router(ai_inspection.router)
 api_v1_router.include_router(inspection.router)
 api_v1_router.include_router(audit.router)

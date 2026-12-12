@@ -11,7 +11,12 @@ from app.core.config import get_settings
 from app.core.permissions import RoleCode, parse_role_code
 from app.db.session import get_session_factory
 from app.services.auth_service import AuthService
-from app.services.demo_seed_service import DemoSeedError, DemoSeedService, DemoSeedSummary
+from app.services.demo_seed_service import (
+    DemoPlatformAdminSeedSummary,
+    DemoSeedError,
+    DemoSeedService,
+    DemoSeedSummary,
+)
 from app.services.membership_service import MembershipService
 from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
@@ -137,6 +142,13 @@ def _print_demo_seed_summary(summary: DemoSeedSummary) -> None:
             f"contractor={contractor_info} | user={acct.user_outcome} | "
             f"membership={acct.membership_outcome}"
         )
+    if summary.platform_admin is not None:
+        pa = summary.platform_admin
+        print(
+            f"  - {pa.email} | role={pa.role_code.value} | "
+            f"scope=INSTALLATION | user={pa.user_outcome} | "
+            f"role_assignment={pa.role_outcome}"
+        )
     print(
         f"Activity Compatibility Rules: created={summary.compatibility_rules_created}, "
         f"reused={summary.compatibility_rules_reused}"
@@ -152,6 +164,20 @@ def _print_demo_seed_summary(summary: DemoSeedSummary) -> None:
     print("  1. Start/ensure the app is running and open http://localhost:5173/login.")
     print("  2. Sign in with any of the emails above using the password set in your local .env.")
     print("  3. Tip: open separate browser tabs to test different roles side by side.")
+
+
+def _print_demo_platform_admin_summary(summary: DemoPlatformAdminSeedSummary) -> None:
+    mode_label = "DRY-RUN PREVIEW (no database changes committed)" if summary.dry_run else "APPLIED"
+    acct = summary.account
+    print(f"=== InfraPulse Development Demo Platform Admin [{mode_label}] ===")
+    print(
+        f"  - {acct.email} (id={acct.user_id}, display_name={acct.display_name!r}) | "
+        f"role={acct.role_code.value} | user={acct.user_outcome} | "
+        f"role_assignment={acct.role_outcome}"
+    )
+    print("Next steps:")
+    print("  1. Open http://localhost:5173/login and sign in with the email above.")
+    print("  2. Open http://localhost:5173/platform-admin to verify Platform Admin access.")
 
 
 def _run_seed_demo(*, dry_run: bool) -> int:
@@ -172,6 +198,41 @@ def _run_seed_demo(*, dry_run: bool) -> int:
             return 1
 
     _print_demo_seed_summary(summary)
+    return 0
+
+
+def _run_seed_demo_platform_admin(*, dry_run: bool, prompt_password: bool) -> int:
+    settings = get_settings()
+    session_factory = get_session_factory()
+    service = DemoSeedService()
+
+    password_override: str | None = None
+    if prompt_password:
+        password = getpass.getpass("Demo Platform Admin password (12-128 characters): ")
+        confirm = getpass.getpass("Confirm password: ")
+        if password != confirm:
+            print("Error: Passwords do not match.", file=sys.stderr)
+            return 1
+        password_override = password
+
+    with session_factory() as session:
+        try:
+            summary = service.seed_demo_platform_admin(
+                session,
+                settings=settings,
+                password_override=password_override,
+                dry_run=dry_run,
+            )
+            if dry_run:
+                session.rollback()
+            else:
+                session.commit()
+        except DemoSeedError as exc:
+            session.rollback()
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+    _print_demo_platform_admin_summary(summary)
     return 0
 
 
@@ -316,6 +377,26 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Preview demo seeding actions and validations without committing database changes.",
     )
+    seed_pa_parser = subparsers.add_parser(
+        "seed-demo-platform-admin",
+        help=(
+            "Development-only idempotent seeder for the dedicated demo "
+            "PLATFORM_ADMINISTRATOR account without bypassing bootstrap protections."
+        ),
+    )
+    seed_pa_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview platform admin demo provisioning without committing database changes.",
+    )
+    seed_pa_parser.add_argument(
+        "--prompt-password",
+        action="store_true",
+        help=(
+            "Interactively enter the demo password via getpass instead of "
+            "DEMO_PLATFORM_ADMIN_PASSWORD."
+        ),
+    )
     bootstrap_parser = subparsers.add_parser(
         "bootstrap-platform-admin",
         help=(
@@ -364,6 +445,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_init_storage()
     if args.command == "seed-demo":
         return _run_seed_demo(dry_run=bool(args.dry_run))
+    if args.command == "seed-demo-platform-admin":
+        return _run_seed_demo_platform_admin(
+            dry_run=bool(args.dry_run),
+            prompt_password=bool(args.prompt_password),
+        )
     if args.command == "bootstrap-platform-admin":
         return _run_bootstrap_platform_admin(
             email=args.email,

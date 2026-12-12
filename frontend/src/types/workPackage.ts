@@ -487,3 +487,96 @@ export interface EvidenceRequirementMutationResponse {
   mutation_status: EvidenceRequirementMutationStatus
   config: ActivityEvidenceChecklistConfigResponse
 }
+
+export type AIExecutionStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
+
+export type VisualAssessmentOutcome =
+  | 'VISIBLY_SATISFIED'
+  | 'VISIBLE_ISSUE'
+  | 'INCONCLUSIVE'
+  | 'INSUFFICIENT_EVIDENCE'
+  | 'NOT_VISUALLY_VERIFIABLE'
+
+export type VerificationMethod = 'VISUAL' | 'INSTRUMENT_OR_DOCUMENT' | 'DETERMINISTIC'
+
+export type RequiredEvidenceKind =
+  | 'PHOTOGRAPH'
+  | 'CALIBRATED_GAUGE_PHOTO'
+  | 'FIELD_INSTRUMENT_RECORD'
+  | 'DOCUMENT_CERTIFICATE'
+  | 'SYSTEM_TELEMETRY'
+
+export interface InspectionCriterionSpecRead {
+  criterion_id: string
+  name: string
+  description: string
+  verification_method: VerificationMethod
+  required_evidence_type: RequiredEvidenceKind
+}
+
+export interface CriterionFindingRead {
+  criterion_id: string
+  outcome: VisualAssessmentOutcome
+  confidence: number | null
+  outcome_probabilities: Partial<Record<VisualAssessmentOutcome, number>> | null
+  explanation: string | null
+}
+
+export interface ProviderUsageMetadataRead {
+  input_tokens: number | null
+  output_tokens: number | null
+  total_tokens: number | null
+  estimated_cost_usd: number | null
+  extra_metrics?: Record<string, number | string> | null
+}
+
+export interface AIFindingRead {
+  id: string
+  evidence_id: string
+  evaluation_sequence: number | null
+  request_id: string | null
+  status: AIExecutionStatus
+  is_advisory: true
+  provider_id: string | null
+  model_name: string
+  model_version: string | null
+  preprocessing_version: string
+  policy_version: string | null
+  prompt_version: string | null
+  evidence_sha256: string | null
+  latency_ms: number | null
+  usage: ProviderUsageMetadataRead | null
+  criterion_findings: CriterionFindingRead[]
+  error_code: string | null
+  error_message: string | null
+  started_at: string | null
+  completed_at: string | null
+  created_at: string
+}
+
+export interface AIScreeningExecutionResponse {
+  is_advisory: true
+  advisory_notice: string
+  ai_inspection_enabled: boolean
+  activity_code: string
+  requirement_code: string
+  criterion_catalog_supported: boolean
+  criteria_specs: InspectionCriterionSpecRead[]
+  evidence_id: string
+  work_package_id: string
+  finding: AIFindingRead
+}
+
+export interface AIScreeningHistoryResponse {
+  is_advisory: true
+  advisory_notice: string
+  ai_inspection_enabled: boolean
+  activity_code: string
+  requirement_code: string
+  criterion_catalog_supported: boolean
+  criteria_specs: InspectionCriterionSpecRead[]
+  evidence_id: string
+  work_package_id: string
+  latest_finding: AIFindingRead | null
+  findings: AIFindingRead[]
+}

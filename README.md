@@ -191,7 +191,7 @@ InfraPulse has no open self-registration; accounts and project roles are provisi
 
 #### Option 1 — One-Command Development Demo Seeder (Recommended for Local Dev)
 
-The `seed-demo` command is strictly guarded (`APP_ENV=development` and `DEMO_SEED_ENABLED=true` required; refused in `staging`, `production`, or `test`) and idempotently provisions all 4 role users, 1 project, 2 contractors, compatibility rules, 2 `ACTIVE` work zones, 3 sample work packages, reservations, and 1 dependency without overwriting modified data.
+The `seed-demo` command is strictly guarded (`APP_ENV=development` and `DEMO_SEED_ENABLED=true` required; refused in `staging`, `production`, or `test`) and idempotently provisions the 4 project-role users, 1 project, 2 contractors, compatibility rules, 2 `ACTIVE` work zones, 3 sample work packages, reservations, and 1 dependency without overwriting modified data. When `DEMO_PLATFORM_ADMIN_PASSWORD` is also configured (or via `seed-demo-platform-admin`), it idempotently provisions the dedicated 5th development demo `PLATFORM_ADMINISTRATOR` account without disturbing existing administrators or bypassing the one-time `bootstrap-platform-admin` lock.
 
 1. Set the demo configuration in your Git-ignored `.env` (using your own 12–128 character passwords):
    ```ini
@@ -200,6 +200,7 @@ The `seed-demo` command is strictly guarded (`APP_ENV=development` and `DEMO_SEE
    DEMO_SUPERVISOR_PASSWORD=<12-to-128-char-password>
    DEMO_ENGINEER_PASSWORD=<12-to-128-char-password>
    DEMO_INSPECTOR_PASSWORD=<12-to-128-char-password>
+   DEMO_PLATFORM_ADMIN_PASSWORD=<12-to-128-char-password>
    ```
 2. Preview changes first (makes zero database writes), then apply from the repository root:
    ```powershell
@@ -208,12 +209,16 @@ The `seed-demo` command is strictly guarded (`APP_ENV=development` and `DEMO_SEE
 
    # Provision (safe to rerun idempotently; reuses existing matching records without overwriting passwords)
    Push-Location backend; .\.venv\Scripts\python.exe -m app.cli seed-demo; Pop-Location
+
+   # Or provision/verify only the dedicated demo PLATFORM_ADMINISTRATOR account (development-only)
+   Push-Location backend; .\.venv\Scripts\python.exe -m app.cli seed-demo-platform-admin; Pop-Location
    ```
 3. Open `http://localhost:5173/login` in **separate browser tabs** (sessions are stored in React memory per tab) and sign in using the password you set in `.env`:
    - `admin@infrapulse.example.com` → `PROJECT_ADMINISTRATOR`
    - `supervisor@infrapulse.example.com` → `CONTRACTOR_SUPERVISOR` (`Alpha Civil Works`)
    - `engineer@infrapulse.example.com` → `FIELD_ENGINEER` (`Alpha Civil Works`, assigned to the ready demo work packages)
    - `inspector@infrapulse.example.com` → `QUALITY_INSPECTOR`
+   - `platformadmin@infrapulse.example.com` → `PLATFORM_ADMINISTRATOR` (installation-wide `/platform-admin`; local dev demo credential `123456789012345` when provisioned for local demo, disabled outside `APP_ENV=development` and `DEMO_SEED_ENABLED=true`)
 4. **Disable demo seeding** at any time (or before any non-dev run) by setting `DEMO_SEED_ENABLED=false` in `.env` (the default in `.env.example`).
 
 #### Option 2 — Manual CLI Provisioning

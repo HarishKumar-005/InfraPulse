@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -22,6 +24,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or get_settings()
     configure_logging(resolved_settings.APP_LOG_LEVEL)
 
+    @asynccontextmanager
+    async def lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
+        http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(
+                connect=resolved_settings.AI_CONNECT_TIMEOUT_SECONDS,
+                read=resolved_settings.AI_READ_TIMEOUT_SECONDS,
+                write=10.0,
+                pool=5.0,
+            ),
+        )
+        app_instance.state.http_client = http_client
+        try:
+            yield
+        finally:
+            await http_client.aclose()
+
     application = FastAPI(
         title="InfraPulse API",
         description="Work-zone coordination and evidence-linked quality assurance",
@@ -29,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/v1/docs",
         redoc_url="/api/v1/redoc",
         openapi_url="/api/v1/openapi.json",
+        lifespan=lifespan,
     )
     application.state.settings = resolved_settings
     application.state.rate_limiter = SlidingWindowRateLimiter()

@@ -1,11 +1,21 @@
-"""AIFinding ORM model (advisory-only pothole screening results)."""
+"""AIFinding ORM model (advisory-only AI screening and inspection findings)."""
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, Uuid, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    Uuid,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,8 +34,21 @@ class AIFinding(UUIDPrimaryKeyMixin, Base):
             "status IN ('PENDING', 'COMPLETED', 'FAILED')",
             name="valid_ai_finding_status",
         ),
+        CheckConstraint(
+            "evaluation_sequence IS NULL OR evaluation_sequence >= 1",
+            name="positive_ai_finding_evaluation_sequence",
+        ),
+        CheckConstraint(
+            "latency_ms IS NULL OR latency_ms >= 0",
+            name="non_negative_ai_finding_latency_ms",
+        ),
+        CheckConstraint(
+            "evidence_sha256 IS NULL OR char_length(evidence_sha256) = 64",
+            name="valid_ai_finding_evidence_sha256_length",
+        ),
         Index("ix_ai_findings_evidence_id", "evidence_id"),
         Index("ix_ai_findings_status", "status"),
+        Index("ix_ai_findings_evidence_seq", "evidence_id", "evaluation_sequence"),
     )
 
     evidence_id: Mapped[uuid.UUID] = mapped_column(
@@ -33,16 +56,28 @@ class AIFinding(UUIDPrimaryKeyMixin, Base):
         ForeignKey("evidence.id", ondelete="CASCADE"),
         nullable=False,
     )
+    provider_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     model_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    model_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     preprocessing_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    policy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
         default="PENDING",
         server_default="PENDING",
     )
+    evaluation_sequence: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    evidence_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     detections_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
+    criterion_findings_json: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+    )
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    usage_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

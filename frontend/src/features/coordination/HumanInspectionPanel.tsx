@@ -1,5 +1,4 @@
 import { EvidenceLocationMap } from '../../components/maps/EvidenceLocationMap'
-import { ScreeningAdvisory } from '../../components/ui/ScreeningAdvisory'
 import { Alert, Badge, Button, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -13,6 +12,7 @@ import type {
   WorkPackageInspectionDecisionResponse,
   WorkPackageRead,
 } from '../../types/workPackage'
+import { AIScreeningPanel } from './AIScreeningPanel'
 import { EvidenceLocationSummary } from './EvidenceLocationSummary'
 import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
 
@@ -681,9 +681,17 @@ export function HumanInspectionPanel({
           )}
         </div>
 
-        {/* B. Physically Separate Human Inspection Sign-Off Ledger (extensible column for Day 15 AI pane above) */}
+        {/* B. Advisory AI Visual Screening & Separate Human Inspection Sign-Off Ledger */}
         <div className="flex flex-col gap-3">
-          <ScreeningAdvisory />
+          <AIScreeningPanel
+            key={activeEvidenceId ?? 'no-evidence'}
+            projectId={projectId}
+            isProjectActive={isProjectActive}
+            myRoleCode={myRoleCode}
+            evidence={activeSlide?.item ?? null}
+            requirementCode={activeSlide?.requirementCode ?? null}
+            requirementLabel={activeSlide?.requirementLabel ?? null}
+          />
           <div
             aria-label="Human inspection decision ledger"
             className="flex flex-col gap-3 rounded-control border border-graphite-900 bg-drafting-0 p-4"

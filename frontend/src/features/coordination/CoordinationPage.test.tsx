@@ -2350,4 +2350,95 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       })
     })
   })
+
+  it('sends composite (zone_id, zone_mode=STATIC) on work requests when project operates in STATIC zone mode', async () => {
+    const user = userEvent.setup()
+    stubBaselineApis('CONTRACTOR_SUPERVISOR', 'ACTIVE', [
+      { ...WP_2, assigned_zone_mode: 'STATIC', zone_code: 'WARD-01' },
+    ])
+    vi.spyOn(projectApi, 'get').mockResolvedValue({
+      id: PROJECT_ID,
+      name: 'Static Corridor Package',
+      description: 'Static corridor',
+      status: 'ACTIVE',
+      zone_mode: 'STATIC',
+      created_by: SAMPLE_USER.id,
+      my_role_code: 'CONTRACTOR_SUPERVISOR',
+      my_contractor_id: WP_1.contractor_id,
+      my_permissions: [
+        'activity:read',
+        'contractor:read',
+        'membership:read',
+        'project:read',
+        'reservation:create',
+        'reservation:read',
+        'work_package:create',
+        'work_package:read',
+        'work_zone:read',
+      ],
+      active_contractor_count: 1,
+      active_member_count: 2,
+      created_at: '2026-12-03T10:00:00Z',
+      updated_at: '2026-12-03T10:00:00Z',
+    })
+    vi.spyOn(workZoneApi, 'list').mockResolvedValue({
+      type: 'FeatureCollection',
+      project_zone_mode: 'STATIC',
+      resolved_mode: 'STATIC',
+      features: [
+        {
+          ...ZONE_1,
+          properties: {
+            ...ZONE_1.properties,
+            zone_mode: 'STATIC',
+            zone_code: 'WARD-01',
+            name: 'Static Ward 01',
+          },
+        },
+      ],
+    })
+    const submitSpy = vi.spyOn(workPackageApi, 'submitRequest').mockResolvedValueOnce({
+      work_package: {
+        ...WP_2,
+        assigned_zone_mode: 'STATIC',
+        zone_id: ZONE_1_ID,
+        zone_code: 'WARD-01',
+        work_zone_name: 'Static Ward 01',
+      },
+      reservation: {
+        ...RESERVATION_1,
+        assigned_zone_mode: 'STATIC',
+        zone_id: ZONE_1_ID,
+        work_zone_name: 'Static Ward 01',
+      },
+      conflict_check: {
+        outcome: 'CLEAR',
+        reason_code: null,
+        conflicts: [],
+      },
+    })
+
+    await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
+
+    expect(await screen.findAllByText(/ZONE MODE: STATIC/i)).not.toHaveLength(0)
+
+    await user.type(screen.getByLabelText(/work-package title/i), 'WP-STATIC-001')
+    await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
+    await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
+    await user.type(screen.getByLabelText(/planned start/i), '2026-12-08T10:00')
+    await user.type(screen.getByLabelText(/planned end/i), '2026-12-08T14:00')
+    await user.click(screen.getByRole('button', { name: /create work package/i }))
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(PROJECT_ID, {
+        title: 'WP-STATIC-001',
+        description: null,
+        zone_id: ZONE_1_ID,
+        zone_mode: 'STATIC',
+        activity_type_id: ACT_CABLE_ID,
+        planned_start_at: '2026-12-08T04:30:00.000Z',
+        planned_end_at: '2026-12-08T08:30:00.000Z',
+      })
+    })
+  })
 })

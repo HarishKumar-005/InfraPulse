@@ -285,43 +285,73 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
     try {
       if (toolToRun === 'intersection') {
         const parsed = parseLimit(intersectionLimitInput)
-        const res = await workZoneApi.spatialAnalysis(
-          capturedProjectId,
-          capturedZoneId,
-          { include_disjoint: includeDisjoint, limit: parsed.limit ?? 100 },
-          controller.signal,
-        )
+        const zoneMode = projectQuery.data?.zone_mode
+        const payload = { include_disjoint: includeDisjoint, limit: parsed.limit ?? 100 }
+        const res = zoneMode
+          ? await workZoneApi.spatialAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+              zoneMode,
+            )
+          : await workZoneApi.spatialAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+            )
         if (!isStillCurrent()) return
         setIntersectionData(res)
         setFitAnalysisKey((k) => k + 1)
       } else if (toolToRun === 'proximity') {
         const parsedRadius = parseRadiusToMetres(proximityRadiusInput, proximityUnit)
         const parsedLim = parseLimit(proximityLimitInput)
-        const res = await workZoneApi.proximityAnalysis(
-          capturedProjectId,
-          capturedZoneId,
-          {
-            radius_m: parsedRadius.metres ?? 100,
-            include_buffer: proximityIncludeBuffer,
-            limit: parsedLim.limit ?? 100,
-          },
-          controller.signal,
-        )
+        const zoneMode = projectQuery.data?.zone_mode
+        const payload = {
+          radius_m: parsedRadius.metres ?? 100,
+          include_buffer: proximityIncludeBuffer,
+          limit: parsedLim.limit ?? 100,
+        }
+        const res = zoneMode
+          ? await workZoneApi.proximityAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+              zoneMode,
+            )
+          : await workZoneApi.proximityAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+            )
         if (!isStillCurrent()) return
         setProximityData(res)
         setFitAnalysisKey((k) => k + 1)
       } else if (toolToRun === 'distance') {
-        const res = await workZoneApi.proximityAnalysis(
-          capturedProjectId,
-          capturedZoneId,
-          {
-            radius_m: MAX_RADIUS_M,
-            include_buffer: false,
-            limit: 100,
-            comparison_zone_id: distanceTargetZoneId || null,
-          },
-          controller.signal,
-        )
+        const zoneMode = projectQuery.data?.zone_mode
+        const payload = {
+          radius_m: MAX_RADIUS_M,
+          include_buffer: false,
+          limit: 100,
+          comparison_zone_id: distanceTargetZoneId || null,
+        }
+        const res = zoneMode
+          ? await workZoneApi.proximityAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+              zoneMode,
+            )
+          : await workZoneApi.proximityAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+            )
         if (!isStillCurrent()) return
         setDistanceData(res)
         if (res.results.length === 1) {
@@ -330,16 +360,26 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
         setFitAnalysisKey((k) => k + 1)
       } else {
         const parsedRadius = parseRadiusToMetres(bufferRadiusInput, bufferUnit)
-        const res = await workZoneApi.proximityAnalysis(
-          capturedProjectId,
-          capturedZoneId,
-          {
-            radius_m: parsedRadius.metres ?? 100,
-            include_buffer: true,
-            limit: 100,
-          },
-          controller.signal,
-        )
+        const zoneMode = projectQuery.data?.zone_mode
+        const payload = {
+          radius_m: parsedRadius.metres ?? 100,
+          include_buffer: true,
+          limit: 100,
+        }
+        const res = zoneMode
+          ? await workZoneApi.proximityAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+              zoneMode,
+            )
+          : await workZoneApi.proximityAnalysis(
+              capturedProjectId,
+              capturedZoneId,
+              payload,
+              controller.signal,
+            )
         if (!isStillCurrent()) return
         setBufferData(res)
         setBufferVisible(true)
@@ -629,6 +669,9 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
             <h1 className="text-graphite-900">Unified Spatial Analysis Workspace</h1>
             <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
               {currentToolSpec.label}
+            </Badge>
+            <Badge className="tabular-nums-mono border border-line-300 bg-drafting-0 text-graphite-700">
+              ZONE MODE: {project.zone_mode ?? 'DYNAMIC'}
             </Badge>
           </div>
           <p className="mt-1 text-[12.5px] text-graphite-700">

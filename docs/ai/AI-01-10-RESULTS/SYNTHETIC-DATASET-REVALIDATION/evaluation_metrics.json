@@ -1,0 +1,414 @@
+{
+  "dataset_summary": {
+    "discovered_total_files": 16,
+    "discovered_image_files": 15,
+    "discovered_non_image_files": [
+      "AI-01-9-EVALUATION-LABELS.csv"
+    ],
+    "valid_usable_images": 15,
+    "exact_sha256_duplicates": 0,
+    "min_pairwise_dhash_distance_bits": 17,
+    "v2_total_applicable_criterion_checks": 41,
+    "human_review_status": "PROVISIONAL_VISUAL_INSPECTION_AWAITING_ENGINEER"
+  },
+  "offline_2026_12_v2_evaluated": {
+    "scope_note": "Offline CPU ONNX detectors evaluated strictly on ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY (n=5). All other v2 visual criteria are unsupported and excluded.",
+    "models": {
+      "rdd2022/ssd-mobilenetv2-sgd-onnx": {
+        "evaluated_count": 5,
+        "exact_match_count": 3,
+        "exact_match_accuracy": 0.6,
+        "macro_f1_present_classes": 0.4889,
+        "false_satisfactory_count": 1,
+        "false_satisfactory_denom": 4,
+        "false_satisfactory_rate": 0.25,
+        "false_issue_count": 1,
+        "false_issue_denom": 3,
+        "false_issue_rate": 0.3333,
+        "insufficient_evidence_hits": 0,
+        "insufficient_evidence_total": 2,
+        "insufficient_evidence_rate": 0.0,
+        "latency_ms_median": 256,
+        "latency_ms_p95": 294,
+        "per_class": {
+          "VISIBLY_SATISFIED": {
+            "support": 1,
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "VISIBLE_ISSUE": {
+            "support": 2,
+            "tp": 2,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.6667,
+            "recall": 1.0,
+            "f1": 0.8
+          },
+          "INCONCLUSIVE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 2,
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "per_criterion": {
+          "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY": {
+            "count": 5,
+            "exact_match": 3,
+            "accuracy": 0.6
+          }
+        },
+        "confusion_matrix": {
+          "VISIBLY_SATISFIED": {
+            "VISIBLY_SATISFIED": 1
+          },
+          "VISIBLE_ISSUE": {
+            "VISIBLE_ISSUE": 2
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "VISIBLE_ISSUE": 1,
+            "VISIBLY_SATISFIED": 1
+          }
+        }
+      },
+      "rdd2022/yolov8s-adam-onnx": {
+        "evaluated_count": 5,
+        "exact_match_count": 3,
+        "exact_match_accuracy": 0.6,
+        "macro_f1_present_classes": 0.5556,
+        "false_satisfactory_count": 0,
+        "false_satisfactory_denom": 4,
+        "false_satisfactory_rate": 0.0,
+        "false_issue_count": 2,
+        "false_issue_denom": 3,
+        "false_issue_rate": 0.6667,
+        "insufficient_evidence_hits": 0,
+        "insufficient_evidence_total": 2,
+        "insufficient_evidence_rate": 0.0,
+        "latency_ms_median": 624,
+        "latency_ms_p95": 636,
+        "per_class": {
+          "VISIBLY_SATISFIED": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "VISIBLE_ISSUE": {
+            "support": 2,
+            "tp": 2,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "INCONCLUSIVE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 2,
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "per_criterion": {
+          "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY": {
+            "count": 5,
+            "exact_match": 3,
+            "accuracy": 0.6
+          }
+        },
+        "confusion_matrix": {
+          "VISIBLY_SATISFIED": {
+            "VISIBLY_SATISFIED": 1
+          },
+          "VISIBLE_ISSUE": {
+            "VISIBLE_ISSUE": 2
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "VISIBLE_ISSUE": 2
+          }
+        }
+      }
+    }
+  },
+  "historical_2026_12_v1_equivalent_subset": {
+    "scope_note": "Previously persisted AI-01.9 predictions evaluated under 2026-12-v1 on criteria that remained 1:1 equivalent in 2026-12-v2 (IMG-011 TRENCH_BEDDING, IMG-013..015 WARNING_TAPE_LAYER; n=4). Not new 2026-12-v2 runs.",
+    "models": {
+      "@cf/cloudflare/clef-flash": {
+        "evaluated_count": 4,
+        "exact_match_count": 4,
+        "exact_match_accuracy": 1.0,
+        "macro_f1_present_classes": 1.0,
+        "false_satisfactory_count": 0,
+        "false_satisfactory_denom": 2,
+        "false_satisfactory_rate": 0.0,
+        "false_issue_count": 0,
+        "false_issue_denom": 3,
+        "false_issue_rate": 0.0,
+        "insufficient_evidence_hits": 1,
+        "insufficient_evidence_total": 1,
+        "insufficient_evidence_rate": 1.0,
+        "latency_ms_median": 719.0,
+        "latency_ms_p95": 740,
+        "per_class": {
+          "VISIBLY_SATISFIED": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "VISIBLE_ISSUE": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "INCONCLUSIVE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "per_criterion": {
+          "UNDERGROUND_CABLE_INSTALLATION.TRENCH_BEDDING.BEDDING_COVERAGE": {
+            "count": 1,
+            "exact_match": 1,
+            "accuracy": 1.0
+          },
+          "UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_CONTINUITY": {
+            "count": 3,
+            "exact_match": 3,
+            "accuracy": 1.0
+          }
+        },
+        "confusion_matrix": {
+          "VISIBLY_SATISFIED": {
+            "VISIBLY_SATISFIED": 2
+          },
+          "VISIBLE_ISSUE": {
+            "VISIBLE_ISSUE": 1
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "INSUFFICIENT_EVIDENCE": 1
+          }
+        }
+      },
+      "@cf/cloudflare/clef-2": {
+        "evaluated_count": 4,
+        "exact_match_count": 3,
+        "exact_match_accuracy": 0.75,
+        "macro_f1_present_classes": 0.5556,
+        "false_satisfactory_count": 0,
+        "false_satisfactory_denom": 2,
+        "false_satisfactory_rate": 0.0,
+        "false_issue_count": 1,
+        "false_issue_denom": 3,
+        "false_issue_rate": 0.3333,
+        "insufficient_evidence_hits": 0,
+        "insufficient_evidence_total": 1,
+        "insufficient_evidence_rate": 0.0,
+        "latency_ms_median": 829.0,
+        "latency_ms_p95": 1152,
+        "per_class": {
+          "VISIBLY_SATISFIED": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "VISIBLE_ISSUE": {
+            "support": 1,
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.5,
+            "recall": 1.0,
+            "f1": 0.6667
+          },
+          "INCONCLUSIVE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 1,
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "per_criterion": {
+          "UNDERGROUND_CABLE_INSTALLATION.TRENCH_BEDDING.BEDDING_COVERAGE": {
+            "count": 1,
+            "exact_match": 1,
+            "accuracy": 1.0
+          },
+          "UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_CONTINUITY": {
+            "count": 3,
+            "exact_match": 2,
+            "accuracy": 0.6667
+          }
+        },
+        "confusion_matrix": {
+          "VISIBLY_SATISFIED": {
+            "VISIBLY_SATISFIED": 2
+          },
+          "VISIBLE_ISSUE": {
+            "VISIBLE_ISSUE": 1
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "VISIBLE_ISSUE": 1
+          }
+        }
+      },
+      "@cf/google/gemma-4-26b-a4b-it": {
+        "evaluated_count": 4,
+        "exact_match_count": 4,
+        "exact_match_accuracy": 1.0,
+        "macro_f1_present_classes": 1.0,
+        "false_satisfactory_count": 0,
+        "false_satisfactory_denom": 2,
+        "false_satisfactory_rate": 0.0,
+        "false_issue_count": 0,
+        "false_issue_denom": 3,
+        "false_issue_rate": 0.0,
+        "insufficient_evidence_hits": 1,
+        "insufficient_evidence_total": 1,
+        "insufficient_evidence_rate": 1.0,
+        "latency_ms_median": 3832.5,
+        "latency_ms_p95": 4024,
+        "per_class": {
+          "VISIBLY_SATISFIED": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "VISIBLE_ISSUE": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "INCONCLUSIVE": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "support": 1,
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "per_criterion": {
+          "UNDERGROUND_CABLE_INSTALLATION.TRENCH_BEDDING.BEDDING_COVERAGE": {
+            "count": 1,
+            "exact_match": 1,
+            "accuracy": 1.0
+          },
+          "UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_CONTINUITY": {
+            "count": 3,
+            "exact_match": 3,
+            "accuracy": 1.0
+          }
+        },
+        "confusion_matrix": {
+          "VISIBLY_SATISFIED": {
+            "VISIBLY_SATISFIED": 2
+          },
+          "VISIBLE_ISSUE": {
+            "VISIBLE_ISSUE": 1
+          },
+          "INSUFFICIENT_EVIDENCE": {
+            "INSUFFICIENT_EVIDENCE": 1
+          }
+        }
+      }
+    }
+  },
+  "pending_2026_12_v2_live_cloudflare": {
+    "status": "PENDING_OFFLINE_CONSTRAINT",
+    "pending_models": [
+      "@cf/cloudflare/clef-flash",
+      "@cf/cloudflare/clef-2",
+      "@cf/google/gemma-4-26b-a4b-it"
+    ],
+    "pending_criterion_checks": 41
+  }
+}

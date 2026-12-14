@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     AI_INSPECTION_ENABLED: bool = False
     AI_PROVIDER: Literal["cloudflare"] = "cloudflare"
     AI_MODEL_ID: str = "@cf/cloudflare/clef-flash"
-    AI_POLICY_VERSION: str = "2026-12-v1"
+    AI_POLICY_VERSION: str = "2026-12-v2"
     AI_PREPROCESSING_VERSION: str = "ai-prep-v1"
     AI_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0.0, le=60.0)
     AI_READ_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0.0, le=120.0)

@@ -24,6 +24,7 @@ from app.db.base import Base, UUIDPrimaryKeyMixin, utc_now
 
 if TYPE_CHECKING:
     from app.models.evidence import Evidence
+    from app.models.static_zone import StaticZone
     from app.models.user import User
     from app.models.work_zone import WorkZone
 
@@ -49,6 +50,24 @@ class EvidenceGeofenceCheck(UUIDPrimaryKeyMixin, Base):
             "'NOT_CHECKED', 'INVALID_LOCATION', 'ZONE_UNAVAILABLE', 'CHECK_FAILED'"
             ")",
             name="valid_evidence_geofence_status",
+        ),
+        CheckConstraint(
+            "assigned_zone_mode IN ('DYNAMIC', 'STATIC')",
+            name="valid_geofence_assigned_zone_mode",
+        ),
+        CheckConstraint(
+            "NOT (work_zone_id IS NOT NULL AND static_zone_id IS NOT NULL) "
+            "AND ("
+            "(assigned_zone_mode = 'DYNAMIC' AND static_zone_id IS NULL) "
+            "OR (assigned_zone_mode = 'STATIC' AND work_zone_id IS NULL)"
+            ") "
+            "AND ("
+            "(work_zone_id IS NOT NULL OR static_zone_id IS NOT NULL) "
+            "OR geofence_status IN ("
+            "'ZONE_UNAVAILABLE', 'NOT_CHECKED', 'INVALID_LOCATION', 'CHECK_FAILED'"
+            ")"
+            ")",
+            name="valid_geofence_zone_reference",
         ),
         CheckConstraint(
             "trigger_source IN ('UPLOAD', 'RE_EVALUATION')",
@@ -80,6 +99,7 @@ class EvidenceGeofenceCheck(UUIDPrimaryKeyMixin, Base):
             "evaluation_sequence",
         ),
         Index("ix_evidence_geofence_checks_work_zone_id", "work_zone_id"),
+        Index("ix_evidence_geofence_checks_static_zone_id", "static_zone_id"),
         Index("ix_evidence_geofence_checks_status", "geofence_status"),
     )
 
@@ -88,9 +108,20 @@ class EvidenceGeofenceCheck(UUIDPrimaryKeyMixin, Base):
         ForeignKey("evidence.id", ondelete="CASCADE"),
         nullable=False,
     )
+    assigned_zone_mode: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="DYNAMIC",
+        server_default="DYNAMIC",
+    )
     work_zone_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("work_zones.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    static_zone_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("static_zones.id", ondelete="RESTRICT"),
         nullable=True,
     )
     evaluation_sequence: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -121,4 +152,17 @@ class EvidenceGeofenceCheck(UUIDPrimaryKeyMixin, Base):
 
     evidence: Mapped[Evidence] = relationship(back_populates="geofence_checks")
     work_zone: Mapped[WorkZone | None] = relationship(foreign_keys=[work_zone_id])
+    static_zone: Mapped[StaticZone | None] = relationship(foreign_keys=[static_zone_id])
     evaluated_by: Mapped[User | None] = relationship(foreign_keys=[evaluated_by_user_id])
+
+    @property
+    def effective_zone_id(self) -> uuid.UUID | None:
+        if self.assigned_zone_mode == "STATIC":
+            return self.static_zone_id
+        return self.work_zone_id
+
+    @property
+    def effective_zone_name(self) -> str | None:
+        if self.assigned_zone_mode == "STATIC":
+            return self.static_zone.name if self.static_zone is not None else None
+        return self.work_zone.name if self.work_zone is not None else None

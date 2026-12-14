@@ -11,7 +11,7 @@ import type {
   WorkPackageCreateRequest,
   WorkPackageSubmissionResponse,
 } from '../../types/workPackage'
-import type { WorkZoneFeature } from '../../types/workZone'
+import type { WorkZoneFeature, ZoneMode } from '../../types/workZone'
 import { appDateTimeInputToUtcIso, formatAppDateTime, formatExplicitUtc } from './statusHelpers'
 
 interface FieldErrors {
@@ -35,6 +35,7 @@ export interface AvailabilityPreviewContext {
 
 export interface WorkRequestFormPanelProps {
   projectId: string
+  projectZoneMode?: ZoneMode
   activeZones: WorkZoneFeature[]
   activeActivities: ActivityTypeRead[]
   activitiesLoading: boolean
@@ -50,6 +51,7 @@ export interface WorkRequestFormPanelProps {
 
 export function WorkRequestFormPanel({
   projectId,
+  projectZoneMode = 'DYNAMIC',
   activeZones,
   activeActivities,
   activitiesLoading,
@@ -94,13 +96,14 @@ export function WorkRequestFormPanel({
     onSuccess: (response, payload) => {
       setApiError(null)
       setGenericError(null)
-      const zoneObj = activeZones.find((z) => z.id === payload.work_zone_id)
+      const requestedZoneId = payload.zone_id ?? payload.work_zone_id ?? ''
+      const zoneObj = activeZones.find((z) => z.id === requestedZoneId)
       const actObj = activeActivities.find((a) => a.id === payload.activity_type_id)
       onPreviewed({
         response,
         title: title.trim() || 'Proposed work request',
-        workZoneId: payload.work_zone_id,
-        workZoneName: zoneObj?.properties.name ?? payload.work_zone_id,
+        workZoneId: requestedZoneId,
+        workZoneName: zoneObj?.properties.name ?? requestedZoneId,
         activityCode: actObj?.code ?? payload.activity_type_id,
         activityName: actObj?.name ?? '',
         plannedStartAt: payload.planned_start_at,
@@ -249,8 +252,12 @@ export function WorkRequestFormPanel({
     if (!windowIso) {
       return
     }
+    const zoneTarget =
+      projectZoneMode === 'STATIC'
+        ? { zone_id: workZoneId, zone_mode: 'STATIC' as const }
+        : { work_zone_id: workZoneId }
     previewMutation.mutate({
-      work_zone_id: workZoneId,
+      ...zoneTarget,
       activity_type_id: activityTypeId,
       planned_start_at: windowIso.startUtcIso,
       planned_end_at: windowIso.endUtcIso,
@@ -270,10 +277,14 @@ export function WorkRequestFormPanel({
       return
     }
 
+    const zoneTarget =
+      projectZoneMode === 'STATIC'
+        ? { zone_id: workZoneId, zone_mode: 'STATIC' as const }
+        : { work_zone_id: workZoneId }
     submitMutation.mutate({
       title: title.trim(),
       description: description.trim() ? description.trim() : null,
-      work_zone_id: workZoneId,
+      ...zoneTarget,
       activity_type_id: activityTypeId,
       ...(assignedEngineerId ? { assigned_engineer_id: assignedEngineerId } : {}),
       planned_start_at: windowIso.startUtcIso,
@@ -294,14 +305,20 @@ export function WorkRequestFormPanel({
         <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
           Contractor Supervisor Action
         </p>
-        <h2
-          id={`${formId}-heading`}
-          className="text-[16px] leading-[24px] font-semibold text-graphite-900"
-        >
-          Submit Work Request
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id={`${formId}-heading`}
+            className="text-[16px] leading-[24px] font-semibold text-graphite-900"
+          >
+            Submit Work Request
+          </h2>
+          <span className="tabular-nums-mono rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+            ZONE MODE: {projectZoneMode}
+          </span>
+        </div>
         <p className="mt-0.5 text-[12px] text-graphite-700">
-          Preview availability non-destructively or submit directly for atomic conflict check.
+          Preview availability non-destructively or submit directly for atomic conflict check (
+          {projectZoneMode === 'STATIC' ? 'predefined static zones active' : 'dynamic work zones active'}).
         </p>
       </div>
 
@@ -446,7 +463,9 @@ export function WorkRequestFormPanel({
             </option>
             {activeZones.map((zone) => (
               <option key={zone.id} value={zone.id}>
-                {zone.properties.name}
+                {zone.properties.zone_code
+                  ? `[${zone.properties.zone_code}] ${zone.properties.name}`
+                  : zone.properties.name}
               </option>
             ))}
           </Select>

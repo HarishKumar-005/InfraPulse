@@ -59,6 +59,11 @@ export function MapOverviewPage() {
         </div>
 
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          {activeProject && (
+            <Badge className="tabular-nums-mono border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
+              ZONE MODE: {activeProject.zone_mode ?? 'DYNAMIC'}
+            </Badge>
+          )}
           {projects.length > 0 && (
             <div className="flex min-w-0 max-w-full items-center gap-2">
               <label

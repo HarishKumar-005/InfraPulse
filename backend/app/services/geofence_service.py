@@ -28,6 +28,7 @@ from app.schemas.evidence import (
     LocationProvenance,
 )
 from app.services.authorization_service import AuthorizationService
+from app.services.zone_resolver_service import coerce_zone_mode
 
 logger = logging.getLogger(__name__)
 
@@ -66,8 +67,13 @@ class GeofenceService:
 
         is_stale = False
         stale_reason: str | None = None
+        check_zone_id = check.effective_zone_id
+        check_zone_mode = coerce_zone_mode(check.assigned_zone_mode)
         if current_zone_context is not None:
-            if check.work_zone_id != current_zone_context.work_zone_id:
+            if (
+                check_zone_id != current_zone_context.work_zone_id
+                or check_zone_mode != current_zone_context.zone_mode
+            ):
                 is_stale = True
                 stale_reason = (
                     "Assigned work zone has changed since this geofence check ran; "
@@ -98,14 +104,16 @@ class GeofenceService:
             current_zone_context.zone_name
             if (
                 current_zone_context is not None
-                and check.work_zone_id == current_zone_context.work_zone_id
+                and check_zone_id == current_zone_context.work_zone_id
+                and check_zone_mode == current_zone_context.zone_mode
             )
-            else (check.work_zone.name if check.work_zone is not None else None)
+            else check.effective_zone_name
         )
         return EvidenceGeofenceCheckRead(
             id=check.id,
             evidence_id=check.evidence_id,
-            work_zone_id=check.work_zone_id,
+            assigned_zone_mode=check_zone_mode,
+            work_zone_id=check_zone_id,
             work_zone_name=zone_name,
             evaluation_sequence=check.evaluation_sequence,
             geofence_status=cast(GeofenceStatus, check.geofence_status),
@@ -160,12 +168,15 @@ class GeofenceService:
         Any,
         str,
     ]:
-        """Classify location metadata against the package's authoritative PostGIS zone."""
+        """Classify location metadata against the package's originally assigned PostGIS zone."""
         loc = evidence.location
+        zone_mode = coerce_zone_mode(wp.assigned_zone_mode)
+        effective_zone_id = wp.effective_zone_id
         zone_ctx = self._geofence_repo.get_zone_geometry_context(
             session,
-            work_zone_id=wp.work_zone_id,
+            work_zone_id=effective_zone_id,
             project_id=wp.project_id,
+            zone_mode=zone_mode,
         )
         zone_id = zone_ctx.work_zone_id if zone_ctx is not None else None
         zone_updated = zone_ctx.zone_updated_at if zone_ctx is not None else None
@@ -274,10 +285,11 @@ class GeofenceService:
 
         measurement = self._geofence_repo.measure_point_against_work_zone(
             session,
-            work_zone_id=wp.work_zone_id,
+            work_zone_id=effective_zone_id,
             project_id=wp.project_id,
             longitude=float(loc.longitude),
             latitude=float(loc.latitude),
+            zone_mode=zone_mode,
         )
         if measurement is None or not measurement.zone_context.is_usable_polygon:
             return (
@@ -416,6 +428,8 @@ class GeofenceService:
         """
         max_acc = float(settings.GEOFENCE_MAX_ACCURACY_M)
         now = utc_now()
+        zone_mode = coerce_zone_mode(wp.assigned_zone_mode)
+        effective_wp_zone_id = wp.effective_zone_id
         try:
             (
                 gf_status,
@@ -437,7 +451,9 @@ class GeofenceService:
             check = self._geofence_repo.create_check(
                 session,
                 evidence_id=evidence.id,
-                work_zone_id=zone_id,
+                assigned_zone_mode=zone_mode,
+                work_zone_id=zone_id if zone_mode == "DYNAMIC" else None,
+                static_zone_id=zone_id if zone_mode == "STATIC" else None,
                 evaluation_sequence=seq,
                 geofence_status=gf_status,
                 location_provenance=provenance,
@@ -465,6 +481,7 @@ class GeofenceService:
                     "geofence_check_id": str(check.id),
                     "evidence_id": str(evidence.id),
                     "work_package_id": str(wp.id),
+                    "assigned_zone_mode": zone_mode,
                     "work_zone_id": str(zone_id) if zone_id is not None else None,
                     "evaluation_sequence": seq,
                     "geofence_status": gf_status,
@@ -490,7 +507,9 @@ class GeofenceService:
                 fallback = self._geofence_repo.create_check(
                     session,
                     evidence_id=evidence.id,
-                    work_zone_id=wp.work_zone_id,
+                    assigned_zone_mode=zone_mode,
+                    work_zone_id=effective_wp_zone_id if zone_mode == "DYNAMIC" else None,
+                    static_zone_id=effective_wp_zone_id if zone_mode == "STATIC" else None,
                     evaluation_sequence=seq,
                     geofence_status="CHECK_FAILED",
                     location_provenance=(
@@ -525,7 +544,8 @@ class GeofenceService:
                         "geofence_check_id": str(fallback.id),
                         "evidence_id": str(evidence.id),
                         "work_package_id": str(wp.id),
-                        "work_zone_id": str(wp.work_zone_id),
+                        "assigned_zone_mode": zone_mode,
+                        "work_zone_id": str(effective_wp_zone_id),
                         "evaluation_sequence": seq,
                         "geofence_status": "CHECK_FAILED",
                         "trigger_source": trigger_source,
@@ -559,6 +579,7 @@ class GeofenceService:
                 joinedload(Evidence.work_package),
                 joinedload(Evidence.location),
                 joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.work_zone),
+                joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.static_zone),
             )
             .where(
                 Evidence.id == evidence_id,
@@ -592,10 +613,13 @@ class GeofenceService:
         evidence_id: uuid.UUID,
     ) -> EvidenceGeofenceEvaluationResponse:
         ev, wp = self._load_authorized_evidence(session, auth=auth, evidence_id=evidence_id)
+        zone_mode = coerce_zone_mode(wp.assigned_zone_mode)
+        effective_zone_id = wp.effective_zone_id
         zone_ctx = self._geofence_repo.get_zone_geometry_context(
             session,
-            work_zone_id=wp.work_zone_id,
+            work_zone_id=effective_zone_id,
             project_id=wp.project_id,
+            zone_mode=zone_mode,
         )
         checks = self._geofence_repo.list_checks_for_evidence(session, evidence_id=ev.id)
         history_dtos = [
@@ -607,7 +631,8 @@ class GeofenceService:
         return EvidenceGeofenceEvaluationResponse(
             evidence_id=ev.id,
             work_package_id=wp.id,
-            assigned_work_zone_id=wp.work_zone_id,
+            assigned_zone_mode=zone_mode,
+            assigned_work_zone_id=effective_zone_id,
             assigned_work_zone_name=zone_ctx.zone_name if zone_ctx is not None else None,
             latest_check=latest,
             history=history_dtos,

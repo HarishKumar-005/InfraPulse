@@ -28,6 +28,7 @@ EXPECTED_TABLES = frozenset(
         "project_invitations",
         "projects",
         "work_zones",
+        "static_zones",
         "activity_types",
         "activity_compatibility",
         "work_packages",

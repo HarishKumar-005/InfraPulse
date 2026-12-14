@@ -521,4 +521,295 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     )
     expect(screen.queryByRole('button', { name: /AI Screening/i })).not.toBeInTheDocument()
   })
+
+  it('replaces the evidence preview <img> element when switching slides without retaining stale bitmaps', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const secondEvidence: EvidenceItemRead = {
+      ...SAMPLE_EVIDENCE,
+      id: 'ev-ai-2',
+      original_filename: 'road-pothole-second.png',
+      sha256: 'b'.repeat(64),
+    }
+    const wpInspect: WorkPackageRead = {
+      id: WP_ID,
+      project_id: PROJECT_ID,
+      contractor_id: 'ctr-1',
+      contractor_name: 'Contractor A',
+      work_zone_id: 'wz-1',
+      work_zone_name: 'Zone A',
+      activity_type_id: 'act-1',
+      activity_code: 'ROAD_RESTORATION',
+      activity_name: 'Road Restoration',
+      assigned_engineer_id: 'fe-1',
+      title: 'Overlay Section B',
+      description: null,
+      status: 'UNDER_INSPECTION',
+      planned_start_at: '2026-12-10T08:00:00Z',
+      planned_end_at: '2026-12-10T18:00:00Z',
+      created_by: 'pa-1',
+      created_at: '2026-12-09T08:00:00Z',
+      updated_at: '2026-12-10T08:00:00Z',
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({ ai_inspection_enabled: false }),
+    )
+    vi.spyOn(workPackageApi, 'getEvidenceChecklist').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      activity_type_id: 'act-1',
+      activity_code: 'ROAD_RESTORATION',
+      activity_name: 'Road Restoration',
+      active_submission_id: 'sub-1',
+      active_submission_number: 1,
+      active_submission_status: 'SUBMITTED',
+      is_snapshot: true,
+      is_checklist_configured: true,
+      mandatory_total: 1,
+      mandatory_satisfied: 1,
+      completeness_percent: 100,
+      is_complete: true,
+      missing_requirement_ids: [],
+      items: [
+        {
+          requirement_id: 'req-1',
+          code: 'COMPLETED_SURFACE',
+          label: 'Completed Surface',
+          description: null,
+          photo_guidance: null,
+          scope: 'GLOBAL',
+          overrides_global: false,
+          is_required: true,
+          display_order: 1,
+          is_satisfied: true,
+          evidence_count: 2,
+          evidence_items: [SAMPLE_EVIDENCE, secondEvidence],
+        },
+      ],
+    })
+    vi.spyOn(workPackageApi, 'getInspectionDecisions').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      latest_decision: null,
+      decisions: [],
+    })
+    vi.spyOn(workPackageApi, 'getSubmissionHistory').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      active_submission_id: 'sub-1',
+      submissions: [
+        {
+          submission_id: 'sub-1',
+          submission_number: 1,
+          status: 'SUBMITTED',
+          supersedes_submission_id: null,
+          submitted_by: 'fe-1',
+          submitted_at: '2026-12-10T10:00:00Z',
+          evidence_items: [
+            {
+              ...SAMPLE_EVIDENCE,
+              requirement_code: 'COMPLETED_SURFACE',
+              requirement_label: 'Completed Surface',
+              is_required: true,
+            },
+            {
+              ...secondEvidence,
+              requirement_code: 'COMPLETED_SURFACE',
+              requirement_label: 'Completed Surface',
+              is_required: true,
+            },
+          ],
+          human_decision: null,
+        },
+      ],
+    })
+    vi.spyOn(workPackageApi, 'getInspectionTimeline').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      active_submission_id: 'sub-1',
+      total_cycles: 1,
+      timeline: [],
+    })
+    vi.spyOn(workZoneApi, 'get').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'No zone'))
+
+    let urlCounter = 0
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:mock-evidence-${++urlCounter}`)
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+
+    vi.spyOn(workPackageApi, 'downloadEvidenceContent').mockImplementation(
+      async (_pid: string, evidenceId: string) => {
+        if (evidenceId === 'ev-ai-2') {
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+        return new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })
+      },
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <HumanInspectionPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          selectedWorkPackage={wpInspect}
+        />
+      </QueryClientProvider>,
+    )
+
+    const firstImg = await screen.findByAltText('Completed Surface: road-surface.jpg')
+    expect(firstImg).toHaveAttribute('src', 'blob:mock-evidence-1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+
+    // Immediately upon switching slides, the previous <img> node is unmounted (not kept stale)
+    await waitFor(() => {
+      expect(screen.queryByAltText('Completed Surface: road-surface.jpg')).not.toBeInTheDocument()
+    })
+
+    const secondImg = await screen.findByAltText('Completed Surface: road-pothole-second.png')
+    expect(secondImg).not.toBe(firstImg)
+    expect(secondImg).toHaveAttribute('src', 'blob:mock-evidence-2')
+  })
+
+  it('renders separate multi-criterion outcomes, distinct meaning hints across all 5 outcomes, and legacy v1 findings', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const v2MultiSpecs: InspectionCriterionSpecRead[] = [
+      {
+        criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES',
+        name: 'Visible Perimeter Barriers & Cones',
+        description: 'Temporary safety barricades or cones separate walkways and traffic.',
+        verification_method: 'VISUAL',
+        required_evidence_type: 'PHOTOGRAPH',
+      },
+      {
+        criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING',
+        name: 'Visible Trench Wall Shoring or Benching',
+        description: 'Trench box shields or shoring panels installed inside open cut.',
+        verification_method: 'VISUAL',
+        required_evidence_type: 'PHOTOGRAPH',
+      },
+      {
+        criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK',
+        name: 'Visible Excavated Spoil Edge Placement',
+        description: 'Spoil kept away from unsupported rim.',
+        verification_method: 'VISUAL',
+        required_evidence_type: 'PHOTOGRAPH',
+      },
+      {
+        criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE',
+        name: 'Visible Excavation Hazard Signage or Caution Tape',
+        description: 'Hazard signage or tape displayed along active zone.',
+        verification_method: 'VISUAL',
+        required_evidence_type: 'PHOTOGRAPH',
+      },
+      {
+        criterion_id: 'ROAD_CUTTING.TRENCH_COMPLETION.EXACT_DEPTH_MEASUREMENT',
+        name: 'Exact Subsurface Trench Depth Compliance',
+        description: 'Physical depth gauge measurement.',
+        verification_method: 'INSTRUMENT_OR_DOCUMENT',
+        required_evidence_type: 'FIELD_INSTRUMENT_RECORD',
+      },
+    ]
+
+    const multiFindingV2: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      id: 'ai-find-v2-multi',
+      evaluation_sequence: 2,
+      policy_version: '2026-12-v2',
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES',
+          outcome: 'VISIBLY_SATISFIED',
+          confidence: 0.72,
+          outcome_probabilities: null,
+          explanation: null,
+        },
+        {
+          criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.69,
+          outcome_probabilities: null,
+          explanation: null,
+        },
+        {
+          criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK',
+          outcome: 'INCONCLUSIVE',
+          confidence: 0.35,
+          outcome_probabilities: null,
+          explanation: null,
+        },
+        {
+          criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE',
+          outcome: 'INSUFFICIENT_EVIDENCE',
+          confidence: 0.41,
+          outcome_probabilities: null,
+          explanation: null,
+        },
+      ],
+    }
+
+    const legacyFindingV1: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      id: 'ai-find-v1-legacy',
+      evaluation_sequence: 1,
+      policy_version: '2026-12-v1',
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_SHORING',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.44,
+          outcome_probabilities: null,
+          explanation: null,
+        },
+      ],
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        ai_inspection_enabled: false,
+        activity_code: 'ROAD_CUTTING',
+        requirement_code: 'ACTIVE_EXCAVATION_SAFETY',
+        criteria_specs: v2MultiSpecs,
+        latest_finding: multiFindingV2,
+        findings: [legacyFindingV1, multiFindingV2],
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={SAMPLE_EVIDENCE}
+          requirementCode="ACTIVE_EXCAVATION_SAFETY"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(
+      await screen.findByText(/4 separate checks — evaluated independently/i),
+    ).toBeInTheDocument()
+    expect(screen.getByText('VISIBLY_SATISFIED')).toBeInTheDocument()
+    expect(screen.getByText('VISIBLE_ISSUE')).toBeInTheDocument()
+    expect(screen.getByText('INCONCLUSIVE')).toBeInTheDocument()
+    expect(screen.getByText('INSUFFICIENT_EVIDENCE')).toBeInTheDocument()
+    expect(screen.getByText('NOT_VISUALLY_VERIFIABLE')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Detail is missing, obstructed, backfilled\/concealed, or cropped out/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Relevant visual context is present, but visual ambiguity prevents reliable/i),
+    ).toBeInTheDocument()
+
+    // Switch to historical v1 run -> legacy combined criterion ID renders gracefully
+    fireEvent.click(screen.getByRole('button', { name: 'View #1' }))
+    expect(
+      await screen.findByText(/Historical criterion record \(policy 2026-12-v1\)/i),
+    ).toBeInTheDocument()
+  })
 })

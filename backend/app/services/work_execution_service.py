@@ -214,9 +214,21 @@ class WorkExecutionService:
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        if wp.work_zone.status != "ACTIVE":
-            zone_status = wp.work_zone.status
-            zone_name = wp.work_zone.name
+        if wp.assigned_zone_mode == "STATIC":
+            if wp.static_zone is None or not wp.static_zone.is_active:
+                zone_name = wp.effective_zone_name
+                session.rollback()
+                raise AppError(
+                    code="STATIC_ZONE_INACTIVE",
+                    message=(
+                        f"Static zone '{zone_name}' is inactive and must be active "
+                        "before starting field execution."
+                    ),
+                    status_code=status.HTTP_409_CONFLICT,
+                )
+        elif wp.work_zone is None or wp.work_zone.status != "ACTIVE":
+            zone_status = wp.work_zone.status if wp.work_zone is not None else "MISSING"
+            zone_name = wp.effective_zone_name
             session.rollback()
             raise AppError(
                 code="WORK_ZONE_NOT_ACTIVE",
@@ -333,7 +345,8 @@ class WorkExecutionService:
             details={
                 "work_package_id": str(wp.id),
                 "contractor_id": str(wp.contractor_id),
-                "work_zone_id": str(wp.work_zone_id),
+                "assigned_zone_mode": wp.assigned_zone_mode,
+                "work_zone_id": str(wp.effective_zone_id),
                 "reservation_id": str(confirmed_res.id),
                 "previous_status": previous_status,
                 "new_status": "IN_PROGRESS",
@@ -409,7 +422,8 @@ class WorkExecutionService:
             details={
                 "work_package_id": str(wp.id),
                 "contractor_id": str(wp.contractor_id),
-                "work_zone_id": str(wp.work_zone_id),
+                "assigned_zone_mode": wp.assigned_zone_mode,
+                "work_zone_id": str(wp.effective_zone_id),
                 "previous_status": previous_status,
                 "new_status": "EVIDENCE_PENDING",
                 "transitioned_at": now.isoformat(),

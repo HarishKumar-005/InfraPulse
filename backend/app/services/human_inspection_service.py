@@ -374,7 +374,8 @@ class HumanInspectionService:
             details={
                 "work_package_id": str(wp_id),
                 "contractor_id": str(wp.contractor_id),
-                "work_zone_id": str(wp.work_zone_id),
+                "assigned_zone_mode": wp.assigned_zone_mode,
+                "work_zone_id": str(wp.effective_zone_id),
                 "human_decision_id": str(decision_row.id),
                 "submission_id": str(latest_sub.id),
                 "submission_number": latest_sub.submission_number,

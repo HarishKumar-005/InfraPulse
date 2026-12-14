@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from geoalchemy2 import WKBElement
 from sqlalchemy import func, select, text
@@ -14,6 +14,19 @@ from sqlalchemy.orm import Session
 from app.models.reservation import Reservation
 from app.models.work_package import WorkPackage
 from app.models.work_zone import WorkZone
+
+
+def _mode_source_sql(zone_mode: Literal["DYNAMIC", "STATIC"]) -> str:
+    if zone_mode == "STATIC":
+        return (
+            "SELECT id, project_id, name, zone_code, "
+            "CASE WHEN is_active THEN 'ACTIVE' ELSE 'SUSPENDED' END AS status, "
+            "geometry FROM static_zones"
+        )
+    return (
+        "SELECT id, project_id, name, CAST(NULL AS VARCHAR(64)) AS zone_code, "
+        "status, geometry FROM work_zones"
+    )
 
 
 @dataclass(frozen=True)
@@ -211,19 +224,23 @@ class WorkZoneRepository:
         *,
         project_id: uuid.UUID,
         zone_id: uuid.UUID,
+        zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC",
     ) -> dict[str, Any] | None:
-        """Fetch persisted work-zone metadata, PostGIS validity, and geography area."""
+        """Fetch persisted work-zone or static-zone metadata, PostGIS validity, and area."""
+        source_sql = _mode_source_sql(zone_mode)
         stmt = text(
-            """
+            f"""
+            WITH zone_source AS ({source_sql})
             SELECT
                 id,
                 name,
+                zone_code,
                 status,
                 ST_IsValid(geometry) AS is_valid,
                 ST_IsValidReason(geometry) AS valid_reason,
                 ST_Area(geometry::geography) AS area_m2,
                 ST_AsGeoJSON(geometry, 15) AS geojson_str
-            FROM work_zones
+            FROM zone_source
             WHERE id = :zone_id AND project_id = :project_id
             """
         )
@@ -237,6 +254,7 @@ class WorkZoneRepository:
         return {
             "id": row["id"],
             "name": str(row["name"]),
+            "zone_code": str(row["zone_code"]) if row["zone_code"] is not None else None,
             "status": str(row["status"]),
             "is_valid": bool(row["is_valid"]),
             "valid_reason": str(row["valid_reason"] or ""),
@@ -252,21 +270,25 @@ class WorkZoneRepository:
         zone_id: uuid.UUID,
         include_disjoint: bool,
         limit: int,
+        zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC",
     ) -> tuple[list[dict[str, Any]], dict[str, int], int]:
         """Compute GIS-03 PostGIS relationships, geography shared areas, and overlap GeoJSON."""
-        base_cte = """
-            WITH target AS (
+        source_sql = _mode_source_sql(zone_mode)
+        base_cte = f"""
+            WITH zone_source AS ({source_sql}),
+            target AS (
                 SELECT
                     id,
                     geometry,
                     ST_Area(geometry::geography) AS selected_area_m2
-                FROM work_zones
+                FROM zone_source
                 WHERE id = :zone_id AND project_id = :project_id
             ),
             evaluated AS (
                 SELECT
                     w.id AS zone_id,
                     w.name AS zone_name,
+                    w.zone_code AS zone_code,
                     w.status AS zone_status,
                     ST_IsValid(w.geometry) AS is_valid,
                     ST_IsValidReason(w.geometry) AS valid_reason,
@@ -283,7 +305,7 @@ class WorkZoneRepository:
                         THEN ST_Intersection(t.geometry, w.geometry)
                         ELSE NULL
                     END AS ix_geom
-                FROM work_zones w
+                FROM zone_source w
                 CROSS JOIN target t
                 WHERE w.project_id = :project_id
                   AND w.id <> t.id
@@ -321,6 +343,7 @@ class WorkZoneRepository:
                 SELECT
                     zone_id,
                     zone_name,
+                    zone_code,
                     zone_status,
                     is_valid,
                     valid_reason,
@@ -395,6 +418,7 @@ class WorkZoneRepository:
             SELECT
                 zone_id,
                 zone_name,
+                zone_code,
                 zone_status,
                 is_valid,
                 valid_reason,
@@ -439,6 +463,7 @@ class WorkZoneRepository:
                 {
                     "zone_id": row["zone_id"],
                     "zone_name": str(row["zone_name"]),
+                    "zone_code": str(row["zone_code"]) if row["zone_code"] is not None else None,
                     "zone_status": str(row["zone_status"]),
                     "is_valid": bool(row["is_valid"]),
                     "valid_reason": str(row["valid_reason"] or ""),
@@ -481,23 +506,27 @@ class WorkZoneRepository:
         radius_m: float,
         limit: int,
         comparison_zone_id: uuid.UUID | None = None,
+        zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC",
     ) -> tuple[list[dict[str, Any]], int]:
         """Compute GIS-04 PostGIS boundary-to-boundary proximity & distance measurements."""
+        source_sql = _mode_source_sql(zone_mode)
         where_extra = (
             "AND w.id = :comparison_zone_id"
             if comparison_zone_id is not None
             else "AND ST_DWithin(t.geometry::geography, w.geometry::geography, :radius_m)"
         )
         base_sql = f"""
-            WITH target AS (
+            WITH zone_source AS ({source_sql}),
+            target AS (
                 SELECT id, geometry
-                FROM work_zones
+                FROM zone_source
                 WHERE id = :zone_id AND project_id = :project_id
             ),
             matched AS (
                 SELECT
                     w.id AS zone_id,
                     w.name AS zone_name,
+                    w.zone_code AS zone_code,
                     w.status AS zone_status,
                     ST_IsValid(w.geometry) AS is_valid,
                     ST_IsValidReason(w.geometry) AS valid_reason,
@@ -516,7 +545,7 @@ class WorkZoneRepository:
                         THEN ST_AsGeoJSON(ST_ShortestLine(t.geometry, w.geometry), 15)
                         ELSE NULL
                     END AS shortest_line_geojson
-                FROM work_zones w
+                FROM zone_source w
                 CROSS JOIN target t
                 WHERE w.project_id = :project_id
                   AND w.id <> t.id
@@ -544,6 +573,7 @@ class WorkZoneRepository:
                     SELECT
                         zone_id,
                         zone_name,
+                        zone_code,
                         zone_status,
                         is_valid,
                         valid_reason,
@@ -568,6 +598,7 @@ class WorkZoneRepository:
                 {
                     "zone_id": row["zone_id"],
                     "zone_name": str(row["zone_name"]),
+                    "zone_code": str(row["zone_code"]) if row["zone_code"] is not None else None,
                     "zone_status": str(row["zone_status"]),
                     "is_valid": bool(row["is_valid"]),
                     "valid_reason": str(row["valid_reason"] or ""),
@@ -590,13 +621,16 @@ class WorkZoneRepository:
         project_id: uuid.UUID,
         zone_id: uuid.UUID,
         radius_m: float,
+        zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC",
     ) -> dict[str, Any] | None:
         """Generate a temporary non-persisted PostGIS geography buffer in EPSG:4326."""
+        source_sql = _mode_source_sql(zone_mode)
         stmt = text(
-            """
-            WITH target AS (
+            f"""
+            WITH zone_source AS ({source_sql}),
+            target AS (
                 SELECT geometry
-                FROM work_zones
+                FROM zone_source
                 WHERE id = :zone_id AND project_id = :project_id
             ),
             buf AS (

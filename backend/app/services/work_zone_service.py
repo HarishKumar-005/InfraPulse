@@ -19,6 +19,7 @@ from app.models.work_zone import WorkZone
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.reservation_repository import ReservationRepository
+from app.repositories.static_zone_repository import StaticZoneRepository
 from app.repositories.work_package_repository import WorkPackageRepository
 from app.repositories.work_zone_repository import (
     GeometryValidationError,
@@ -46,11 +47,17 @@ from app.schemas.work_zone import (
     WorkZoneStatusTransitionRequest,
     WorkZoneUpdateRequest,
     ZoneConflictStatus,
+    ZoneMode,
     parse_bbox_query,
 )
 from app.services.activity_compatibility_service import (
     ActivityCompatibilityService,
     canonicalize_activity_pair,
+)
+from app.services.zone_resolver_service import (
+    ResolvedZone,
+    ZoneResolverService,
+    coerce_zone_mode,
 )
 
 ALLOWED_WORK_ZONE_TRANSITIONS: dict[str, frozenset[str]] = {
@@ -79,6 +86,8 @@ class WorkZoneService:
         self,
         *,
         zone_repo: WorkZoneRepository | None = None,
+        static_zone_repo: StaticZoneRepository | None = None,
+        zone_resolver: ZoneResolverService | None = None,
         project_repo: ProjectRepository | None = None,
         audit_repo: AuditRepository | None = None,
         reservation_repo: ReservationRepository | None = None,
@@ -86,6 +95,11 @@ class WorkZoneService:
         compatibility_service: ActivityCompatibilityService | None = None,
     ) -> None:
         self._zone_repo = zone_repo or WorkZoneRepository()
+        self._static_zone_repo = static_zone_repo or StaticZoneRepository()
+        self._zone_resolver = zone_resolver or ZoneResolverService(
+            work_zone_repo=self._zone_repo,
+            static_zone_repo=self._static_zone_repo,
+        )
         self._project_repo = project_repo or ProjectRepository()
         self._audit_repo = audit_repo or AuditRepository()
         self._reservation_repo = reservation_repo or ReservationRepository()
@@ -119,6 +133,7 @@ class WorkZoneService:
         *,
         conflict_status: ZoneConflictStatus = "NOT_ANALYSED",
         conflict_count: int = 0,
+        is_active_mode: bool = True,
     ) -> WorkZoneFeature:
         return WorkZoneFeature(
             id=zone.id,
@@ -131,9 +146,47 @@ class WorkZoneService:
                 suspension_reason=zone.suspension_reason,
                 conflict_status=conflict_status,
                 conflict_count=conflict_count,
+                zone_mode="DYNAMIC",
+                is_boundary_locked=False,
+                is_active_mode=is_active_mode,
                 created_by=zone.created_by,
                 created_at=zone.created_at,
                 updated_at=zone.updated_at,
+            ),
+        )
+
+    @classmethod
+    def to_feature_from_resolved(
+        cls,
+        resolved: ResolvedZone,
+        *,
+        conflict_status: ZoneConflictStatus = "NOT_ANALYSED",
+        conflict_count: int = 0,
+        project_zone_mode: ZoneMode = "DYNAMIC",
+    ) -> WorkZoneFeature:
+        return WorkZoneFeature(
+            id=resolved.zone_id,
+            geometry=NormalizedMultiPolygonGeoJson.model_validate(resolved.geometry_geojson),
+            properties=WorkZoneProperties(
+                id=resolved.zone_id,
+                project_id=resolved.project_id,
+                name=resolved.name,
+                status=resolved.status,
+                suspension_reason=resolved.suspension_reason,
+                conflict_status=conflict_status,
+                conflict_count=conflict_count,
+                zone_mode=resolved.zone_mode,
+                zone_code=resolved.zone_code,
+                pincode=resolved.pincode,
+                locality_name=resolved.locality_name,
+                boundary_source=resolved.boundary_source,
+                is_demo_placeholder=resolved.is_demo_placeholder,
+                is_boundary_locked=resolved.is_boundary_locked,
+                is_active_mode=(resolved.zone_mode == project_zone_mode),
+                static_is_active=resolved.static_is_active,
+                created_by=resolved.created_by,
+                created_at=resolved.created_at,
+                updated_at=resolved.updated_at,
             ),
         )
 
@@ -142,26 +195,22 @@ class WorkZoneService:
         session: Session,
         *,
         project_id: uuid.UUID,
+        zone_mode: ZoneMode,
         zone_ids: list[uuid.UUID],
     ) -> dict[uuid.UUID, tuple[ZoneConflictStatus, int]]:
-        """Derive authoritative zone-level conflict status from existing 3D conflict rules.
-
-        - Zones with active conflicting CONFIRMED reservation pairs or conflict-blocked
-          REQUESTED work packages against live CONFIRMED reservations => CONFLICT_DETECTED.
-        - Zones with at least one CONFIRMED reservation or evaluated REQUESTED package
-          and zero 3D conflicts => NO_DETECTED_CONFLICT.
-        - Zones with neither active reservations nor evaluated requests => NOT_ANALYSED.
-        """
+        """Derive authoritative zone-level conflict status from existing 3D conflict rules."""
         if not zone_ids:
             return {}
 
         confirmed_zone_ids = self._reservation_repo.list_zone_ids_with_confirmed_reservations(
             session,
             project_id=project_id,
+            zone_mode=zone_mode,
         )
         requested_zone_ids = self._work_package_repo.list_requested_zone_ids_for_project(
             session,
             project_id=project_id,
+            zone_mode=zone_mode,
         )
 
         conflict_events_by_zone: dict[uuid.UUID, set[str]] = defaultdict(set)
@@ -185,21 +234,43 @@ class WorkZoneService:
             session,
             project_id=project_id,
         )
-        for res_a_id, zone_a_id, act_a_id, res_b_id, zone_b_id, act_b_id in overlap_pairs:
+        for (
+            res_a_id,
+            mode_a,
+            zone_a_id,
+            act_a_id,
+            res_b_id,
+            mode_b,
+            zone_b_id,
+            act_b_id,
+        ) in overlap_pairs:
             if not _is_compatible(act_a_id, act_b_id):
                 pair_token = f"res:{res_a_id}:{res_b_id}"
-                conflict_events_by_zone[zone_a_id].add(pair_token)
-                conflict_events_by_zone[zone_b_id].add(pair_token)
+                if mode_a == zone_mode:
+                    conflict_events_by_zone[zone_a_id].add(pair_token)
+                if mode_b == zone_mode:
+                    conflict_events_by_zone[zone_b_id].add(pair_token)
 
         requested_overlaps = self._reservation_repo.list_requested_overlap_pairs_for_project(
             session,
             project_id=project_id,
         )
-        for wp_id, wp_zone_id, wp_act_id, res_id, res_zone_id, res_act_id in requested_overlaps:
+        for (
+            wp_id,
+            wp_mode,
+            wp_zone_id,
+            wp_act_id,
+            res_id,
+            res_mode,
+            res_zone_id,
+            res_act_id,
+        ) in requested_overlaps:
             if not _is_compatible(wp_act_id, res_act_id):
                 token = f"req:{wp_id}:{res_id}"
-                conflict_events_by_zone[wp_zone_id].add(token)
-                conflict_events_by_zone[res_zone_id].add(token)
+                if wp_mode == zone_mode:
+                    conflict_events_by_zone[wp_zone_id].add(token)
+                if res_mode == zone_mode:
+                    conflict_events_by_zone[res_zone_id].add(token)
 
         statuses: dict[uuid.UUID, tuple[ZoneConflictStatus, int]] = {}
         for zone_id in zone_ids:
@@ -252,7 +323,16 @@ class WorkZoneService:
         auth: ProjectAuthContext,
         status_filter: WorkZoneStatus | None = None,
         raw_bbox: str | None = None,
+        requested_mode: ZoneMode | None = None,
     ) -> WorkZoneFeatureCollection:
+        project = self._project_repo.get_by_id(session, auth.project_id)
+        if project is None:
+            raise AppError(
+                code="PROJECT_NOT_FOUND",
+                message="Project was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
         bbox: tuple[float, float, float, float] | None = None
         if raw_bbox is not None and raw_bbox.strip():
             try:
@@ -264,27 +344,33 @@ class WorkZoneService:
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 ) from exc
 
-        rows = self._zone_repo.list_for_project(
+        project_mode = coerce_zone_mode(project.zone_mode)
+        resolved_mode = requested_mode or project_mode
+        resolved_rows = self._zone_resolver.list_mode_zones(
             session,
             project_id=auth.project_id,
+            mode=resolved_mode,
             status_filter=status_filter,
             bbox=bbox,
         )
         conflict_map = self._compute_zone_conflict_statuses(
             session,
             project_id=auth.project_id,
-            zone_ids=[zone.id for zone, _ in rows],
+            zone_mode=resolved_mode,
+            zone_ids=[row.zone_id for row in resolved_rows],
         )
         return WorkZoneFeatureCollection(
+            project_zone_mode=project_mode,
+            resolved_mode=resolved_mode,
             features=[
-                self.to_feature(
-                    zone,
-                    geo,
-                    conflict_status=conflict_map.get(zone.id, ("NOT_ANALYSED", 0))[0],
-                    conflict_count=conflict_map.get(zone.id, ("NOT_ANALYSED", 0))[1],
+                self.to_feature_from_resolved(
+                    row,
+                    conflict_status=conflict_map.get(row.zone_id, ("NOT_ANALYSED", 0))[0],
+                    conflict_count=conflict_map.get(row.zone_id, ("NOT_ANALYSED", 0))[1],
+                    project_zone_mode=project_mode,
                 )
-                for zone, geo in rows
-            ]
+                for row in resolved_rows
+            ],
         )
 
     def get_work_zone(
@@ -293,30 +379,42 @@ class WorkZoneService:
         *,
         auth: ProjectAuthContext,
         zone_id: uuid.UUID,
+        requested_mode: ZoneMode | None = None,
     ) -> WorkZoneFeature:
-        row = self._zone_repo.get_by_id_in_project(
+        project = self._project_repo.get_by_id(session, auth.project_id)
+        if project is None:
+            raise AppError(
+                code="PROJECT_NOT_FOUND",
+                message="Project was not found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        project_mode = coerce_zone_mode(project.zone_mode)
+        resolved = self._zone_resolver.resolve_with_optional_mode(
             session,
-            zone_id=zone_id,
             project_id=auth.project_id,
+            zone_id=zone_id,
+            requested_mode=requested_mode,
         )
-        if row is None:
+        if resolved is None:
             raise AppError(
                 code="WORK_ZONE_NOT_FOUND",
                 message="Work zone was not found in this project.",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
-        zone, geo = row
         conflict_map = self._compute_zone_conflict_statuses(
             session,
             project_id=auth.project_id,
-            zone_ids=[zone.id],
+            zone_mode=resolved.zone_mode,
+            zone_ids=[resolved.zone_id],
         )
-        conflict_status, conflict_count = conflict_map.get(zone.id, ("NOT_ANALYSED", 0))
-        return self.to_feature(
-            zone,
-            geo,
+        conflict_status, conflict_count = conflict_map.get(
+            resolved.zone_id, ("NOT_ANALYSED", 0)
+        )
+        return self.to_feature_from_resolved(
+            resolved,
             conflict_status=conflict_status,
             conflict_count=conflict_count,
+            project_zone_mode=project_mode,
         )
 
     def create_work_zone(
@@ -334,7 +432,16 @@ class WorkZoneService:
         )
         session.expire_all()
 
-        self._require_writable_project(session, auth.project_id)
+        project = self._require_writable_project(session, auth.project_id)
+        if project.zone_mode != "DYNAMIC":
+            raise AppError(
+                code="ZONE_MODE_MISMATCH",
+                message=(
+                    "Cannot create dynamic work zones while project is in STATIC mode. "
+                    "Switch the project back to DYNAMIC mode or manage static zones separately."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
         validated = self._validate_geometry(session, payload.geometry)
 
         zone = self._zone_repo.create(
@@ -386,6 +493,18 @@ class WorkZoneService:
         session.expire_all()
 
         self._require_writable_project(session, auth.project_id)
+
+        static_match = self._static_zone_repo.get_by_id_in_project(
+            session,
+            static_zone_id=zone_id,
+            project_id=auth.project_id,
+        )
+        if static_match is not None:
+            raise AppError(
+                code="STATIC_ZONE_BOUNDARY_IMMUTABLE",
+                message="Static zone boundaries and codes are immutable after registration.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
 
         existing = self._zone_repo.get_by_id_in_project(
             session,
@@ -480,6 +599,22 @@ class WorkZoneService:
 
         self._require_writable_project(session, auth.project_id)
 
+        static_match = self._static_zone_repo.get_by_id_in_project(
+            session,
+            static_zone_id=zone_id,
+            project_id=auth.project_id,
+        )
+        if static_match is not None:
+            raise AppError(
+                code="STATIC_ZONE_BOUNDARY_IMMUTABLE",
+                message=(
+                    "Static zones use operational activation/deactivation via "
+                    "/static-zones/{static_zone_id}/activation rather than dynamic "
+                    "lifecycle states."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
         existing = self._zone_repo.get_by_id_in_project(
             session,
             zone_id=zone_id,
@@ -562,6 +697,7 @@ class WorkZoneService:
         conflict_map = self._compute_zone_conflict_statuses(
             session,
             project_id=auth.project_id,
+            zone_mode="DYNAMIC",
             zone_ids=[zone.id],
         )
         conflict_status, conflict_count = conflict_map.get(zone.id, ("NOT_ANALYSED", 0))
@@ -598,12 +734,28 @@ class WorkZoneService:
         auth: ProjectAuthContext,
         zone_id: uuid.UUID,
         payload: SpatialAnalysisRequest,
+        requested_mode: ZoneMode | None = None,
     ) -> SpatialAnalysisResponse:
         """Execute GIS-03 PostGIS relationship, shared area, and overlap analysis."""
+        resolved_target = self._zone_resolver.resolve_with_optional_mode(
+            session,
+            project_id=auth.project_id,
+            zone_id=zone_id,
+            requested_mode=requested_mode,
+        )
+        if resolved_target is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        analysis_mode = resolved_target.zone_mode
         selected = self._zone_repo.get_zone_spatial_summary(
             session,
             project_id=auth.project_id,
             zone_id=zone_id,
+            zone_mode=analysis_mode,
         )
         if selected is None:
             raise AppError(
@@ -625,6 +777,7 @@ class WorkZoneService:
             zone_id=zone_id,
             include_disjoint=payload.include_disjoint,
             limit=payload.limit,
+            zone_mode=analysis_mode,
         )
 
         selected_area_m2 = float(selected["area_m2"])
@@ -632,6 +785,8 @@ class WorkZoneService:
             id=selected["id"],
             name=selected["name"],
             status=self._coerce_status(selected["status"]),
+            zone_mode=analysis_mode,
+            zone_code=selected.get("zone_code"),
             area_m2=round(selected_area_m2, 2),
             area_ha=round(selected_area_m2 / 10_000.0, 4),
             geometry=NormalizedMultiPolygonGeoJson.model_validate(selected["geometry"]),
@@ -661,6 +816,8 @@ class WorkZoneService:
                     zone_id=row["zone_id"],
                     zone_name=row["zone_name"],
                     zone_status=self._coerce_status(row["zone_status"]),
+                    zone_mode=analysis_mode,
+                    zone_code=row.get("zone_code"),
                     relationship=self._coerce_spatial_relationship(row["relationship"]),
                     area_m2=round(comp_area_m2, 2),
                     area_ha=round(comp_area_m2 / 10_000.0, 4),
@@ -708,12 +865,28 @@ class WorkZoneService:
         auth: ProjectAuthContext,
         zone_id: uuid.UUID,
         payload: ProximityAnalysisRequest,
+        requested_mode: ZoneMode | None = None,
     ) -> ProximityAnalysisResponse:
         """Execute GIS-04 PostGIS proximity, boundary distance, and temporary buffer analysis."""
+        resolved_target = self._zone_resolver.resolve_with_optional_mode(
+            session,
+            project_id=auth.project_id,
+            zone_id=zone_id,
+            requested_mode=requested_mode,
+        )
+        if resolved_target is None:
+            raise AppError(
+                code="WORK_ZONE_NOT_FOUND",
+                message="Work zone was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        analysis_mode = resolved_target.zone_mode
         selected = self._zone_repo.get_zone_spatial_summary(
             session,
             project_id=auth.project_id,
             zone_id=zone_id,
+            zone_mode=analysis_mode,
         )
         if selected is None:
             raise AppError(
@@ -733,6 +906,7 @@ class WorkZoneService:
                 session,
                 project_id=auth.project_id,
                 zone_id=payload.comparison_zone_id,
+                zone_mode=analysis_mode,
             )
             if comparison is None:
                 raise AppError(
@@ -753,6 +927,8 @@ class WorkZoneService:
             id=selected["id"],
             name=selected["name"],
             status=self._coerce_status(selected["status"]),
+            zone_mode=analysis_mode,
+            zone_code=selected.get("zone_code"),
             area_m2=round(selected_area_m2, 2),
             area_ha=round(selected_area_m2 / 10_000.0, 4),
             geometry=NormalizedMultiPolygonGeoJson.model_validate(selected["geometry"]),
@@ -765,6 +941,7 @@ class WorkZoneService:
             radius_m=payload.radius_m,
             limit=payload.limit,
             comparison_zone_id=payload.comparison_zone_id,
+            zone_mode=analysis_mode,
         )
 
         results: list[ProximityComparisonResult] = []
@@ -785,6 +962,8 @@ class WorkZoneService:
                     zone_id=row["zone_id"],
                     zone_name=row["zone_name"],
                     zone_status=self._coerce_status(row["zone_status"]),
+                    zone_mode=analysis_mode,
+                    zone_code=row.get("zone_code"),
                     relationship=rel,
                     distance_m=dist_m,
                     distance_km=round(dist_m / 1000.0, 4),
@@ -800,6 +979,7 @@ class WorkZoneService:
                 project_id=auth.project_id,
                 zone_id=zone_id,
                 radius_m=payload.radius_m,
+                zone_mode=analysis_mode,
             )
             if raw_buffer is not None:
                 if not raw_buffer["is_valid"]:

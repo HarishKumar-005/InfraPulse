@@ -60,7 +60,15 @@ logger = logging.getLogger(__name__)
 CLOUDFLARE_PROVIDER_ID = "cloudflare_workers_ai"
 DEFAULT_CLOUDFLARE_CLEF_MODEL_ID = "@cf/cloudflare/clef-flash"
 CLEF_FLASH_REQUEST_MODEL = "clef-flash"
-CLEF_PROMPT_VERSION = "clef-prompt-v1"
+CLEF_2_MODEL_ID = "@cf/cloudflare/clef-2"
+CLEF_2_REQUEST_MODEL = "clef-2"
+_CLEF_REQUEST_MODELS: dict[str, str] = {
+    DEFAULT_CLOUDFLARE_CLEF_MODEL_ID: CLEF_FLASH_REQUEST_MODEL,
+    CLEF_2_MODEL_ID: CLEF_2_REQUEST_MODEL,
+    "@cf/cloudflare/clef": "clef",
+    "@cf/cloudflare/clef-omni": "clef-omni",
+}
+CLEF_PROMPT_VERSION = "clef-prompt-v2"
 DEFAULT_CLOUDFLARE_API_BASE_URL = "https://api.cloudflare.com/client/v4"
 
 # Clef-flash documented limits
@@ -90,20 +98,20 @@ _ALLOWED_VISUAL_OUTCOMES: frozenset[VisualAssessmentOutcome] = frozenset(
 
 _OUTCOME_CRITERIA_DESCRIPTIONS: dict[VisualAssessmentOutcome, str] = {
     VisualAssessmentOutcome.VISIBLY_SATISFIED: (
-        "Available visual evidence in the photo(s) visibly supports this criterion without "
-        "apparent visible defects."
+        "The required visual condition is sufficiently observable in the photo(s) and appears "
+        "visibly satisfied without apparent defects."
     ),
     VisualAssessmentOutcome.VISIBLE_ISSUE: (
-        "A visible defect, missing required element, safety concern, or potential "
-        "non-conformity is observable in the photo(s)."
+        "A specific, identifiable visible condition in the photo(s) conflicts with the criterion "
+        "(defect, missing required visible element, unfinished stage, or clear hazard)."
     ),
     VisualAssessmentOutcome.INCONCLUSIVE: (
-        "Visible evidence is partially obscured or visually ambiguous, so the criterion "
-        "cannot be clearly confirmed or flagged."
+        "Relevant visual information for the criterion is visible in the photo(s), but visual "
+        "ambiguity prevents reliably determining whether the criterion is satisfied."
     ),
     VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE: (
-        "Required visual detail is missing, out of frame, occluded, blurry, or poorly lit "
-        "in the supplied photo(s)."
+        "Required visual detail is missing, obstructed, backfilled/concealed, poorly framed, "
+        "blurry, or out of frame, making photographic verification unsuitable."
     ),
 }
 
@@ -255,6 +263,9 @@ class CloudflareClefProvider:
             else (SecretStr(api_token.strip()) if api_token and api_token.strip() else None)
         )
         self._model_id = cleaned_model
+        self._request_model = _CLEF_REQUEST_MODELS.get(
+            cleaned_model, CLEF_FLASH_REQUEST_MODEL
+        )
         self._base_url = cleaned_base
         self._connect_timeout_seconds = float(connect_timeout_seconds)
         self._read_timeout_seconds = float(read_timeout_seconds)
@@ -481,7 +492,7 @@ class CloudflareClefProvider:
             state["photo_guidance"] = request.photo_guidance
 
         payload = {
-            "model": CLEF_FLASH_REQUEST_MODEL,
+            "model": self._request_model,
             "state": state,
             "images": encoded_images,
             "questions": questions,
@@ -603,7 +614,7 @@ class CloudflareClefProvider:
         if returned_model is not None and (
             not isinstance(returned_model, str)
             or returned_model.strip().lower()
-            not in {CLEF_FLASH_REQUEST_MODEL, self._model_id.lower()}
+            not in {self._request_model.lower(), self._model_id.lower()}
         ):
             raise VisionInvalidResponseError(
                 "Cloudflare Workers AI response reported an unexpected model identifier.",

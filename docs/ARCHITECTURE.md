@@ -119,13 +119,14 @@ Use SQLAlchemy + GeoAlchemy2, Psycopg 3 and Alembic. Enable PostGIS. Persist tim
 | `users` | `id`, `email`, `password_hash`, `display_name`, `is_active`, timestamps |
 | `user_project_roles` | `id`, `user_id`, `project_id`, `role_id`, optional `contractor_id`; project-scoped membership |
 | `contractors` | `id`, `name`, `status`, contact metadata |
-| `projects` | `id`, `name`, `description`, `status`, `created_by`, timestamps |
+| `projects` | `id`, `name`, `description`, `status`, `zone_mode` (`DYNAMIC`/`STATIC`), `created_by`, timestamps |
 | `work_zones` | `id`, `project_id`, `name`, `status`, `geometry geometry(MultiPolygon,4326)`, `created_by`, timestamps |
+| `static_zones` | `id`, `project_id`, `zone_code`, `name`, `pincode`, `locality_name`, `boundary_source`, `is_demo_placeholder`, `is_active`, `geometry_sha256`, `geometry geometry(MultiPolygon,4326)`, trigger-locked immutable boundary |
 | `activity_types` | `id`, scoped unique `code`, `name`, `description`, `is_active` |
 | `activity_compatibility` | `id`, `project_id`, canonical `activity_a_id`, `activity_b_id`, `rule` (COMPATIBLE/INCOMPATIBLE), `updated_by`, timestamps |
-| `work_packages` | `id`, `project_id`, `contractor_id`, `work_zone_id`, `activity_type_id`, title/description/status, `planned_start_at`, `planned_end_at`, `created_by`, timestamps |
+| `work_packages` | `id`, `project_id`, `contractor_id`, `assigned_zone_mode`, exclusive `work_zone_id` XOR `static_zone_id`, `activity_type_id`, title/description/status, `planned_start_at`, `planned_end_at`, `created_by`, timestamps |
 | `task_dependencies` | `id`, `predecessor_work_package_id`, `successor_work_package_id`, `is_mandatory`, `created_by`, `created_at` |
-| `reservations` | `id`, `project_id`, `work_package_id`, `work_zone_id`, `activity_type_id`, `reserved_geometry geometry(MultiPolygon,4326)`, `start_at`, `end_at`, `status`, `created_by`, timestamps |
+| `reservations` | `id`, `project_id`, `work_package_id`, `assigned_zone_mode`, exclusive `work_zone_id` XOR `static_zone_id`, `activity_type_id`, `reserved_geometry geometry(MultiPolygon,4326)`, `start_at`, `end_at`, `status`, `created_by`, timestamps |
 | `evidence_requirements` | `id`, `activity_type_id`, `code`, `label`, `is_required`, `display_order`, `is_active` |
 | `evidence_submissions` | `id`, `work_package_id`, `submitted_by`, `submission_number`, `status`, `submitted_at` |
 | `evidence` | `id`, `submission_id`, `work_package_id`, `requirement_id`, `object_key`, `original_filename`, `content_type`, `size_bytes`, `sha256`, `width`, `height`, `uploaded_by`, `uploaded_at`, `status` |
@@ -138,7 +139,9 @@ Use SQLAlchemy + GeoAlchemy2, Psycopg 3 and Alembic. Enable PostGIS. Persist tim
 - Canonical work-zone and reservation geometry: `geometry(MultiPolygon, 4326)`.
 - Convert valid incoming Polygon GeoJSON to MultiPolygon where required.
 - Validate SRID and geometry validity before persistence.
-- GiST indexes on `work_zones.geometry` and `reservations.reserved_geometry`.
+- GiST indexes on `work_zones.geometry`, `static_zones.geometry`, and `reservations.reserved_geometry`.
+- `trg_static_zones_immutable_boundary` PostgreSQL `BEFORE UPDATE` trigger prevents post-registration geometry or `geometry_sha256` edits on `static_zones` while permitting `is_active` activation toggles.
+- `work_packages`, `reservations`, and `evidence_geofence_checks` enforce exclusive zone-mode foreign keys (`assigned_zone_mode` + `work_zone_id` XOR `static_zone_id`; `evidence_geofence_checks` permits both nulls for `ZONE_UNAVAILABLE` fallback states).
 - B-tree indexes for `project_id`, reservation status/time fields, work-package status, contractor and foreign keys.
 - Use index-aware PostGIS predicates such as `ST_Intersects`.
 - Boundary contact counts as intersection.

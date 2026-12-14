@@ -7,13 +7,17 @@ import { Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button, Card, Dialog, Input, Select, Textarea } from '../../components/ui/Primitives'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/ToastProvider'
+import { ProjectZoneModeControl } from '../../components/zones/ProjectZoneModeControl'
+import { StaticZoneFormPanel } from '../../components/zones/StaticZoneFormPanel'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import { workZoneApi } from '../../services/workZoneApi'
 import type {
   GeoJsonZoneGeometry,
+  StaticZoneRead,
   WorkZoneFeature,
   WorkZoneStatus,
+  ZoneMode,
 } from '../../types/workZone'
 import { formatAppDateTime } from '../../utils/dateTime'
 
@@ -74,6 +78,8 @@ export function WorkZonesPage() {
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
   const [fitRequestKey, setFitRequestKey] = useState(0)
   const [mode, setMode] = useState<'view' | 'draw-new' | 'edit-draft'>('view')
+  const [viewModeOverride, setViewModeOverride] = useState<ZoneMode | null>(null)
+  const [showRegisterStaticForm, setShowRegisterStaticForm] = useState(false)
 
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -106,10 +112,52 @@ export function WorkZonesPage() {
     enabled: isValidProjectUuid,
   })
 
+  const projectActiveZoneMode: ZoneMode = projectQuery.data?.zone_mode ?? 'DYNAMIC'
+  const inspectedZoneMode: ZoneMode = viewModeOverride ?? projectActiveZoneMode
+  const isViewingInactiveMode =
+    viewModeOverride !== null && viewModeOverride !== projectActiveZoneMode
+
   const zonesQuery = useQuery({
-    queryKey: ['work-zones', projectId, statusFilter],
-    queryFn: () => workZoneApi.list(projectId, { status: statusFilter }),
+    queryKey: ['work-zones', projectId, statusFilter, viewModeOverride ?? 'ACTIVE_DEFAULT'],
+    queryFn: () =>
+      workZoneApi.list(projectId, {
+        status: statusFilter,
+        ...(viewModeOverride ? { mode: viewModeOverride } : {}),
+      }),
     enabled: isValidProjectUuid && projectQuery.isSuccess,
+  })
+
+  const staticZonesQuery = useQuery({
+    queryKey: ['static-zones', projectId],
+    queryFn: () => workZoneApi.listStaticZones(projectId),
+    enabled:
+      isValidProjectUuid &&
+      projectQuery.isSuccess &&
+      (projectActiveZoneMode === 'STATIC' || inspectedZoneMode === 'STATIC'),
+  })
+
+  const toggleStaticActivationMutation = useMutation({
+    mutationFn: (args: { staticZoneId: string; isActive: boolean }) =>
+      workZoneApi.setStaticZoneActivation(projectId, args.staticZoneId, args.isActive),
+    onSuccess: (updated: StaticZoneRead) => {
+      setActionError(null)
+      setStatusNotice(
+        `Static zone '${updated.zone_code} · ${updated.name}' is now ${updated.is_active ? 'ACTIVE' : 'INACTIVE'}.`,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['static-zones', projectId] })
+      void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
+      pushToast({
+        tone: 'success',
+        title: `Static zone ${updated.is_active ? 'activated' : 'deactivated'}`,
+        description: `${updated.zone_code} · ${updated.name}`,
+      })
+    },
+    onError: (err: unknown) => {
+      const msg =
+        err instanceof ApiError ? err.message : 'Unable to update static zone activation.'
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Static zone update failed', description: msg })
+    },
   })
 
   useEffect(() => {
@@ -237,13 +285,22 @@ export function WorkZonesPage() {
   })
 
   const zones = useMemo(() => zonesQuery.data?.features ?? [], [zonesQuery.data])
+  const staticZoneMetadataById = useMemo(() => {
+    const map = new Map<string, StaticZoneRead>()
+    for (const item of staticZonesQuery.data?.items ?? []) {
+      map.set(item.id, item)
+    }
+    return map
+  }, [staticZonesQuery.data])
   const filteredDirectoryZones = useMemo(() => {
     const q = zoneSearch.trim().toLowerCase()
     if (!q) return zones
     return zones.filter(
       (z) =>
         z.properties.name.toLowerCase().includes(q) ||
-        z.properties.status.toLowerCase().includes(q),
+        z.properties.status.toLowerCase().includes(q) ||
+        (z.properties.zone_code?.toLowerCase().includes(q) ?? false) ||
+        (z.properties.pincode?.toLowerCase().includes(q) ?? false),
     )
   }, [zones, zoneSearch])
 
@@ -320,10 +377,20 @@ export function WorkZonesPage() {
       ? selectedZoneId
       : zones[0]?.id ?? null
   const selectedZone = zones.find((z) => z.id === effectiveSelectedId) ?? null
+  const selectedStaticMeta =
+    selectedZone && inspectedZoneMode === 'STATIC'
+      ? staticZoneMetadataById.get(selectedZone.id) ?? null
+      : null
   const isProjectAdmin = project.my_permissions.includes('work_zone:manage')
+  const canSwitchMode = project.my_permissions.includes('project:manage')
   const isProjectWritable = project.status === 'ACTIVE'
   const canManageZones = isProjectAdmin && isProjectWritable
+  const canDrawOrEditDynamic =
+    canManageZones && projectActiveZoneMode === 'DYNAMIC' && inspectedZoneMode === 'DYNAMIC'
   const hasUnsavedChanges = Boolean(pendingNewGeometry) || editingDirty
+  const effectiveMapMode: 'view' | 'draw-new' | 'edit-draft' = canDrawOrEditDynamic
+    ? mode
+    : 'view'
 
   function resetModes() {
     setStatusNotice(null)
@@ -370,6 +437,7 @@ export function WorkZonesPage() {
   }
 
   function beginDrawNew() {
+    if (!canDrawOrEditDynamic) return
     resetModes()
     setActionError(null)
     setStatusNotice('Draw mode active: draw a polygon on the map or enter GeoJSON below.')
@@ -377,7 +445,7 @@ export function WorkZonesPage() {
   }
 
   function beginEditDraft(zone: WorkZoneFeature) {
-    if (zone.properties.status !== 'DRAFT' || !canManageZones) {
+    if (zone.properties.status !== 'DRAFT' || !canDrawOrEditDynamic) {
       return
     }
     resetModes()
@@ -461,13 +529,76 @@ export function WorkZonesPage() {
               { label: 'Work Zones' },
             ]}
           />
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-            Geospatial Work Zones · {project.name}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
+              Geospatial Work Zones · {project.name}
+            </p>
+            <ProjectZoneModeControl
+              projectId={project.id}
+              projectName={project.name}
+              currentMode={projectActiveZoneMode}
+              canManage={canSwitchMode}
+              isProjectActive={isProjectWritable}
+              compact
+              onModeSwitched={(res) => {
+                resetModes()
+                setShowRegisterStaticForm(false)
+                setViewModeOverride(null)
+                setSelectedZoneId(null)
+                setFitRequestKey((k) => k + 1)
+                setStatusNotice(
+                  `Project zone mode switched from ${res.previous_mode} to ${res.current_mode}.`,
+                )
+              }}
+            />
+          </div>
           <h1 className="mt-0.5 text-graphite-900">Work-Zone Boundary Map</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Inspect zone source"
+            className="inline-flex overflow-hidden rounded-control border border-line-300 bg-drafting-0"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                resetModes()
+                setShowRegisterStaticForm(false)
+                setViewModeOverride(null)
+                setSelectedZoneId(null)
+              }}
+              className={`px-2.5 py-1.5 text-[12px] font-semibold ${
+                !isViewingInactiveMode
+                  ? 'bg-survey-blue-700 text-drafting-0'
+                  : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
+              }`}
+            >
+              Active ({projectActiveZoneMode})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                resetModes()
+                setShowRegisterStaticForm(false)
+                setViewModeOverride(projectActiveZoneMode === 'DYNAMIC' ? 'STATIC' : 'DYNAMIC')
+                setSelectedZoneId(null)
+              }}
+              className={`border-l border-line-300 px-2.5 py-1.5 text-[12px] font-semibold ${
+                isViewingInactiveMode
+                  ? 'bg-survey-blue-700 text-drafting-0'
+                  : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
+              }`}
+            >
+              {projectActiveZoneMode === 'DYNAMIC'
+                ? canManageZones
+                  ? 'Static Zones (Pre-configure)'
+                  : 'Inspect Static Zones (Read-Only)'
+                : 'Inspect Dynamic Zones (Read-Only)'}
+            </button>
+          </div>
+
           <div>
             <label htmlFor="wz-status-filter" className="visually-hidden">
               Filter work zones by status
@@ -479,10 +610,12 @@ export function WorkZonesPage() {
               className="min-h-9 text-[13px]"
             >
               <option value="">All statuses ({zones.length})</option>
-              <option value="DRAFT">DRAFT</option>
+              {inspectedZoneMode === 'DYNAMIC' && <option value="DRAFT">DRAFT</option>}
               <option value="ACTIVE">ACTIVE</option>
-              <option value="SUSPENDED">SUSPENDED</option>
-              <option value="ARCHIVED">ARCHIVED</option>
+              <option value="SUSPENDED">
+                {inspectedZoneMode === 'STATIC' ? 'INACTIVE' : 'SUSPENDED'}
+              </option>
+              {inspectedZoneMode === 'DYNAMIC' && <option value="ARCHIVED">ARCHIVED</option>}
             </Select>
           </div>
 
@@ -496,10 +629,24 @@ export function WorkZonesPage() {
             <span>Fit all zones</span>
           </Button>
 
-          {canManageZones && mode === 'view' && (
+          {canDrawOrEditDynamic && mode === 'view' && (
             <Button type="button" onClick={beginDrawNew} variant="primary">
               <Icon name="plus" size={14} />
               <span>Draw new draft zone</span>
+            </Button>
+          )}
+
+          {canManageZones && inspectedZoneMode === 'STATIC' && !showRegisterStaticForm && (
+            <Button
+              type="button"
+              onClick={() => {
+                setActionError(null)
+                setShowRegisterStaticForm(true)
+              }}
+              variant="primary"
+            >
+              <Icon name="plus" size={14} />
+              <span>Register static zone</span>
             </Button>
           )}
 
@@ -531,6 +678,30 @@ export function WorkZonesPage() {
         </Alert>
       )}
 
+      {isViewingInactiveMode && (
+        <Alert
+          role="status"
+          className="border-b border-survey-blue-700/30 bg-survey-blue-100 px-6 py-2.5 text-[13px] text-survey-blue-700"
+        >
+          {inspectedZoneMode === 'STATIC'
+            ? canManageZones
+              ? 'Pre-configuring Static Zones while project remains in DYNAMIC mode. Registered static boundaries stay locked and will activate for scheduling once the project switches to STATIC mode.'
+              : 'Read-only inspection of inactive Static Zone definitions. Work requests can only target active DYNAMIC zones while project mode is DYNAMIC.'
+            : 'Read-only inspection of preserved Dynamic Zones while project operates in STATIC mode. Dynamic polygons remain intact and are not writable in STATIC mode.'}
+        </Alert>
+      )}
+
+      {!isViewingInactiveMode && projectActiveZoneMode === 'STATIC' && (
+        <Alert
+          role="status"
+          className="border-b border-line-200 bg-paper-100 px-6 py-2.5 text-[13px] text-graphite-800"
+        >
+          Project is operating in <strong>STATIC</strong> zone mode. Polygon boundaries are locked;
+          only operational activation, vendor allocations, execution, and inspections change
+          dynamically.
+        </Alert>
+      )}
+
       <div className="zones-layout">
         <div className="relative flex min-h-[440px] min-w-0 flex-1 flex-col p-4">
           <Card className="flex min-h-[420px] min-w-0 flex-1 flex-col overflow-hidden border border-line-300 bg-drafting-0">
@@ -538,9 +709,9 @@ export function WorkZonesPage() {
               zones={zones}
               selectedZoneId={effectiveSelectedId}
               onSelectZone={handleSelectZone}
-              mode={mode}
-              pendingNewGeometry={pendingNewGeometry}
-              editingZone={mode === 'edit-draft' ? selectedZone : null}
+              mode={effectiveMapMode}
+              pendingNewGeometry={canDrawOrEditDynamic ? pendingNewGeometry : null}
+              editingZone={effectiveMapMode === 'edit-draft' ? selectedZone : null}
               fitRequestKey={fitRequestKey}
               onDraftGeometryCaptured={(geo) => {
                 setPendingNewGeometry(geo)
@@ -580,7 +751,7 @@ export function WorkZonesPage() {
             </Alert>
           )}
 
-          {mode === 'draw-new' && canManageZones && (
+          {mode === 'draw-new' && canDrawOrEditDynamic && (
             <form
               onSubmit={handleCreateSubmit}
               noValidate
@@ -676,7 +847,7 @@ export function WorkZonesPage() {
             </form>
           )}
 
-          {mode === 'edit-draft' && selectedZone && canManageZones && (
+          {mode === 'edit-draft' && selectedZone && canDrawOrEditDynamic && (
             <form
               onSubmit={handleEditSubmit}
               noValidate
@@ -765,11 +936,26 @@ export function WorkZonesPage() {
             </form>
           )}
 
+          {showRegisterStaticForm && canManageZones && inspectedZoneMode === 'STATIC' && (
+            <StaticZoneFormPanel
+              projectId={project.id}
+              onRegistered={(created) => {
+                setShowRegisterStaticForm(false)
+                setSelectedZoneId(created.id)
+                setFitRequestKey((k) => k + 1)
+                setStatusNotice(
+                  `Registered immutable static zone '${created.zone_code} · ${created.name}'.`,
+                )
+              }}
+              onCancel={() => setShowRegisterStaticForm(false)}
+            />
+          )}
+
           {/* Zone directory list */}
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13px] font-bold uppercase tracking-wider text-graphite-700">
-                Project Work Zones ({zones.length})
+                {inspectedZoneMode === 'STATIC' ? 'Static Zones' : 'Project Work Zones'} ({zones.length})
               </h2>
             </div>
 
@@ -808,9 +994,16 @@ export function WorkZonesPage() {
                             : 'border-line-200 bg-drafting-0 text-graphite-900 hover:bg-survey-50'
                         }`}
                       >
-                        <span className="truncate font-semibold">{z.properties.name}</span>
-                        <Badge className={`shrink-0 border ${statusBadgeClasses(z.properties.status)}`}>
-                          {z.properties.status}
+                        <span className="truncate font-semibold">
+                          {z.properties.zone_code ? `${z.properties.zone_code} · ` : ''}
+                          {z.properties.name}
+                        </span>
+                        <Badge className={`shrink-0 whitespace-nowrap break-normal border ${statusBadgeClasses(z.properties.status)}`}>
+                          {z.properties.zone_mode === 'STATIC'
+                            ? z.properties.status === 'ACTIVE'
+                              ? 'ACTIVE'
+                              : 'INACTIVE'
+                            : z.properties.status}
                         </Badge>
                       </Button>
                     </li>
@@ -821,21 +1014,36 @@ export function WorkZonesPage() {
           </div>
 
           {/* Selected zone detail inspector */}
-          {selectedZone && mode === 'view' && (
+          {selectedZone && effectiveMapMode === 'view' && (
             <div className="rounded-control border border-line-300 bg-survey-50 p-4">
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-                    Selected Work Zone
+                    {selectedZone.properties.zone_mode === 'STATIC'
+                      ? 'Selected Static Zone (Fixed Boundary)'
+                      : 'Selected Work Zone'}
                   </p>
-                  <h3 className="mt-0.5 text-[16px] font-semibold text-graphite-900">
+                  <h3 className="mt-0.5 break-words text-[16px] font-semibold text-graphite-900">
                     {selectedZone.properties.name}
                   </h3>
                 </div>
-                <Badge className={`border ${statusBadgeClasses(selectedZone.properties.status)}`}>
-                  {selectedZone.properties.status}
+                <Badge className={`shrink-0 whitespace-nowrap break-normal border ${statusBadgeClasses(selectedZone.properties.status)}`}>
+                  {selectedZone.properties.zone_mode === 'STATIC'
+                    ? selectedZone.properties.status === 'ACTIVE'
+                      ? 'ACTIVE'
+                      : 'INACTIVE'
+                    : selectedZone.properties.status}
                 </Badge>
               </div>
+
+              {selectedZone.properties.is_demo_placeholder && (
+                <Alert
+                  role="status"
+                  className="mt-3 border border-survey-blue-700/40 bg-survey-blue-100 px-3 py-2 text-[12px] text-survey-blue-700"
+                >
+                  Demonstration Placeholder Grid — Not an official municipal or pincode boundary.
+                </Alert>
+              )}
 
               <dl className="mt-3 space-y-2 text-[12px]">
                 <div>
@@ -844,20 +1052,59 @@ export function WorkZonesPage() {
                     {selectedZone.id}
                   </dd>
                 </div>
+                {selectedZone.properties.zone_code && (
+                  <div>
+                    <dt className="font-semibold text-graphite-700">Static Zone Code</dt>
+                    <dd className="tabular-nums-mono text-graphite-900">
+                      {selectedZone.properties.zone_code}
+                    </dd>
+                  </div>
+                )}
+                {selectedZone.properties.pincode && (
+                  <div>
+                    <dt className="font-semibold text-graphite-700">Pincode</dt>
+                    <dd className="tabular-nums-mono text-graphite-900">
+                      {selectedZone.properties.pincode}
+                    </dd>
+                  </div>
+                )}
+                {selectedZone.properties.locality_name && (
+                  <div>
+                    <dt className="font-semibold text-graphite-700">Locality / Corridor</dt>
+                    <dd className="text-graphite-900">{selectedZone.properties.locality_name}</dd>
+                  </div>
+                )}
+                {selectedZone.properties.boundary_source && (
+                  <div>
+                    <dt className="font-semibold text-graphite-700">Boundary Source</dt>
+                    <dd className="tabular-nums-mono text-graphite-900">
+                      {selectedZone.properties.boundary_source}
+                    </dd>
+                  </div>
+                )}
+                {selectedStaticMeta && (
+                  <div>
+                    <dt className="font-semibold text-graphite-700">Canonical Geometry SHA-256</dt>
+                    <dd className="break-all tabular-nums-mono text-[11px] text-graphite-700">
+                      {selectedStaticMeta.geometry_sha256}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="font-semibold text-graphite-700">PostGIS Geometry</dt>
                   <dd className="tabular-nums-mono text-graphite-900">
                     {selectedZone.geometry.type} · EPSG:4326
                   </dd>
                 </div>
-                {selectedZone.properties.suspension_reason && (
-                  <div>
-                    <dt className="font-semibold text-graphite-700">Suspension Reason</dt>
-                    <dd className="text-graphite-900">
-                      {selectedZone.properties.suspension_reason}
-                    </dd>
-                  </div>
-                )}
+                {selectedZone.properties.suspension_reason &&
+                  selectedZone.properties.zone_mode !== 'STATIC' && (
+                    <div>
+                      <dt className="font-semibold text-graphite-700">Suspension Reason</dt>
+                      <dd className="text-graphite-900">
+                        {selectedZone.properties.suspension_reason}
+                      </dd>
+                    </div>
+                  )}
                 <div>
                   <dt className="font-semibold text-graphite-700">Updated (IST)</dt>
                   <dd className="tabular-nums-mono text-graphite-500">
@@ -866,71 +1113,103 @@ export function WorkZonesPage() {
                 </div>
               </dl>
 
-              {selectedZone.properties.status !== 'DRAFT' && (
-                <p className="mt-3 rounded-control border border-line-200 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-700">
-                  {selectedZone.properties.status === 'ACTIVE'
-                    ? 'Active work-zone geometry is immutable. Archive this zone and create a new draft to change boundaries.'
-                    : selectedZone.properties.status === 'SUSPENDED'
-                      ? 'Suspended work-zone geometry cannot be modified directly.'
-                      : 'Archived work zone — terminal read-only record.'}
-                </p>
-              )}
-
-              {canManageZones && selectedZone.properties.status !== 'ARCHIVED' && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {selectedZone.properties.status === 'DRAFT' && (
-                    <>
+              {selectedZone.properties.zone_mode === 'STATIC' ? (
+                <>
+                  <p className="mt-3 rounded-control border border-line-200 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-700">
+                    Static polygon boundaries are immutable after registration. Administrators may
+                    only toggle operational active/inactive status.
+                  </p>
+                  {canManageZones && (
+                    <div className="mt-3 flex flex-wrap gap-2">
                       <Button
                         type="button"
-                        onClick={() => beginEditDraft(selectedZone)}
-                        variant="outline"
+                        disabled={toggleStaticActivationMutation.isPending}
+                        onClick={() =>
+                          toggleStaticActivationMutation.mutate({
+                            staticZoneId: selectedZone.id,
+                            isActive: selectedZone.properties.status !== 'ACTIVE',
+                          })
+                        }
+                        variant={selectedZone.properties.status === 'ACTIVE' ? 'secondary' : 'primary'}
                       >
-                        Edit draft boundary
+                        {toggleStaticActivationMutation.isPending
+                          ? 'Updating...'
+                          : selectedZone.properties.status === 'ACTIVE'
+                            ? 'Deactivate static zone'
+                            : 'Activate static zone'}
                       </Button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {selectedZone.properties.status !== 'DRAFT' && (
+                    <p className="mt-3 rounded-control border border-line-200 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-700">
+                      {selectedZone.properties.status === 'ACTIVE'
+                        ? 'Active work-zone geometry is immutable. Archive this zone and create a new draft to change boundaries.'
+                        : selectedZone.properties.status === 'SUSPENDED'
+                          ? 'Suspended work-zone geometry cannot be modified directly.'
+                          : 'Archived work zone — terminal read-only record.'}
+                    </p>
+                  )}
+
+                  {canDrawOrEditDynamic && selectedZone.properties.status !== 'ARCHIVED' && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {selectedZone.properties.status === 'DRAFT' && (
+                        <>
+                          <Button
+                            type="button"
+                            onClick={() => beginEditDraft(selectedZone)}
+                            variant="outline"
+                          >
+                            Edit draft boundary
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={() =>
+                              setPendingTransition({ zone: selectedZone, targetStatus: 'ACTIVE' })
+                            }
+                            variant="primary"
+                          >
+                            Activate zone
+                          </Button>
+                        </>
+                      )}
+                      {selectedZone.properties.status === 'ACTIVE' && (
+                        <Button
+                          type="button"
+                          onClick={() =>
+                            setPendingTransition({ zone: selectedZone, targetStatus: 'SUSPENDED' })
+                          }
+                          variant="secondary"
+                          className="text-fault-rust-700"
+                        >
+                          Suspend zone
+                        </Button>
+                      )}
+                      {selectedZone.properties.status === 'SUSPENDED' && (
+                        <Button
+                          type="button"
+                          onClick={() =>
+                            setPendingTransition({ zone: selectedZone, targetStatus: 'ACTIVE' })
+                          }
+                          variant="primary"
+                        >
+                          Reactivate zone
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         onClick={() =>
-                          setPendingTransition({ zone: selectedZone, targetStatus: 'ACTIVE' })
+                          setPendingTransition({ zone: selectedZone, targetStatus: 'ARCHIVED' })
                         }
-                        variant="primary"
+                        variant="danger-outline"
                       >
-                        Activate zone
+                        Archive zone
                       </Button>
-                    </>
+                    </div>
                   )}
-                  {selectedZone.properties.status === 'ACTIVE' && (
-                    <Button
-                      type="button"
-                      onClick={() =>
-                        setPendingTransition({ zone: selectedZone, targetStatus: 'SUSPENDED' })
-                      }
-                      variant="secondary"
-                      className="text-fault-rust-700"
-                    >
-                      Suspend zone
-                    </Button>
-                  )}
-                  {selectedZone.properties.status === 'SUSPENDED' && (
-                    <Button
-                      type="button"
-                      onClick={() =>
-                        setPendingTransition({ zone: selectedZone, targetStatus: 'ACTIVE' })
-                      }
-                      variant="primary"
-                    >
-                      Reactivate zone
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    onClick={() =>
-                      setPendingTransition({ zone: selectedZone, targetStatus: 'ARCHIVED' })
-                    }
-                    variant="danger-outline"
-                  >
-                    Archive zone
-                  </Button>
-                </div>
+                </>
               )}
             </div>
           )}

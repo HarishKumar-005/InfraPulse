@@ -11,6 +11,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.project_contractor import ProjectContractor
+    from app.models.static_zone import StaticZone
     from app.models.user import User
     from app.models.user_project_role import UserProjectRole
     from app.models.work_package import WorkPackage
@@ -26,7 +27,12 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "status IN ('ACTIVE', 'ARCHIVED')",
             name="valid_project_status",
         ),
+        CheckConstraint(
+            "zone_mode IN ('DYNAMIC', 'STATIC')",
+            name="valid_project_zone_mode",
+        ),
         Index("ix_projects_status", "status"),
+        Index("ix_projects_zone_mode", "zone_mode"),
         Index("uq_projects_name_lower", text("lower(name)"), unique=True),
     )
 
@@ -37,6 +43,12 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         default="ACTIVE",
         server_default="ACTIVE",
+    )
+    zone_mode: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="DYNAMIC",
+        server_default="DYNAMIC",
     )
     created_by: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -53,4 +65,5 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="project",
     )
     work_zones: Mapped[list[WorkZone]] = relationship(back_populates="project")
+    static_zones: Mapped[list[StaticZone]] = relationship(back_populates="project")
     work_packages: Mapped[list[WorkPackage]] = relationship(back_populates="project")

@@ -7,9 +7,22 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.ai.domain.criteria import DEFAULT_CRITERION_POLICY_VERSION, InspectionCriterion
-from app.ai.domain.vocabulary import VerificationMethod, VisualAssessmentOutcome
+from app.ai.domain.vocabulary import (
+    OUTCOME_SEMANTICS,
+    VerificationMethod,
+    VisualAssessmentOutcome,
+    get_outcome_semantics,
+)
 
 DEFAULT_INSPECTION_POLICY_VERSION = DEFAULT_CRITERION_POLICY_VERSION
+
+
+def describe_outcome_semantics(outcome: VisualAssessmentOutcome) -> str:
+    """Return canonical non-overlapping meaning for a visual assessment outcome."""
+    return get_outcome_semantics(outcome)
+
+
+ALL_OUTCOME_SEMANTICS: dict[VisualAssessmentOutcome, str] = dict(OUTCOME_SEMANTICS)
 
 
 class AdvisoryPolicyMetadata(BaseModel):

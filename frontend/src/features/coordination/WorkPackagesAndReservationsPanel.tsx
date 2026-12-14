@@ -687,7 +687,16 @@ export function WorkPackagesAndReservationsPanel({
                         </th>
                         <td data-label="Contractor & Zone" className="px-3 py-2.5 align-top">
                           <div className="font-medium text-graphite-900">{wp.contractor_name}</div>
-                          <div className="text-[12px] text-graphite-700">{wp.work_zone_name}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-graphite-700">
+                            <span>
+                              {wp.zone_code ? `[${wp.zone_code}] ${wp.work_zone_name}` : wp.work_zone_name}
+                            </span>
+                            {wp.assigned_zone_mode && (
+                              <span className="tabular-nums-mono rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[10px] font-semibold text-graphite-700">
+                                {wp.assigned_zone_mode}
+                              </span>
+                            )}
+                          </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
                             <span className="font-semibold text-graphite-500">Engineer:</span>
                             {wp.assigned_engineer_id ? (
@@ -981,7 +990,14 @@ export function WorkPackagesAndReservationsPanel({
                           </div>
                         </th>
                         <td data-label="Zone & Activity" className="px-3 py-2.5 align-top">
-                          <div className="font-medium text-graphite-900">{res.work_zone_name}</div>
+                          <div className="flex flex-wrap items-center gap-1.5 font-medium text-graphite-900">
+                            <span>{res.work_zone_name}</span>
+                            {res.assigned_zone_mode && (
+                              <span className="tabular-nums-mono rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[10px] font-semibold text-graphite-700">
+                                {res.assigned_zone_mode}
+                              </span>
+                            )}
+                          </div>
                           <div className="tabular-nums-mono text-[12px] text-graphite-700">
                             {res.activity_code} — {res.activity_name}
                           </div>

@@ -634,3 +634,62 @@ def test_domain_and_provider_contracts_have_no_cloudflare_or_infra_imports() -> 
             ), f"Forbidden import '{mod}' found in {path}"
         if "domain" in path.parts:
             assert not any(mod.startswith("app.ai.providers") for mod in imported_modules)
+
+
+def test_refined_v2_atomic_criteria_and_outcome_semantics() -> None:
+    from app.ai.domain.policy import ALL_OUTCOME_SEMANTICS, describe_outcome_semantics
+    from app.ai.domain.vocabulary import OUTCOME_SEMANTICS
+
+    assert DEFAULT_CRITERION_CATALOG.resolve(
+        activity_code="ROAD_CUTTING",
+        requirement_code="ACTIVE_EXCAVATION_SAFETY",
+    ).visual_criteria
+    excav_ids = {
+        c.criterion_id
+        for c in DEFAULT_CRITERION_CATALOG.resolve(
+            activity_code="ROAD_CUTTING",
+            requirement_code="ACTIVE_EXCAVATION_SAFETY",
+        ).visual_criteria
+    }
+    assert excav_ids == {
+        "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+    }
+
+    road_res = DEFAULT_CRITERION_CATALOG.resolve(
+        activity_code="ROAD_RESTORATION",
+        requirement_code="COMPLETED_SURFACE",
+    )
+    assert {c.criterion_id for c in road_res.visual_criteria} == {
+        "ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        "ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+    }
+    assert {c.criterion_id for c in road_res.non_visual_criteria} == {
+        "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_THICKNESS_CORE",
+    }
+
+    conduit_res = DEFAULT_CRITERION_CATALOG.resolve(
+        activity_code="UNDERGROUND_CABLE_INSTALLATION",
+        requirement_code="CONDUIT_PLACEMENT",
+    )
+    assert {c.criterion_id for c in conduit_res.visual_criteria} == {
+        "UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.CONDUIT_ARRANGEMENT",
+        "UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.CONDUIT_PHYSICAL_CONDITION",
+    }
+
+    tape_res = DEFAULT_CRITERION_CATALOG.resolve(
+        activity_code="UNDERGROUND_CABLE_INSTALLATION",
+        requirement_code="WARNING_TAPE_LAYER",
+    )
+    assert len(tape_res.visual_criteria) == 1
+    guidance_l = (tape_res.visual_criteria[0].inspection_guidance or "").lower()
+    assert "backfilled" in guidance_l
+    assert "insufficient_evidence" in guidance_l
+
+    # All 5 outcomes must remain semantically distinct and non-empty
+    assert set(OUTCOME_SEMANTICS.keys()) == set(VisualAssessmentOutcome)
+    assert len({describe_outcome_semantics(o) for o in VisualAssessmentOutcome}) == 5
+    assert ALL_OUTCOME_SEMANTICS == OUTCOME_SEMANTICS

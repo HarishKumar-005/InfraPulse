@@ -65,3 +65,32 @@ DEFAULT_VISUAL_PERMITTED_OUTCOMES: tuple[VisualAssessmentOutcome, ...] = (
     VisualAssessmentOutcome.INCONCLUSIVE,
     VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE,
 )
+
+OUTCOME_SEMANTICS: dict[VisualAssessmentOutcome, str] = {
+    VisualAssessmentOutcome.VISIBLY_SATISFIED: (
+        "The required visual condition is sufficiently observable in the photograph and appears "
+        "visibly satisfied."
+    ),
+    VisualAssessmentOutcome.VISIBLE_ISSUE: (
+        "A specific, identifiable visible condition in the photograph conflicts with the "
+        "inspection requirement."
+    ),
+    VisualAssessmentOutcome.INCONCLUSIVE: (
+        "The image contains relevant visual information for the requirement, but ambiguity "
+        "prevents reliably determining whether the requirement is satisfied."
+    ),
+    VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE: (
+        "The photograph is missing required detail, obstructed, backfilled/concealed, poorly "
+        "framed, blurry, or otherwise unsuitable for evaluating the requested criterion."
+    ),
+    VisualAssessmentOutcome.NOT_VISUALLY_VERIFIABLE: (
+        "The requested condition cannot be established through ordinary visual inspection of "
+        "photographs (for example, compaction density, thickness, strength, depth, or electrical "
+        "continuity) and requires instrument measurements, documents, or system checks."
+    ),
+}
+
+
+def get_outcome_semantics(outcome: VisualAssessmentOutcome) -> str:
+    """Return the canonical domain definition for a normalized assessment outcome."""
+    return OUTCOME_SEMANTICS[outcome]

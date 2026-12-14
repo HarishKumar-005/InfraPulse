@@ -29,6 +29,8 @@ from app.ai.providers.base import (
     VisionProvider,
 )
 from app.ai.providers.cloudflare_clef import (
+    CLEF_2_MODEL_ID,
+    CLEF_2_REQUEST_MODEL,
     CLEF_FLASH_REQUEST_MODEL,
     CLOUDFLARE_PROVIDER_ID,
     DEFAULT_CLOUDFLARE_CLEF_MODEL_ID,
@@ -1036,3 +1038,54 @@ def test_official_clef_flash_choice_schema_and_conflicting_fields() -> None:
                 await provider.evaluate(req)
 
     asyncio.run(_run())
+
+
+def test_clef_2_model_selector_and_response_validation() -> None:
+    req = _build_sample_request()
+    captured: dict[str, Any] = {}
+
+    def _handler(http_req: httpx.Request) -> httpx.Response:
+        captured["url"] = str(http_req.url)
+        captured["body"] = json.loads(http_req.content.decode("utf-8"))
+        answers = {
+            c.criterion_id: {
+                "type": "choice",
+                "choice": VisualAssessmentOutcome.VISIBLY_SATISFIED.value,
+                "probabilities": {
+                    VisualAssessmentOutcome.VISIBLY_SATISFIED.value: 0.88,
+                    VisualAssessmentOutcome.VISIBLE_ISSUE.value: 0.06,
+                    VisualAssessmentOutcome.INCONCLUSIVE.value: 0.04,
+                    VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE.value: 0.02,
+                },
+                "confidence": 0.88,
+            }
+            for c in req.criteria
+        }
+        return httpx.Response(
+            200,
+            json={
+                "success": True,
+                "result": {
+                    "model": CLEF_2_REQUEST_MODEL,
+                    "answers": answers,
+                    "usage": {"input_tokens": 280, "output_tokens": 0},
+                },
+            },
+        )
+
+    async def _run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+            provider = CloudflareClefProvider(
+                http_client=client,
+                account_id="acct-1",
+                api_token="tok-1",
+                model_id=CLEF_2_MODEL_ID,
+            )
+            result = await provider.evaluate(req)
+            result.validate_against_request(req)
+            assert result.model_id == CLEF_2_MODEL_ID
+            assert result.findings[0].outcome == VisualAssessmentOutcome.VISIBLY_SATISFIED
+
+    asyncio.run(_run())
+    assert captured["url"].endswith(f"/ai/run/{CLEF_2_MODEL_ID}")
+    assert captured["body"]["model"] == CLEF_2_REQUEST_MODEL

@@ -1,0 +1,221 @@
+[
+  {
+    "image_id": "RW-001",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 227
+  },
+  {
+    "image_id": "RW-001",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 374
+  },
+  {
+    "image_id": "RW-002",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.2534,
+        "bbox_xyxy": [
+          771.6,
+          373.5,
+          857.5,
+          466.0
+        ]
+      }
+    ],
+    "latency_ms": 171
+  },
+  {
+    "image_id": "RW-002",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 379
+  },
+  {
+    "image_id": "RW-003",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "UNSUITABLE_EXCLUDED",
+    "expected_outcome": "UNSUITABLE_EXCLUDED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3987,
+        "bbox_xyxy": [
+          362.5,
+          1058.8,
+          644.5,
+          1137.0
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3217,
+        "bbox_xyxy": [
+          29.7,
+          592.4,
+          794.9,
+          937.4
+        ]
+      }
+    ],
+    "latency_ms": 246
+  },
+  {
+    "image_id": "RW-003",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "UNSUITABLE_EXCLUDED",
+    "expected_outcome": "UNSUITABLE_EXCLUDED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3008,
+        "bbox_xyxy": [
+          364.0,
+          1081.8,
+          467.4,
+          1137.0
+        ]
+      }
+    ],
+    "latency_ms": 247
+  },
+  {
+    "image_id": "RW-004",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "BEFORE_RESTORATION",
+    "expected_outcome": "INCONCLUSIVE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.7523,
+        "bbox_xyxy": [
+          328.6,
+          247.2,
+          886.3,
+          461.4
+        ]
+      }
+    ],
+    "latency_ms": 157
+  },
+  {
+    "image_id": "RW-004",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "BEFORE_RESTORATION",
+    "expected_outcome": "INCONCLUSIVE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.5631,
+        "bbox_xyxy": [
+          595.0,
+          316.1,
+          871.5,
+          421.3
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.4874,
+        "bbox_xyxy": [
+          323.5,
+          221.1,
+          550.0,
+          289.3
+        ]
+      }
+    ],
+    "latency_ms": 243
+  },
+  {
+    "image_id": "RW-005",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": true,
+    "predicted_outcome": "VISIBLY_SATISFIED",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 143
+  },
+  {
+    "image_id": "RW-005",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": true,
+    "predicted_outcome": "VISIBLY_SATISFIED",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 289
+  },
+  {
+    "image_id": "RW-006",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "FINAL_WIDE_VIEW",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 217
+  },
+  {
+    "image_id": "RW-006",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "FINAL_WIDE_VIEW",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "predicted_outcome": "NOT_APPLICABLE",
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 426
+  }
+]

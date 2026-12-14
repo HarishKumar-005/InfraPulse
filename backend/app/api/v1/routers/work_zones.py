@@ -25,6 +25,7 @@ from app.schemas.work_zone import (
     WorkZoneStatus,
     WorkZoneStatusTransitionRequest,
     WorkZoneUpdateRequest,
+    ZoneMode,
 )
 from app.services.work_zone_service import WorkZoneService
 
@@ -38,7 +39,7 @@ router = APIRouter(
     "",
     response_model=WorkZoneFeatureCollection,
     status_code=status.HTTP_200_OK,
-    summary="List project work zones as a GeoJSON FeatureCollection",
+    summary="List project zones as a GeoJSON FeatureCollection for the active or inspected mode",
 )
 def list_work_zones(
     auth: Annotated[
@@ -49,12 +50,14 @@ def list_work_zones(
     service: Annotated[WorkZoneService, Depends(get_work_zone_service)],
     status_filter: Annotated[WorkZoneStatus | None, Query(alias="status")] = None,
     bbox: Annotated[str | None, Query()] = None,
+    mode: Annotated[ZoneMode | None, Query()] = None,
 ) -> WorkZoneFeatureCollection:
     return service.list_work_zones(
         db,
         auth=auth,
         status_filter=status_filter,
         raw_bbox=bbox,
+        requested_mode=mode,
     )
 
 
@@ -62,7 +65,7 @@ def list_work_zones(
     "/{zone_id}",
     response_model=WorkZoneFeature,
     status_code=status.HTTP_200_OK,
-    summary="Get a single work zone as a GeoJSON Feature",
+    summary="Get a single Dynamic or Static zone as a GeoJSON Feature",
 )
 def get_work_zone(
     zone_id: Annotated[uuid.UUID, Path()],
@@ -72,8 +75,14 @@ def get_work_zone(
     ],
     db: Annotated[Session, Depends(get_db_session)],
     service: Annotated[WorkZoneService, Depends(get_work_zone_service)],
+    mode: Annotated[ZoneMode | None, Query()] = None,
 ) -> WorkZoneFeature:
-    return service.get_work_zone(db, auth=auth, zone_id=zone_id)
+    return service.get_work_zone(
+        db,
+        auth=auth,
+        zone_id=zone_id,
+        requested_mode=mode,
+    )
 
 
 @router.post(
@@ -156,7 +165,7 @@ def transition_work_zone_status(
     "/{zone_id}/spatial-analysis",
     response_model=SpatialAnalysisResponse,
     status_code=status.HTTP_200_OK,
-    summary="Analyze GIS-03 spatial relationships and overlap areas against other project zones",
+    summary="Analyze GIS-03 spatial relationships and overlap areas against same-mode zones",
 )
 def run_spatial_analysis(
     zone_id: Annotated[uuid.UUID, Path()],
@@ -167,12 +176,14 @@ def run_spatial_analysis(
     db: Annotated[Session, Depends(get_db_session)],
     service: Annotated[WorkZoneService, Depends(get_work_zone_service)],
     payload: Annotated[SpatialAnalysisRequest | None, Body()] = None,
+    mode: Annotated[ZoneMode | None, Query()] = None,
 ) -> SpatialAnalysisResponse:
     return service.analyze_spatial_relationships(
         db,
         auth=auth,
         zone_id=zone_id,
         payload=payload or SpatialAnalysisRequest(),
+        requested_mode=mode,
     )
 
 
@@ -191,10 +202,12 @@ def run_proximity_analysis(
     db: Annotated[Session, Depends(get_db_session)],
     service: Annotated[WorkZoneService, Depends(get_work_zone_service)],
     payload: Annotated[ProximityAnalysisRequest | None, Body()] = None,
+    mode: Annotated[ZoneMode | None, Query()] = None,
 ) -> ProximityAnalysisResponse:
     return service.analyze_proximity(
         db,
         auth=auth,
         zone_id=zone_id,
         payload=payload or ProximityAnalysisRequest(),
+        requested_mode=mode,
     )

@@ -305,7 +305,11 @@ export function ConflictResultCard({
                 <div>
                   <dt className="font-semibold text-graphite-700">1. Spatial Intersection</dt>
                   <dd className="text-graphite-900">
-                    Conflicting Work Zone <span className="font-medium">{conflict.work_zone_name}</span> (
+                    Conflicting {conflict.assigned_zone_mode === 'STATIC' ? 'Static' : 'Work'} Zone{' '}
+                    <span className="font-medium">
+                      {conflict.zone_code ? `[${conflict.zone_code}] ${conflict.work_zone_name}` : conflict.work_zone_name}
+                    </span>{' '}
+                    (
                     <span className="break-all tabular-nums-mono text-[12px]">
                       {conflict.work_zone_id}
                     </span>

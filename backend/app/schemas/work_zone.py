@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 WorkZoneStatus = Literal["DRAFT", "ACTIVE", "SUSPENDED", "ARCHIVED"]
+ZoneMode = Literal["DYNAMIC", "STATIC"]
 ZoneConflictStatus = Literal[
     "CONFLICT_DETECTED",
     "NO_DETECTED_CONFLICT",
@@ -100,7 +101,7 @@ class NormalizedMultiPolygonGeoJson(BaseModel):
 
 
 class WorkZoneProperties(BaseModel):
-    """Safe WorkZone attributes serialized into GeoJSON Feature.properties."""
+    """Safe WorkZone or StaticZone attributes serialized into GeoJSON Feature.properties."""
 
     id: uuid.UUID
     project_id: uuid.UUID
@@ -109,13 +110,22 @@ class WorkZoneProperties(BaseModel):
     suspension_reason: str | None
     conflict_status: ZoneConflictStatus = "NOT_ANALYSED"
     conflict_count: int = 0
+    zone_mode: ZoneMode = "DYNAMIC"
+    zone_code: str | None = None
+    pincode: str | None = None
+    locality_name: str | None = None
+    boundary_source: str | None = None
+    is_demo_placeholder: bool = False
+    is_boundary_locked: bool = False
+    is_active_mode: bool = True
+    static_is_active: bool | None = None
     created_by: uuid.UUID
     created_at: datetime
     updated_at: datetime
 
 
 class WorkZoneFeature(BaseModel):
-    """GeoJSON Feature representation of a persisted WorkZone."""
+    """GeoJSON Feature representation of a persisted WorkZone or StaticZone."""
 
     type: Literal["Feature"] = "Feature"
     id: uuid.UUID
@@ -124,9 +134,11 @@ class WorkZoneFeature(BaseModel):
 
 
 class WorkZoneFeatureCollection(BaseModel):
-    """GeoJSON FeatureCollection of authorised project WorkZones."""
+    """GeoJSON FeatureCollection of authorised project WorkZones or StaticZones."""
 
     type: Literal["FeatureCollection"] = "FeatureCollection"
+    project_zone_mode: ZoneMode = "DYNAMIC"
+    resolved_mode: ZoneMode = "DYNAMIC"
     features: list[WorkZoneFeature]
 
 
@@ -241,6 +253,8 @@ class SpatialAnalysisZoneSummary(BaseModel):
     id: uuid.UUID
     name: str
     status: WorkZoneStatus
+    zone_mode: ZoneMode = "DYNAMIC"
+    zone_code: str | None = None
     area_m2: float
     area_ha: float
     geometry: NormalizedMultiPolygonGeoJson
@@ -252,6 +266,8 @@ class SpatialAnalysisComparisonResult(BaseModel):
     zone_id: uuid.UUID
     zone_name: str
     zone_status: WorkZoneStatus
+    zone_mode: ZoneMode = "DYNAMIC"
+    zone_code: str | None = None
     relationship: SpatialRelationship
     area_m2: float
     area_ha: float
@@ -302,6 +318,8 @@ class ProximityComparisonResult(BaseModel):
     zone_id: uuid.UUID
     zone_name: str
     zone_status: WorkZoneStatus
+    zone_mode: ZoneMode = "DYNAMIC"
+    zone_code: str | None = None
     relationship: ProximityRelationship
     distance_m: float
     distance_km: float

@@ -490,8 +490,11 @@ def test_orchestration_happy_path_tx_isolation_and_sanitized_request(
     assert resp.criterion_catalog_supported is True
     assert [s.verification_method.value for s in resp.criteria_specs] == [
         "VISUAL",
+        "VISUAL",
+        "VISUAL",
         "INSTRUMENT_OR_DOCUMENT",
     ]
+    assert len(resp.finding.criterion_findings) == 3
     assert resp.finding.status == AIExecutionStatus.COMPLETED
     assert resp.finding.evaluation_sequence == 1
     assert resp.finding.model_version is None
@@ -767,3 +770,70 @@ def test_fastapi_ai_screening_routes_schema_error_envelope_and_scope() -> None:
         r_dis = d_client.post(f"/api/v1/projects/{proj_id}/evidence/{ev.id}/ai-screening")
         assert r_dis.status_code == 503
         assert r_dis.json()["error"]["code"] == "AI_INSPECTION_DISABLED"
+
+
+def test_historical_v1_ai_findings_remain_readable_alongside_v2_catalog() -> None:
+    proj_id = uuid.uuid4()
+    session = _FakeSession()
+    ev, storage = _make_evidence_fixture(
+        project_id=proj_id,
+        activity_code="ROAD_CUTTING",
+        requirement_code="ACTIVE_EXCAVATION_SAFETY",
+    )
+    ai_repo = _InMemoryAIFindingRepo()
+    legacy_id = uuid.uuid4()
+    ai_repo.rows[legacy_id] = AIFinding(
+        id=legacy_id,
+        evidence_id=ev.id,
+        provider_id="cloudflare_workers_ai",
+        model_name="@cf/cloudflare/clef-flash",
+        model_version=None,
+        preprocessing_version="ai-prep-v1",
+        policy_version="2026-12-v1",
+        prompt_version="clef-prompt-v1",
+        status=AIExecutionStatus.COMPLETED.value,
+        evaluation_sequence=1,
+        request_id=str(uuid.uuid4()),
+        evidence_sha256=ev.sha256,
+        detections_json=None,
+        criterion_findings_json=[
+            {
+                "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_SHORING",
+                "outcome": "VISIBLE_ISSUE",
+                "confidence": 0.44,
+                "outcome_probabilities": {
+                    "VISIBLY_SATISFIED": 0.15,
+                    "VISIBLE_ISSUE": 0.65,
+                    "INCONCLUSIVE": 0.10,
+                    "INSUFFICIENT_EVIDENCE": 0.10,
+                },
+                "explanation": None,
+            }
+        ],
+        latency_ms=820,
+        usage_json={"input_tokens": 1400, "output_tokens": 0},
+        error_code=None,
+        error_message=None,
+        started_at=utc_now(),
+        completed_at=utc_now(),
+        created_at=utc_now(),
+    )
+    svc = AIInspectionService(
+        storage=storage,
+        evidence_repo=_FakeEvidenceRepo(ev),  # type: ignore[arg-type]
+        project_repo=_FakeProjectRepo(SimpleNamespace(id=proj_id, status="ACTIVE")),  # type: ignore[arg-type]
+        ai_finding_repo=ai_repo,  # type: ignore[arg-type]
+        audit_repo=_FakeAuditRepo(),  # type: ignore[arg-type]
+        provider=_RecordingFakeProvider(),
+    )
+    auth = _make_auth(project_id=proj_id, role=RoleCode.QUALITY_INSPECTOR)
+    hist = svc.list_screening_history(session, auth=auth, evidence_id=ev.id)  # type: ignore[arg-type]
+    assert hist.criterion_catalog_supported is True
+    assert len(hist.criteria_specs) == 4
+    assert len(hist.findings) == 1
+    assert hist.findings[0].policy_version == "2026-12-v1"
+    assert (
+        hist.findings[0].criterion_findings[0].criterion_id
+        == "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_SHORING"
+    )
+    assert hist.findings[0].criterion_findings[0].outcome == VisualAssessmentOutcome.VISIBLE_ISSUE

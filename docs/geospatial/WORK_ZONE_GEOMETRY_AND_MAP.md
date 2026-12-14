@@ -112,3 +112,23 @@ Evaluated via `require_project_permission` against active `user_project_roles`:
   - `VITE_MAP_ATTRIBUTION` (default `© OpenStreetMap contributors`)
   - Configured default center/zoom for Chennai, Tamil Nadu, India (`VITE_MAP_DEFAULT_LAT=13.0827`, `VITE_MAP_DEFAULT_LNG=80.2707`, `VITE_MAP_DEFAULT_ZOOM=12`, when no persisted work zones exist in the viewport).
 - Attribution remains continuously visible; browser caching headers are honoured with zero bulk tile prefetching or backend proxying.
+
+---
+
+## 11. Dual-Mode Zone Management (`DYNAMIC` + `STATIC`)
+
+Revision `c52b2853da27` extends the geospatial model to support both persistent `DYNAMIC` (`work_zones`) and predefined `STATIC` (`static_zones`) boundaries within a project (`projects.zone_mode`, defaulting to `'DYNAMIC'`):
+
+- **Predefined Static Zones (`static_zones`):**
+  - Enforces valid, non-empty `MultiPolygon` geometry in SRID `4326` with GiST index `ix_static_zones_geometry_gist`, `geometry_sha256` (SHA-256 of canonical RFC-8259 sorted JSON geometry), `zone_code`, optional `pincode`/`locality_name`, `boundary_source`, and `is_demo_placeholder`.
+  - **PostgreSQL Immutability Trigger (`trg_static_zones_immutable_boundary`):** A `BEFORE UPDATE` `ENABLE ALWAYS` trigger rejects any SQL mutation to `geometry`, `geometry_sha256`, `zone_code`, `project_id`, `boundary_source`, `is_demo_placeholder`, or `created_by`, while allowing operational `is_active` activation/deactivation toggles (`PATCH /api/v1/projects/{project_id}/static-zones/{static_zone_id}/activation`).
+  - **Overlap Check:** Uses a GiST-accelerated bounding-box prefilter (`&&`) paired with exact DE-9IM interior intersection (`ST_Relate(geometry, ..., '2********')`) so interior overlaps fail closed (`409 STATIC_ZONE_OVERLAP`) while adjacent shared-edge boundaries remain permitted.
+  - **Pre-Configuration & Read-Only Inspection:** Administrators may register static zones (`POST /static-zones`) even while `project.zone_mode == 'DYNAMIC'`. Non-administrators may inspect inactive static/dynamic registries read-only without allocation ability.
+- **Composite Zone Reference `(zone_mode, zone_id)` & Resolver:**
+  - `ZoneResolverService` (`backend/app/services/zone_resolver_service.py`) resolves `(zone_mode, zone_id)` across all shared services. Unqualified `/work-zones/{zone_id}` lookups detect cross-table UUID collisions (`409 AMBIGUOUS_ZONE_REFERENCE`) unless `?mode=DYNAMIC|STATIC` is supplied.
+  - Reservation checks and work-package submissions (`POST /reservations/check`, `POST /work-packages`) accept unambiguous `(zone_id, zone_mode)` while preserving backward compatibility for legacy `work_zone_id`-only clients in `DYNAMIC` mode.
+- **Mode Switching, Continuity, & Cross-Mode Conflict Protection:**
+  - `GET /projects/{project_id}/zone-mode/validate` and `PATCH /projects/{project_id}/zone-mode` serialize mode transitions inside a single transaction under canonical ascending advisory locks (`1001 -> 1003 -> 2001 -> 2002`).
+  - Geometric definition overlaps between `work_zones` and `static_zones` never block mode switches; switching to `STATIC` requires at least one `is_active = TRUE` static zone (`409 STATIC_ZONES_NOT_CONFIGURED`). Open cross-mode allocations require explicit operator acknowledgment (`confirm_active_allocations=true`).
+  - Existing work packages retain their immutable `assigned_zone_mode` + FK (`work_zone_id` XOR `static_zone_id`) so execution transitions, evidence geofencing (`evidence_geofence_checks`), and human inspections remain pinned to their originally assigned boundary across mode switches, while new allocations strictly target `project.zone_mode`.
+  - All confirmed `CONFIRMED` reservations store an immutable `reserved_geometry` snapshot so 3D spatial/time/activity conflict detection (`ST_Intersects`) prevents incompatible new allocations across both modes.

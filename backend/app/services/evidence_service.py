@@ -63,6 +63,7 @@ from app.schemas.work_package import WorkPackageStatus
 from app.services.authorization_service import AuthorizationService
 from app.services.evidence_location_validator import parse_and_validate_location_metadata
 from app.services.geofence_service import GeofenceService
+from app.services.zone_resolver_service import coerce_zone_mode
 from app.storage.image_processor import (
     ImageValidationError,
     build_evidence_object_key,
@@ -398,8 +399,9 @@ class EvidenceService:
 
         current_zone_context = self._geofence_repo.get_zone_geometry_context(
             session,
-            work_zone_id=wp.work_zone_id,
+            work_zone_id=wp.effective_zone_id,
             project_id=wp.project_id,
+            zone_mode=coerce_zone_mode(wp.assigned_zone_mode),
         )
         grouped: dict[uuid.UUID, list[EvidenceItemRead]] = defaultdict(list)
         for ev in stored_items:
@@ -843,8 +845,9 @@ class EvidenceService:
         zone_ctx = (
             self._geofence_repo.get_zone_geometry_context(
                 session,
-                work_zone_id=final_wp.work_zone_id,
+                work_zone_id=final_wp.effective_zone_id,
                 project_id=final_wp.project_id,
+                zone_mode=coerce_zone_mode(final_wp.assigned_zone_mode),
             )
             if final_wp is not None
             else None
@@ -1167,7 +1170,8 @@ class EvidenceService:
             details={
                 "work_package_id": str(wp_id),
                 "contractor_id": str(wp.contractor_id),
-                "work_zone_id": str(wp.work_zone_id),
+                "assigned_zone_mode": wp.assigned_zone_mode,
+                "work_zone_id": str(wp.effective_zone_id),
                 "submission_id": str(sub_id),
                 "submission_number": sub_num,
                 "mandatory_requirements": len(mandatory_reqs),
@@ -1210,8 +1214,9 @@ class EvidenceService:
         active_sub = self._resolve_active_submission(session, wp=wp)
         current_zone_context = self._geofence_repo.get_zone_geometry_context(
             session,
-            work_zone_id=wp.work_zone_id,
+            work_zone_id=wp.effective_zone_id,
             project_id=wp.project_id,
+            zone_mode=coerce_zone_mode(wp.assigned_zone_mode),
         )
 
         cycles: list[EvidenceSubmissionCycleRead] = []
@@ -1754,7 +1759,8 @@ class EvidenceService:
             details={
                 "work_package_id": str(wp_id),
                 "contractor_id": str(wp.contractor_id),
-                "work_zone_id": str(wp.work_zone_id),
+                "assigned_zone_mode": wp.assigned_zone_mode,
+                "work_zone_id": str(wp.effective_zone_id),
                 "previous_submission_id": str(prev_sub_id),
                 "previous_submission_number": prev_sub_num,
                 "previous_submission_status": "SUPERSEDED",

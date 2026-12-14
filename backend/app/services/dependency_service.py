@@ -415,7 +415,10 @@ class DependencyService:
                 ),
                 contractor_id=node.contractor_id,
                 contractor_name=node.contractor.name,
-                work_zone_id=node.work_zone_id,
+                assigned_zone_mode=(
+                    "STATIC" if node.assigned_zone_mode == "STATIC" else "DYNAMIC"
+                ),
+                work_zone_id=node.effective_zone_id,
                 planned_start_at=node.planned_start_at,
                 planned_end_at=node.planned_end_at,
             )

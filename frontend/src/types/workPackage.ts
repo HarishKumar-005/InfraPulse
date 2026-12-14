@@ -17,7 +17,9 @@ export type ConflictReasonCode =
 export interface WorkPackageCreateRequest {
   title: string
   description?: string | null
-  work_zone_id: string
+  work_zone_id?: string
+  zone_id?: string
+  zone_mode?: 'DYNAMIC' | 'STATIC'
   activity_type_id: string
   assigned_engineer_id?: string | null
   planned_start_at: string
@@ -48,8 +50,11 @@ export interface WorkPackageRead {
   project_id: string
   contractor_id: string
   contractor_name: string
+  assigned_zone_mode?: 'DYNAMIC' | 'STATIC'
+  zone_id?: string
   work_zone_id: string
   work_zone_name: string
+  zone_code?: string | null
   activity_type_id: string
   activity_code: string
   activity_name: string
@@ -83,8 +88,11 @@ export interface ReservationRead {
   id: string
   project_id: string
   work_package_id: string
+  assigned_zone_mode?: 'DYNAMIC' | 'STATIC'
+  zone_id?: string
   work_zone_id: string
   work_zone_name: string
+  zone_code?: string | null
   activity_type_id: string
   activity_code: string
   activity_name: string
@@ -108,8 +116,11 @@ export interface ReservationConflictDetail {
   reservation_id: string
   work_package_id: string
   work_package_title: string
+  assigned_zone_mode?: 'DYNAMIC' | 'STATIC'
+  zone_id?: string
   work_zone_id: string
   work_zone_name: string
+  zone_code?: string | null
   activity_type_id: string
   activity_code: string
   activity_name: string
@@ -133,7 +144,9 @@ export interface WorkPackageSubmissionResponse {
 }
 
 export interface ReservationCheckRequest {
-  work_zone_id: string
+  work_zone_id?: string
+  zone_id?: string
+  zone_mode?: 'DYNAMIC' | 'STATIC'
   activity_type_id: string
   planned_start_at: string
   planned_end_at: string

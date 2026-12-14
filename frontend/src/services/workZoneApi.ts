@@ -4,17 +4,22 @@ import type {
   ProximityAnalysisResponse,
   SpatialAnalysisRequest,
   SpatialAnalysisResponse,
+  StaticZoneCreateRequest,
+  StaticZoneListResponse,
+  StaticZoneRead,
   WorkZoneCreateRequest,
   WorkZoneFeature,
   WorkZoneFeatureCollection,
   WorkZoneStatus,
   WorkZoneStatusTransitionRequest,
   WorkZoneUpdateRequest,
+  ZoneMode,
 } from '../types/workZone'
 
 export interface ListWorkZonesParams {
   status?: WorkZoneStatus | ''
   bbox?: string
+  mode?: ZoneMode
 }
 
 export const workZoneApi = {
@@ -29,6 +34,9 @@ export const workZoneApi = {
     if (params.bbox) {
       searchParams.set('bbox', params.bbox)
     }
+    if (params.mode) {
+      searchParams.set('mode', params.mode)
+    }
     const qs = searchParams.toString()
     return apiRequest<WorkZoneFeatureCollection>(
       `/projects/${encodeURIComponent(projectId)}/work-zones${qs ? `?${qs}` : ''}`,
@@ -36,9 +44,10 @@ export const workZoneApi = {
     )
   },
 
-  get(projectId: string, zoneId: string): Promise<WorkZoneFeature> {
+  get(projectId: string, zoneId: string, mode?: ZoneMode): Promise<WorkZoneFeature> {
+    const qs = mode ? `?${new URLSearchParams({ mode }).toString()}` : ''
     return apiRequest<WorkZoneFeature>(
-      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}`,
+      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}${qs}`,
       { method: 'GET' },
     )
   },
@@ -89,9 +98,11 @@ export const workZoneApi = {
     zoneId: string,
     payload: SpatialAnalysisRequest = {},
     signal?: AbortSignal,
+    mode?: ZoneMode,
   ): Promise<SpatialAnalysisResponse> {
+    const qs = mode ? `?${new URLSearchParams({ mode }).toString()}` : ''
     return apiRequest<SpatialAnalysisResponse>(
-      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}/spatial-analysis`,
+      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}/spatial-analysis${qs}`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -105,13 +116,56 @@ export const workZoneApi = {
     zoneId: string,
     payload: ProximityAnalysisRequest = {},
     signal?: AbortSignal,
+    mode?: ZoneMode,
   ): Promise<ProximityAnalysisResponse> {
+    const qs = mode ? `?${new URLSearchParams({ mode }).toString()}` : ''
     return apiRequest<ProximityAnalysisResponse>(
-      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}/proximity-analysis`,
+      `/projects/${encodeURIComponent(projectId)}/work-zones/${encodeURIComponent(zoneId)}/proximity-analysis${qs}`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
         signal,
+      },
+    )
+  },
+
+  listStaticZones(
+    projectId: string,
+    activeOnly?: boolean,
+  ): Promise<StaticZoneListResponse> {
+    const qs =
+      activeOnly === undefined
+        ? ''
+        : `?${new URLSearchParams({ active_only: String(activeOnly) }).toString()}`
+    return apiRequest<StaticZoneListResponse>(
+      `/projects/${encodeURIComponent(projectId)}/static-zones${qs}`,
+      { method: 'GET' },
+    )
+  },
+
+  registerStaticZone(
+    projectId: string,
+    payload: StaticZoneCreateRequest,
+  ): Promise<StaticZoneRead> {
+    return apiRequest<StaticZoneRead>(
+      `/projects/${encodeURIComponent(projectId)}/static-zones`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  setStaticZoneActivation(
+    projectId: string,
+    staticZoneId: string,
+    isActive: boolean,
+  ): Promise<StaticZoneRead> {
+    return apiRequest<StaticZoneRead>(
+      `/projects/${encodeURIComponent(projectId)}/static-zones/${encodeURIComponent(staticZoneId)}/activation`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: isActive }),
       },
     )
   },

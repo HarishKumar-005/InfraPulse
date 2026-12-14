@@ -4,6 +4,10 @@ import type {
   ProjectListResponse,
   ProjectStatus,
   ProjectUpdateRequest,
+  ProjectZoneMode,
+  ZoneModeSwitchRequest,
+  ZoneModeSwitchResponse,
+  ZoneModeSwitchValidationResponse,
 } from '../types/project'
 
 export interface ListProjectsParams {
@@ -54,6 +58,30 @@ export const projectApi = {
     return apiRequest<ProjectDetailResponse>(
       `/projects/${encodeURIComponent(projectId)}/archive`,
       { method: 'POST' },
+    )
+  },
+
+  validateZoneModeSwitch(
+    projectId: string,
+    targetMode: ProjectZoneMode,
+  ): Promise<ZoneModeSwitchValidationResponse> {
+    const qs = new URLSearchParams({ target_mode: targetMode }).toString()
+    return apiRequest<ZoneModeSwitchValidationResponse>(
+      `/projects/${encodeURIComponent(projectId)}/zone-mode/validate?${qs}`,
+      { method: 'GET' },
+    )
+  },
+
+  switchZoneMode(
+    projectId: string,
+    payload: ZoneModeSwitchRequest,
+  ): Promise<ZoneModeSwitchResponse> {
+    return apiRequest<ZoneModeSwitchResponse>(
+      `/projects/${encodeURIComponent(projectId)}/zone-mode`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
     )
   },
 }

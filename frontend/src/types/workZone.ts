@@ -1,4 +1,5 @@
 export type WorkZoneStatus = 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'
+export type ZoneMode = 'DYNAMIC' | 'STATIC'
 
 export type ZoneConflictStatus =
   | 'CONFLICT_DETECTED'
@@ -25,6 +26,15 @@ export interface WorkZoneProperties {
   suspension_reason: string | null
   conflict_status?: ZoneConflictStatus
   conflict_count?: number
+  zone_mode?: ZoneMode
+  zone_code?: string | null
+  pincode?: string | null
+  locality_name?: string | null
+  boundary_source?: string | null
+  is_demo_placeholder?: boolean
+  is_boundary_locked?: boolean
+  is_active_mode?: boolean
+  static_is_active?: boolean | null
   created_by: string
   created_at: string
   updated_at: string
@@ -39,7 +49,51 @@ export interface WorkZoneFeature {
 
 export interface WorkZoneFeatureCollection {
   type: 'FeatureCollection'
+  project_zone_mode?: ZoneMode
+  resolved_mode?: ZoneMode
   features: WorkZoneFeature[]
+}
+
+export interface StaticZoneCreateRequest {
+  zone_code: string
+  name: string
+  pincode?: string | null
+  locality_name?: string | null
+  boundary_source?: string
+  is_demo_placeholder?: boolean
+  is_active?: boolean
+  geometry: GeoJsonZoneGeometry
+}
+
+export interface StaticZoneActivationRequest {
+  is_active: boolean
+}
+
+export interface StaticZoneRead {
+  id: string
+  project_id: string
+  zone_mode: 'STATIC'
+  zone_code: string
+  name: string
+  pincode: string | null
+  locality_name: string | null
+  boundary_source: string
+  is_demo_placeholder: boolean
+  is_active: boolean
+  is_boundary_locked: boolean
+  geometry: GeoJsonMultiPolygonGeometry
+  geometry_sha256: string
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export interface StaticZoneListResponse {
+  project_id: string
+  project_zone_mode: ZoneMode
+  items: StaticZoneRead[]
+  total: number
+  active_count: number
 }
 
 export interface WorkZoneCreateRequest {

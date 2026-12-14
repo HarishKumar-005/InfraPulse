@@ -1,0 +1,62 @@
+{
+  "offline_2026_12_v2_pavement_integrity_n5": {
+    "rdd2022/ssd-mobilenetv2-sgd-onnx": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 2
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLE_ISSUE": 1,
+        "VISIBLY_SATISFIED": 1
+      }
+    },
+    "rdd2022/yolov8s-adam-onnx": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 2
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLE_ISSUE": 2
+      }
+    }
+  },
+  "historical_2026_12_v1_equivalent_subset_n4": {
+    "@cf/cloudflare/clef-flash": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 2
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 1
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INSUFFICIENT_EVIDENCE": 1
+      }
+    },
+    "@cf/cloudflare/clef-2": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 2
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 1
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLE_ISSUE": 1
+      }
+    },
+    "@cf/google/gemma-4-26b-a4b-it": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 2
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 1
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INSUFFICIENT_EVIDENCE": 1
+      }
+    }
+  }
+}

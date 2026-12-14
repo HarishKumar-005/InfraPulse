@@ -108,6 +108,7 @@ class ImpactGraphNodeRead(BaseModel):
     relation: Literal["ROOT", "ANCESTOR", "DESCENDANT"]
     contractor_id: uuid.UUID
     contractor_name: str
+    assigned_zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC"
     work_zone_id: uuid.UUID
     planned_start_at: datetime
     planned_end_at: datetime

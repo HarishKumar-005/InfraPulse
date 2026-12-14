@@ -262,6 +262,7 @@ class EvidenceGeofenceCheckRead(BaseModel):
 
     id: uuid.UUID
     evidence_id: uuid.UUID
+    assigned_zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC"
     work_zone_id: uuid.UUID | None
     work_zone_name: str | None = None
     evaluation_sequence: int
@@ -292,6 +293,7 @@ class EvidenceGeofenceEvaluationResponse(BaseModel):
 
     evidence_id: uuid.UUID
     work_package_id: uuid.UUID
+    assigned_zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC"
     assigned_work_zone_id: uuid.UUID
     assigned_work_zone_name: str | None = None
     latest_check: EvidenceGeofenceCheckRead | None

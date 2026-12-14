@@ -353,6 +353,9 @@ export function CoordinationPage() {
             <Badge className="tabular-nums-mono border border-line-300 bg-drafting-0 text-graphite-700">
               ROLE: {project.my_role_code}
             </Badge>
+            <Badge className="tabular-nums-mono border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
+              ZONE MODE: {project.zone_mode ?? 'DYNAMIC'}
+            </Badge>
           </div>
           {selectedWorkPackage && (
             <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
@@ -441,10 +444,10 @@ export function CoordinationPage() {
           <Card className="overflow-hidden border border-line-300 bg-drafting-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 bg-paper-100 px-3 py-2 text-[12px]">
               <span className="font-semibold text-graphite-900">
-                Geospatial Context ({zones.length} work zone{zones.length === 1 ? '' : 's'})
+                Geospatial Context ({zones.length} {project.zone_mode === 'STATIC' ? 'static' : 'work'} zone{zones.length === 1 ? '' : 's'})
               </span>
               <span className="tabular-nums-mono text-[12px] text-graphite-700">
-                SRID 4326 · Persisted Zone Boundaries
+                SRID 4326 · {project.zone_mode ?? 'DYNAMIC'} Zone Boundaries
               </span>
             </div>
 
@@ -566,6 +569,7 @@ export function CoordinationPage() {
             {canSubmitWorkRequest ? (
               <WorkRequestFormPanel
                 projectId={project.id}
+                projectZoneMode={project.zone_mode ?? 'DYNAMIC'}
                 activeZones={activeZones}
                 activeActivities={activeActivities}
                 activitiesLoading={activitiesQuery.isPending}

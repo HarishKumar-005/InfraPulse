@@ -34,6 +34,7 @@ from app.db.locks import (
 from app.models.activity_type import ActivityType
 from app.models.contractor import Contractor
 from app.models.project import Project
+from app.models.static_zone import StaticZone
 from app.models.task_dependency import TaskDependency
 from app.models.user import User
 from app.models.user_project_role import UserProjectRole
@@ -48,6 +49,7 @@ from app.repositories.platform_role_repository import PlatformRoleRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.reservation_repository import ReservationRepository
+from app.repositories.static_zone_repository import StaticZoneRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.work_package_repository import WorkPackageRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
@@ -138,6 +140,7 @@ class DemoSeedSummary:
     work_packages: tuple[SeedItemSummary, ...]
     dependency_outcome: ActionOutcome
     platform_admin: SeedPlatformAdminSummary | None = None
+    static_zones: tuple[SeedItemSummary, ...] = ()
 
 
 DEMO_PROJECT_NAME = "Metro Corridor Phase 1 (Demo)"
@@ -215,6 +218,43 @@ _ZONE_SPECS: tuple[tuple[str, dict[str, Any]], ...] = (
     ),
 )
 
+_STATIC_DEMO_ZONE_SPECS: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
+    (
+        "DEMO-SEC-W",
+        "Demo Sector West (Placeholder Grid)",
+        "Demonstration Corridor West — Non-Authoritative Placeholder",
+        {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [80.2400, 13.0600],
+                    [80.2450, 13.0600],
+                    [80.2450, 13.0630],
+                    [80.2400, 13.0630],
+                    [80.2400, 13.0600],
+                ]
+            ],
+        },
+    ),
+    (
+        "DEMO-SEC-E",
+        "Demo Sector East (Placeholder Grid)",
+        "Demonstration Corridor East — Non-Authoritative Placeholder",
+        {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [80.2450, 13.0600],
+                    [80.2500, 13.0600],
+                    [80.2500, 13.0630],
+                    [80.2450, 13.0630],
+                    [80.2450, 13.0600],
+                ]
+            ],
+        },
+    ),
+)
+
 _COMPATIBILITY_SPECS: tuple[tuple[str, str, str, str], ...] = (
     ("ROAD_CUTTING", "ROAD_CUTTING", "COMPATIBLE", "Same-activity trenching crews may coordinate."),
     (
@@ -263,6 +303,7 @@ class DemoSeedService:
         membership_repo: MembershipRepository | None = None,
         activity_repo: ActivityRepository | None = None,
         zone_repo: WorkZoneRepository | None = None,
+        static_zone_repo: StaticZoneRepository | None = None,
         wp_repo: WorkPackageRepository | None = None,
         reservation_repo: ReservationRepository | None = None,
         dep_repo: DependencyRepository | None = None,
@@ -276,6 +317,7 @@ class DemoSeedService:
         self._membership_repo = membership_repo or MembershipRepository()
         self._activity_repo = activity_repo or ActivityRepository()
         self._zone_repo = zone_repo or WorkZoneRepository()
+        self._static_zone_repo = static_zone_repo or StaticZoneRepository()
         self._wp_repo = wp_repo or WorkPackageRepository()
         self._reservation_repo = reservation_repo or ReservationRepository()
         self._dep_repo = dep_repo or DependencyRepository()
@@ -844,6 +886,68 @@ class DemoSeedService:
         )
         return zone, "CREATED"
 
+    def _ensure_static_zone(
+        self,
+        session: Session,
+        *,
+        project: Project,
+        admin_user: User,
+        zone_code: str,
+        name: str,
+        locality_name: str,
+        geojson: dict[str, Any],
+    ) -> tuple[StaticZone, ActionOutcome]:
+        existing = self._static_zone_repo.get_by_code_ci(
+            session,
+            project_id=project.id,
+            zone_code=zone_code,
+        )
+        if existing is not None:
+            return existing, "REUSED"
+
+        validated = self._zone_repo.validate_and_normalize_geometry(
+            session, geojson_dict=geojson
+        )
+        geom_sha = hashlib.sha256(
+            json.dumps(validated.normalized_geojson, sort_keys=True, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        ).hexdigest()
+        static_zone = self._static_zone_repo.create(
+            session,
+            project_id=project.id,
+            zone_code=zone_code,
+            name=name,
+            pincode=None,
+            locality_name=locality_name,
+            boundary_source="DEMO_PLACEHOLDER_CHENNAI_GRID",
+            is_demo_placeholder=True,
+            is_active=True,
+            geometry=validated.wkb_element,
+            geometry_sha256=geom_sha,
+            created_by=admin_user.id,
+        )
+        self._audit_repo.create_event(
+            session,
+            project_id=project.id,
+            actor_user_id=None,
+            actor_role_code="CLI_OPERATOR",
+            action="STATIC_ZONE_CREATED",
+            entity_type="static_zone",
+            entity_id=str(static_zone.id),
+            details={
+                "zone_code": static_zone.zone_code,
+                "name": static_zone.name,
+                "boundary_source": static_zone.boundary_source,
+                "is_demo_placeholder": True,
+                "srid": 4326,
+                "geometry_type": "MULTIPOLYGON",
+                "geometry_sha256": geom_sha,
+                "demo_seed": True,
+            },
+        )
+        return static_zone, "CREATED"
+
     def _ensure_work_package_and_reservation(
         self,
         session: Session,
@@ -1106,6 +1210,26 @@ class DemoSeedService:
                     )
                 )
 
+            static_zone_summaries: list[SeedItemSummary] = []
+            for s_code, s_name, s_locality, s_geojson in _STATIC_DEMO_ZONE_SPECS:
+                sz, sz_outcome = self._ensure_static_zone(
+                    session,
+                    project=project,
+                    admin_user=admin_user,
+                    zone_code=s_code,
+                    name=s_name,
+                    locality_name=s_locality,
+                    geojson=s_geojson,
+                )
+                static_zone_summaries.append(
+                    SeedItemSummary(
+                        id=sz.id,
+                        name=f"{sz.zone_code}: {sz.name}",
+                        status="ACTIVE" if sz.is_active else "INACTIVE",
+                        outcome=sz_outcome,
+                    )
+                )
+
             app_tz = resolve_zoneinfo(settings.APP_TIMEZONE)
             ist_base_day = (
                 datetime.now(app_tz).replace(hour=9, minute=0, second=0, microsecond=0)
@@ -1218,6 +1342,7 @@ class DemoSeedService:
                 ),
                 dependency_outcome=dep_outcome,
                 platform_admin=platform_admin_summary,
+                static_zones=tuple(static_zone_summaries),
             )
 
             if dry_run:

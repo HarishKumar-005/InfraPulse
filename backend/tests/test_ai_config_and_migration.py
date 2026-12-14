@@ -45,7 +45,7 @@ def test_ai_config_defaults_and_optional_credentials(monkeypatch: pytest.MonkeyP
     assert settings.VISION_ENABLED is False
     assert settings.AI_PROVIDER == "cloudflare"
     assert settings.AI_MODEL_ID == "@cf/cloudflare/clef-flash"
-    assert settings.AI_POLICY_VERSION == "2026-12-v1"
+    assert settings.AI_POLICY_VERSION == "2026-12-v2"
     assert settings.AI_CONNECT_TIMEOUT_SECONDS == 5.0
     assert settings.AI_READ_TIMEOUT_SECONDS == 30.0
     assert settings.AI_MAX_CONCURRENCY == 2
@@ -235,7 +235,7 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     alembic_cfg = Config(str(_REPO_ROOT / "backend" / "alembic.ini"))
     script_dir = ScriptDirectory.from_config(alembic_cfg)
     heads = script_dir.get_heads()
-    assert heads == ["d707e4385b03"]
+    assert heads == ["c52b2853da27"]
 
     rev_013 = script_dir.get_revision("af4297707628")
     assert rev_013 is not None
@@ -244,6 +244,10 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     rev_016 = script_dir.get_revision("d707e4385b03")
     assert rev_016 is not None
     assert rev_016.down_revision == "af4297707628"
+
+    rev_dual = script_dir.get_revision("c52b2853da27")
+    assert rev_dual is not None
+    assert rev_dual.down_revision == "d707e4385b03"
 
     upgrade_src = inspect.getsource(ai_migration.upgrade)
     downgrade_src = inspect.getsource(ai_migration.downgrade)

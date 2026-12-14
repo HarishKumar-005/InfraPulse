@@ -346,4 +346,51 @@ describe('InfraPulse Phase 1 / Week 1 / Day 6 Projects & Contractors UI', () => 
     ).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(/session expired or was revoked/i)
   })
+
+  it('displays project ZONE MODE badge and allows administrator mode switching from ProjectDetailPage', async () => {
+    const user = userEvent.setup()
+    let currentProject: ProjectDetailResponse = {
+      ...SAMPLE_PROJECT_DETAIL_PA,
+      zone_mode: 'DYNAMIC',
+    }
+    vi.spyOn(projectApi, 'get').mockImplementation(async () => currentProject)
+    vi.spyOn(projectApi, 'validateZoneModeSwitch').mockResolvedValue({
+      project_id: PROJECT_ID,
+      current_mode: 'DYNAMIC',
+      target_mode: 'STATIC',
+      can_switch: true,
+      requires_confirmation: false,
+      target_zone_count: 1,
+      active_cross_mode_packages: 0,
+      confirmed_cross_mode_reservations: 0,
+      blocking_reasons: [],
+      warnings: [],
+      cross_mode_allocations: [],
+    })
+    const switchSpy = vi
+      .spyOn(projectApi, 'switchZoneMode')
+      .mockImplementation(async (_pid, payload) => {
+        currentProject = { ...currentProject, zone_mode: payload.zone_mode }
+        return {
+          project: currentProject,
+          previous_mode: 'DYNAMIC',
+          current_mode: payload.zone_mode,
+          mutation_status: 'SWITCHED',
+          preserved_cross_mode_packages: 0,
+          preserved_confirmed_reservations: 0,
+        }
+      })
+
+    await signInAtRoute(user, `/projects/${PROJECT_ID}`)
+    expect(await screen.findByText(/ZONE MODE: DYNAMIC/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Static Zones$/i }))
+
+    await waitFor(() => {
+      expect(switchSpy).toHaveBeenCalledWith(PROJECT_ID, {
+        zone_mode: 'STATIC',
+        confirm_active_allocations: false,
+      })
+    })
+    expect(await screen.findByText(/ZONE MODE: STATIC/i)).toBeInTheDocument()
+  })
 })

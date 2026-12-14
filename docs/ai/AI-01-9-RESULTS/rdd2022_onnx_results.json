@@ -1,0 +1,735 @@
+[
+  {
+    "image_id": "IMG-001",
+    "relative_path": "01_Road_Restoration/01_road_complete.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLY_SATISFIED",
+    "match": true,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 269,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-001",
+    "relative_path": "01_Road_Restoration/01_road_complete.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLY_SATISFIED",
+    "match": true,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 402,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-002",
+    "relative_path": "01_Road_Restoration/02_road_potholes.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": true,
+    "detections_count": 4,
+    "detections": [
+      {
+        "label": "D20 Alligator Crack",
+        "confidence": 0.507,
+        "bbox_xyxy": [
+          162.2,
+          289.9,
+          1297.1,
+          864.0
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.441,
+        "bbox_xyxy": [
+          845.4,
+          208.3,
+          1274.3,
+          338.0
+        ]
+      },
+      {
+        "label": "D20 Alligator Crack",
+        "confidence": 0.3057,
+        "bbox_xyxy": [
+          283.8,
+          250.1,
+          1343.5,
+          615.7
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3038,
+        "bbox_xyxy": [
+          119.0,
+          319.1,
+          1295.6,
+          864.0
+        ]
+      }
+    ],
+    "latency_ms": 157,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-002",
+    "relative_path": "01_Road_Restoration/02_road_potholes.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": true,
+    "detections_count": 4,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.7747,
+        "bbox_xyxy": [
+          870.3,
+          189.9,
+          1257.3,
+          332.7
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.4102,
+        "bbox_xyxy": [
+          328.5,
+          731.5,
+          563.2,
+          827.5
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3306,
+        "bbox_xyxy": [
+          312.9,
+          460.4,
+          533.8,
+          700.6
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.2995,
+        "bbox_xyxy": [
+          121.7,
+          362.1,
+          1139.7,
+          847.4
+        ]
+      }
+    ],
+    "latency_ms": 503,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-003",
+    "relative_path": "01_Road_Restoration/03_road_cracks.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": true,
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D20 Alligator Crack",
+        "confidence": 0.8404,
+        "bbox_xyxy": [
+          235.4,
+          156.3,
+          1407.9,
+          864.0
+        ]
+      },
+      {
+        "label": "D20 Alligator Crack",
+        "confidence": 0.2661,
+        "bbox_xyxy": [
+          303.1,
+          66.2,
+          1239.1,
+          303.8
+        ]
+      }
+    ],
+    "latency_ms": 136,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-003",
+    "relative_path": "01_Road_Restoration/03_road_cracks.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": true,
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D20 Alligator Crack",
+        "confidence": 0.3933,
+        "bbox_xyxy": [
+          183.7,
+          130.3,
+          1149.2,
+          864.0
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3292,
+        "bbox_xyxy": [
+          333.2,
+          116.9,
+          418.6,
+          165.3
+        ]
+      }
+    ],
+    "latency_ms": 475,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-004",
+    "relative_path": "01_Road_Restoration/04_road_incomplete.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": true,
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D20 Alligator Crack",
+        "confidence": 0.3123,
+        "bbox_xyxy": [
+          23.8,
+          589.8,
+          736.4,
+          864.0
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.2818,
+        "bbox_xyxy": [
+          908.2,
+          701.0,
+          1174.9,
+          864.0
+        ]
+      }
+    ],
+    "latency_ms": 161,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-004",
+    "relative_path": "01_Road_Restoration/04_road_incomplete.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": true,
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.4079,
+        "bbox_xyxy": [
+          444.9,
+          652.4,
+          513.9,
+          685.2
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3931,
+        "bbox_xyxy": [
+          1.9,
+          629.8,
+          492.1,
+          864.0
+        ]
+      }
+    ],
+    "latency_ms": 477,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-005",
+    "relative_path": "01_Road_Restoration/05_road_insufficient_evidence.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLY_SATISFIED",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 239,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-005",
+    "relative_path": "01_Road_Restoration/05_road_insufficient_evidence.png",
+    "activity_type": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": true,
+    "status": "COMPLETED",
+    "predicted_outcome": "VISIBLE_ISSUE",
+    "match": false,
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D10 Transverse Crack",
+        "confidence": 0.4774,
+        "bbox_xyxy": [
+          1229.9,
+          725.1,
+          1512.0,
+          791.5
+        ]
+      }
+    ],
+    "latency_ms": 480,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-006",
+    "relative_path": "02_Excavation_Safety/06_trench_protected.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 282,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-006",
+    "relative_path": "02_Excavation_Safety/06_trench_protected.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 408,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-007",
+    "relative_path": "02_Excavation_Safety/07_trench_missing_protection.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3409,
+        "bbox_xyxy": [
+          598.3,
+          372.7,
+          1012.9,
+          467.9
+        ]
+      }
+    ],
+    "latency_ms": 309,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-007",
+    "relative_path": "02_Excavation_Safety/07_trench_missing_protection.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 529,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-008",
+    "relative_path": "02_Excavation_Safety/08_trench_barricades.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3443,
+        "bbox_xyxy": [
+          588.2,
+          751.9,
+          651.3,
+          793.0
+        ]
+      }
+    ],
+    "latency_ms": 166,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-008",
+    "relative_path": "02_Excavation_Safety/08_trench_barricades.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 507,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-009",
+    "relative_path": "02_Excavation_Safety/09_trench_potential_hazard.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 159,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-009",
+    "relative_path": "02_Excavation_Safety/09_trench_potential_hazard.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 2,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.3299,
+        "bbox_xyxy": [
+          1315.8,
+          426.8,
+          1398.6,
+          488.4
+        ]
+      },
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.2513,
+        "bbox_xyxy": [
+          783.2,
+          547.0,
+          925.1,
+          622.9
+        ]
+      }
+    ],
+    "latency_ms": 596,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-010",
+    "relative_path": "02_Excavation_Safety/10_trench_insufficient_view.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.4039,
+        "bbox_xyxy": [
+          954.0,
+          717.9,
+          1480.1,
+          860.7
+        ]
+      }
+    ],
+    "latency_ms": 138,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-010",
+    "relative_path": "02_Excavation_Safety/10_trench_insufficient_view.png",
+    "activity_type": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 573,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-011",
+    "relative_path": "03_Underground_Installation/11_conduit_bedding.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "TRENCH_BEDDING",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 245,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-011",
+    "relative_path": "03_Underground_Installation/11_conduit_bedding.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "TRENCH_BEDDING",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 483,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-012",
+    "relative_path": "03_Underground_Installation/12_conduit_damaged.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "CONDUIT_PLACEMENT",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 211,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-012",
+    "relative_path": "03_Underground_Installation/12_conduit_damaged.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "CONDUIT_PLACEMENT",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 509,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-013",
+    "relative_path": "03_Underground_Installation/13_warning_tape_present.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.385,
+        "bbox_xyxy": [
+          603.4,
+          0.0,
+          1461.3,
+          222.4
+        ]
+      }
+    ],
+    "latency_ms": 159,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-013",
+    "relative_path": "03_Underground_Installation/13_warning_tape_present.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "VISIBLY_SATISFIED",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 505,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-014",
+    "relative_path": "03_Underground_Installation/14_warning_tape_missing.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 120,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-014",
+    "relative_path": "03_Underground_Installation/14_warning_tape_missing.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "VISIBLE_ISSUE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 326,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-015",
+    "relative_path": "03_Underground_Installation/15_installation_backfilled.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/ssd-mobilenetv2-sgd-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 1,
+    "detections": [
+      {
+        "label": "D40 Pothole",
+        "confidence": 0.5848,
+        "bbox_xyxy": [
+          1209.9,
+          760.6,
+          1411.6,
+          864.0
+        ]
+      }
+    ],
+    "latency_ms": 209,
+    "license_note": "Apache-2.0 / MIT HF card (Sempro 10% subset)"
+  },
+  {
+    "image_id": "IMG-015",
+    "relative_path": "03_Underground_Installation/15_installation_backfilled.png",
+    "activity_type": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "expected_outcome": "INSUFFICIENT_EVIDENCE",
+    "model_id": "rdd2022/yolov8s-adam-onnx",
+    "domain_applicable": false,
+    "status": "COMPLETED",
+    "predicted_outcome": "NOT_APPLICABLE",
+    "match": false,
+    "detections_count": 0,
+    "detections": [],
+    "latency_ms": 457,
+    "license_note": "MIT HF card / Ultralytics AGPL-3.0 embedded metadata (Sempro 10% subset)"
+  }
+]

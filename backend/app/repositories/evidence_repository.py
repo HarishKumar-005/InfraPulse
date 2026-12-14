@@ -277,6 +277,9 @@ class EvidenceRepository:
                 joinedload(EvidenceSubmission.evidence_items)
                 .joinedload(Evidence.geofence_checks)
                 .joinedload(EvidenceGeofenceCheck.work_zone),
+                joinedload(EvidenceSubmission.evidence_items)
+                .joinedload(Evidence.geofence_checks)
+                .joinedload(EvidenceGeofenceCheck.static_zone),
                 joinedload(EvidenceSubmission.human_decision).joinedload(HumanDecision.inspector),
             )
             .where(EvidenceSubmission.work_package_id == work_package_id)
@@ -374,6 +377,7 @@ class EvidenceRepository:
                 joinedload(Evidence.requirement),
                 joinedload(Evidence.location),
                 joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.work_zone),
+                joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.static_zone),
             )
             .where(
                 Evidence.work_package_id == work_package_id,
@@ -436,6 +440,7 @@ class EvidenceRepository:
             .options(
                 joinedload(Evidence.location),
                 joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.work_zone),
+                joinedload(Evidence.geofence_checks).joinedload(EvidenceGeofenceCheck.static_zone),
             )
             .where(Evidence.id == evidence_id)
         )

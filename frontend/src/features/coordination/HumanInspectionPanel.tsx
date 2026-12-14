@@ -98,8 +98,20 @@ export function HumanInspectionPanel({
   })
 
   const assignedWorkZoneQuery = useQuery({
-    queryKey: ['work-zone', projectId, selectedWorkPackage.work_zone_id],
-    queryFn: () => workZoneApi.get(projectId, selectedWorkPackage.work_zone_id),
+    queryKey: [
+      'work-zone',
+      projectId,
+      selectedWorkPackage.work_zone_id,
+      selectedWorkPackage.assigned_zone_mode ?? null,
+    ],
+    queryFn: () =>
+      selectedWorkPackage.assigned_zone_mode
+        ? workZoneApi.get(
+            projectId,
+            selectedWorkPackage.work_zone_id,
+            selectedWorkPackage.assigned_zone_mode,
+          )
+        : workZoneApi.get(projectId, selectedWorkPackage.work_zone_id),
     enabled: Boolean(projectId && selectedWorkPackage.work_zone_id),
   })
 
@@ -552,6 +564,7 @@ export function HumanInspectionPanel({
                 {previewBlobUrl && !previewLoading && !previewError && (
                   <div className="photo-canvas flex min-h-[240px] items-center justify-center overflow-hidden rounded-control border border-line-200 p-2">
                     <img
+                      key={activeSlide.item.id}
                       src={previewBlobUrl}
                       alt={`${activeSlide.requirementLabel}: ${activeSlide.item.original_filename}`}
                       className="max-h-[360px] w-auto object-contain"
@@ -1274,6 +1287,7 @@ export function HumanInspectionPanel({
             ) : previewBlobUrl ? (
               <div className="overflow-auto rounded-control border border-line-200 bg-paper-100 p-2">
                 <img
+                  key={activeSlide.item.id}
                   src={previewBlobUrl}
                   alt={`Full-size original ${activeSlide.item.original_filename}`}
                   className="mx-auto max-h-[75dvh] w-auto object-contain"

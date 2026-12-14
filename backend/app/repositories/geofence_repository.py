@@ -7,10 +7,10 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.evidence_geofence_check import EvidenceGeofenceCheck
 
@@ -24,7 +24,7 @@ def compute_geometry_sha256(geojson_str: str) -> str:
 
 @dataclass(frozen=True)
 class WorkZoneGeometryContext:
-    """Authoritative database work-zone geometry health and version snapshot."""
+    """Authoritative database work-zone or static-zone geometry health and snapshot."""
 
     work_zone_id: uuid.UUID
     zone_name: str
@@ -37,6 +37,7 @@ class WorkZoneGeometryContext:
     srid: int
     geom_type: str
     geometry_sha256: str | None
+    zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC"
 
     @property
     def is_usable_polygon(self) -> bool:
@@ -69,9 +70,21 @@ class GeofenceRepository:
         *,
         work_zone_id: uuid.UUID,
         project_id: uuid.UUID,
+        zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC",
     ) -> WorkZoneGeometryContext | None:
-        stmt = text(
+        table_cte = (
             """
+            SELECT id, project_id, name,
+                   CASE WHEN is_active THEN 'ACTIVE' ELSE 'INACTIVE' END AS status,
+                   updated_at, geometry
+            FROM static_zones
+            """
+            if zone_mode == "STATIC"
+            else "SELECT id, project_id, name, status, updated_at, geometry FROM work_zones"
+        )
+        stmt = text(
+            f"""
+            WITH zone_source AS ({table_cte})
             SELECT
                 w.id AS work_zone_id,
                 w.name AS zone_name,
@@ -88,7 +101,7 @@ class GeofenceRepository:
                     THEN ST_AsGeoJSON(w.geometry, 15)
                     ELSE NULL
                 END AS geojson_str
-            FROM work_zones w
+            FROM zone_source w
             WHERE w.id = :work_zone_id
               AND w.project_id = :project_id
             """
@@ -107,6 +120,7 @@ class GeofenceRepository:
         geojson_str = row["geojson_str"]
         return WorkZoneGeometryContext(
             work_zone_id=row["work_zone_id"],
+            zone_mode=zone_mode,
             zone_name=str(row["zone_name"]),
             zone_status=str(row["zone_status"]),
             zone_updated_at=row["zone_updated_at"],
@@ -126,20 +140,25 @@ class GeofenceRepository:
         session: Session,
         *,
         project_id: uuid.UUID,
-        work_zone_ids: Sequence[uuid.UUID],
-    ) -> dict[uuid.UUID, WorkZoneGeometryContext]:
-        unique_ids = sorted(set(work_zone_ids))
-        if not unique_ids:
+        zone_refs: Sequence[tuple[Literal["DYNAMIC", "STATIC"], uuid.UUID]] | None = None,
+        work_zone_ids: Sequence[uuid.UUID] | None = None,
+    ) -> dict[tuple[Literal["DYNAMIC", "STATIC"], uuid.UUID], WorkZoneGeometryContext]:
+        refs: set[tuple[Literal["DYNAMIC", "STATIC"], uuid.UUID]] = set(zone_refs or ())
+        if work_zone_ids:
+            for wz_id in work_zone_ids:
+                refs.add(("DYNAMIC", wz_id))
+        if not refs:
             return {}
-        contexts: dict[uuid.UUID, WorkZoneGeometryContext] = {}
-        for wz_id in unique_ids:
+        contexts: dict[tuple[Literal["DYNAMIC", "STATIC"], uuid.UUID], WorkZoneGeometryContext] = {}
+        for mode, wz_id in sorted(refs):
             ctx = self.get_zone_geometry_context(
                 session,
                 work_zone_id=wz_id,
                 project_id=project_id,
+                zone_mode=mode,
             )
             if ctx is not None:
-                contexts[wz_id] = ctx
+                contexts[(mode, wz_id)] = ctx
         return contexts
 
     def measure_point_against_work_zone(
@@ -150,13 +169,25 @@ class GeofenceRepository:
         project_id: uuid.UUID,
         longitude: float,
         latitude: float,
+        zone_mode: Literal["DYNAMIC", "STATIC"] = "DYNAMIC",
     ) -> PostGISPointGeofenceMeasurement | None:
         """Evaluate ST_Covers, ST_Boundary, and geography ST_Distance in PostGIS (EPSG:4326)."""
-        stmt = text(
+        table_cte = (
             """
+            SELECT id, project_id, name,
+                   CASE WHEN is_active THEN 'ACTIVE' ELSE 'INACTIVE' END AS status,
+                   updated_at, geometry
+            FROM static_zones
+            """
+            if zone_mode == "STATIC"
+            else "SELECT id, project_id, name, status, updated_at, geometry FROM work_zones"
+        )
+        stmt = text(
+            f"""
             WITH pt AS (
                 SELECT ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS g
-            )
+            ),
+            zone_source AS ({table_cte})
             SELECT
                 w.id AS work_zone_id,
                 w.name AS zone_name,
@@ -205,7 +236,7 @@ class GeofenceRepository:
                     END
                     ELSE NULL
                 END AS distance_to_boundary_m
-            FROM work_zones w
+            FROM zone_source w
             CROSS JOIN pt
             WHERE w.id = :work_zone_id
               AND w.project_id = :project_id
@@ -230,6 +261,7 @@ class GeofenceRepository:
         geojson_str = row["geojson_str"]
         ctx = WorkZoneGeometryContext(
             work_zone_id=row["work_zone_id"],
+            zone_mode=zone_mode,
             zone_name=str(row["zone_name"]),
             zone_status=str(row["zone_status"]),
             zone_updated_at=row["zone_updated_at"],
@@ -275,7 +307,9 @@ class GeofenceRepository:
         session: Session,
         *,
         evidence_id: uuid.UUID,
+        assigned_zone_mode: str = "DYNAMIC",
         work_zone_id: uuid.UUID | None,
+        static_zone_id: uuid.UUID | None = None,
         evaluation_sequence: int,
         geofence_status: str,
         location_provenance: str | None,
@@ -292,7 +326,9 @@ class GeofenceRepository:
     ) -> EvidenceGeofenceCheck:
         row = EvidenceGeofenceCheck(
             evidence_id=evidence_id,
-            work_zone_id=work_zone_id,
+            assigned_zone_mode=assigned_zone_mode,
+            work_zone_id=work_zone_id if assigned_zone_mode == "DYNAMIC" else None,
+            static_zone_id=static_zone_id if assigned_zone_mode == "STATIC" else None,
             evaluation_sequence=evaluation_sequence,
             geofence_status=geofence_status,
             location_provenance=location_provenance,
@@ -319,10 +355,14 @@ class GeofenceRepository:
     ) -> list[EvidenceGeofenceCheck]:
         stmt = (
             select(EvidenceGeofenceCheck)
+            .options(
+                joinedload(EvidenceGeofenceCheck.work_zone),
+                joinedload(EvidenceGeofenceCheck.static_zone),
+            )
             .where(EvidenceGeofenceCheck.evidence_id == evidence_id)
             .order_by(EvidenceGeofenceCheck.evaluation_sequence.asc())
         )
-        return list(session.scalars(stmt))
+        return list(session.scalars(stmt).unique())
 
     def list_latest_checks_by_evidence_ids(
         self,

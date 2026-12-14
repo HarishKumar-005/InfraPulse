@@ -1,0 +1,352 @@
+{
+  "@cf/cloudflare/clef-flash": {
+    "total_evaluated": 15,
+    "domain_applicable_count": 15,
+    "exact_match_count": 14,
+    "applicable_accuracy": 0.9333,
+    "overall_dataset_accuracy": 0.9333,
+    "latency_ms_mean": 737.7,
+    "latency_ms_median": 740,
+    "latency_ms_p95": 949,
+    "total_input_tokens": 22517,
+    "total_output_tokens": 0,
+    "per_class_metrics": {
+      "VISIBLY_SATISFIED": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "VISIBLE_ISSUE": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6667,
+        "f1": 0.8
+      }
+    },
+    "per_activity": {
+      "ROAD_RESTORATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 4,
+        "accuracy": 0.8
+      },
+      "ROAD_CUTTING": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 5,
+        "accuracy": 1.0
+      },
+      "UNDERGROUND_CABLE_INSTALLATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 5,
+        "accuracy": 1.0
+      }
+    },
+    "confusion_matrix": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 5
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 7
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INCONCLUSIVE": 1,
+        "INSUFFICIENT_EVIDENCE": 2
+      }
+    }
+  },
+  "@cf/cloudflare/clef-2": {
+    "total_evaluated": 15,
+    "domain_applicable_count": 15,
+    "exact_match_count": 12,
+    "applicable_accuracy": 0.8,
+    "overall_dataset_accuracy": 0.8,
+    "latency_ms_mean": 929.6,
+    "latency_ms_median": 843,
+    "latency_ms_p95": 1519,
+    "total_input_tokens": 22517,
+    "total_output_tokens": 0,
+    "per_class_metrics": {
+      "VISIBLY_SATISFIED": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8889
+      },
+      "VISIBLE_ISSUE": {
+        "tp": 7,
+        "fp": 3,
+        "fn": 0,
+        "precision": 0.7,
+        "recall": 1.0,
+        "f1": 0.8235
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.3333,
+        "f1": 0.5
+      }
+    },
+    "per_activity": {
+      "ROAD_RESTORATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 5,
+        "accuracy": 1.0
+      },
+      "ROAD_CUTTING": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 3,
+        "accuracy": 0.6
+      },
+      "UNDERGROUND_CABLE_INSTALLATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 4,
+        "accuracy": 0.8
+      }
+    },
+    "confusion_matrix": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 4,
+        "VISIBLE_ISSUE": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 7
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INSUFFICIENT_EVIDENCE": 1,
+        "VISIBLE_ISSUE": 2
+      }
+    }
+  },
+  "@cf/google/gemma-4-26b-a4b-it": {
+    "total_evaluated": 15,
+    "domain_applicable_count": 15,
+    "exact_match_count": 13,
+    "applicable_accuracy": 0.8667,
+    "overall_dataset_accuracy": 0.8667,
+    "latency_ms_mean": 3924.9,
+    "latency_ms_median": 4024,
+    "latency_ms_p95": 4943,
+    "total_input_tokens": 8098,
+    "total_output_tokens": 1999,
+    "per_class_metrics": {
+      "VISIBLY_SATISFIED": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8889
+      },
+      "VISIBLE_ISSUE": {
+        "tp": 7,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.7778,
+        "recall": 1.0,
+        "f1": 0.875
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6667,
+        "f1": 0.8
+      }
+    },
+    "per_activity": {
+      "ROAD_RESTORATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 5,
+        "accuracy": 1.0
+      },
+      "ROAD_CUTTING": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 3,
+        "accuracy": 0.6
+      },
+      "UNDERGROUND_CABLE_INSTALLATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 5,
+        "accuracy": 1.0
+      }
+    },
+    "confusion_matrix": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 4,
+        "VISIBLE_ISSUE": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 7
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INSUFFICIENT_EVIDENCE": 2,
+        "VISIBLE_ISSUE": 1
+      }
+    }
+  },
+  "rdd2022/ssd-mobilenetv2-sgd-onnx": {
+    "total_evaluated": 15,
+    "domain_applicable_count": 5,
+    "exact_match_count": 4,
+    "applicable_accuracy": 0.8,
+    "overall_dataset_accuracy": 0.2667,
+    "latency_ms_mean": 197.3,
+    "latency_ms_median": 166,
+    "latency_ms_p95": 282,
+    "total_input_tokens": null,
+    "total_output_tokens": null,
+    "per_class_metrics": {
+      "VISIBLY_SATISFIED": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.6667
+      },
+      "VISIBLE_ISSUE": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "per_activity": {
+      "ROAD_RESTORATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 4,
+        "accuracy": 0.8
+      },
+      "ROAD_CUTTING": {
+        "total": 5,
+        "applicable": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "UNDERGROUND_CABLE_INSTALLATION": {
+        "total": 5,
+        "applicable": 0,
+        "correct": 0,
+        "accuracy": null
+      }
+    },
+    "confusion_matrix": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 3
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLY_SATISFIED": 1
+      }
+    }
+  },
+  "rdd2022/yolov8s-adam-onnx": {
+    "total_evaluated": 15,
+    "domain_applicable_count": 5,
+    "exact_match_count": 4,
+    "applicable_accuracy": 0.8,
+    "overall_dataset_accuracy": 0.2667,
+    "latency_ms_mean": 482,
+    "latency_ms_median": 483,
+    "latency_ms_p95": 573,
+    "total_input_tokens": null,
+    "total_output_tokens": null,
+    "per_class_metrics": {
+      "VISIBLY_SATISFIED": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "VISIBLE_ISSUE": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "per_activity": {
+      "ROAD_RESTORATION": {
+        "total": 5,
+        "applicable": 5,
+        "correct": 4,
+        "accuracy": 0.8
+      },
+      "ROAD_CUTTING": {
+        "total": 5,
+        "applicable": 0,
+        "correct": 0,
+        "accuracy": null
+      },
+      "UNDERGROUND_CABLE_INSTALLATION": {
+        "total": 5,
+        "applicable": 0,
+        "correct": 0,
+        "accuracy": null
+      }
+    },
+    "confusion_matrix": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 3
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLE_ISSUE": 1
+      }
+    }
+  }
+}

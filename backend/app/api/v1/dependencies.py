@@ -38,6 +38,7 @@ from app.services.invitation_service import InvitationService
 from app.services.membership_service import MembershipService
 from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
+from app.services.static_zone_service import StaticZoneService
 from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
 from app.services.work_zone_service import WorkZoneService
@@ -87,6 +88,11 @@ def get_contractor_service() -> ContractorService:
 def get_work_zone_service() -> WorkZoneService:
     """Provide WorkZoneService instance."""
     return WorkZoneService()
+
+
+def get_static_zone_service() -> StaticZoneService:
+    """Provide StaticZoneService instance."""
+    return StaticZoneService()
 
 
 def get_activity_compatibility_service() -> ActivityCompatibilityService:

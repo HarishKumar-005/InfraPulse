@@ -1,0 +1,85 @@
+{
+  "SYNTHETIC": {
+    "@cf/cloudflare/clef-flash": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 5
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 7
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INCONCLUSIVE": 1,
+        "INSUFFICIENT_EVIDENCE": 2
+      }
+    },
+    "@cf/cloudflare/clef-2": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 4,
+        "VISIBLE_ISSUE": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 7
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INSUFFICIENT_EVIDENCE": 1,
+        "VISIBLE_ISSUE": 2
+      }
+    },
+    "@cf/google/gemma-4-26b-a4b-it": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 4,
+        "VISIBLE_ISSUE": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 7
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "INSUFFICIENT_EVIDENCE": 2,
+        "VISIBLE_ISSUE": 1
+      }
+    },
+    "rdd2022/ssd-mobilenetv2-sgd-onnx": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 3
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLY_SATISFIED": 1
+      }
+    },
+    "rdd2022/yolov8s-adam-onnx": {
+      "VISIBLY_SATISFIED": {
+        "VISIBLY_SATISFIED": 1
+      },
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 3
+      },
+      "INSUFFICIENT_EVIDENCE": {
+        "VISIBLE_ISSUE": 1
+      }
+    }
+  },
+  "REAL_WORLD": {
+    "rdd2022/ssd-mobilenetv2-sgd-onnx": {
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 1
+      }
+    },
+    "rdd2022/yolov8s-adam-onnx": {
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 1
+      }
+    },
+    "@cf/cloudflare/clef-flash (AI-01.8 persisted v1)": {
+      "VISIBLE_ISSUE": {
+        "VISIBLE_ISSUE": 1,
+        "INCONCLUSIVE": 1
+      },
+      "INCONCLUSIVE": {
+        "INCONCLUSIVE": 1
+      }
+    }
+  }
+}

@@ -5,10 +5,11 @@ import uuid
 from datetime import datetime
 
 from geoalchemy2 import WKBElement
-from sqlalchemy import ColumnElement, case, func, select
+from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.models.reservation import Reservation
+from app.models.static_zone import StaticZone
 from app.models.work_package import WorkPackage
 from app.models.work_zone import WorkZone
 
@@ -37,6 +38,7 @@ class ReservationRepository:
             .options(
                 joinedload(Reservation.work_package),
                 joinedload(Reservation.work_zone),
+                joinedload(Reservation.static_zone),
                 joinedload(Reservation.activity_type),
             )
             .where(
@@ -56,17 +58,21 @@ class ReservationRepository:
         *,
         project_id: uuid.UUID,
         work_package_id: uuid.UUID,
-        work_zone_id: uuid.UUID,
         activity_type_id: uuid.UUID,
         reserved_geometry: WKBElement,
         start_at: datetime,
         end_at: datetime,
         created_by: uuid.UUID,
+        assigned_zone_mode: str = "DYNAMIC",
+        work_zone_id: uuid.UUID | None = None,
+        static_zone_id: uuid.UUID | None = None,
     ) -> Reservation:
         reservation = Reservation(
             project_id=project_id,
             work_package_id=work_package_id,
-            work_zone_id=work_zone_id,
+            assigned_zone_mode=assigned_zone_mode,
+            work_zone_id=work_zone_id if assigned_zone_mode == "DYNAMIC" else None,
+            static_zone_id=static_zone_id if assigned_zone_mode == "STATIC" else None,
             activity_type_id=activity_type_id,
             reserved_geometry=reserved_geometry,
             start_at=start_at,
@@ -153,6 +159,7 @@ class ReservationRepository:
             .options(
                 joinedload(Reservation.work_package),
                 joinedload(Reservation.work_zone),
+                joinedload(Reservation.static_zone),
                 joinedload(Reservation.activity_type),
             )
             .where(
@@ -188,6 +195,7 @@ class ReservationRepository:
             select(Reservation)
             .options(
                 joinedload(Reservation.work_zone),
+                joinedload(Reservation.static_zone),
                 joinedload(Reservation.activity_type),
             )
             .where(*filters)
@@ -269,9 +277,11 @@ class ReservationRepository:
             .options(
                 joinedload(r1.work_package),
                 joinedload(r1.work_zone),
+                joinedload(r1.static_zone),
                 joinedload(r1.activity_type),
                 joinedload(r2.work_package),
                 joinedload(r2.work_zone),
+                joinedload(r2.static_zone),
                 joinedload(r2.activity_type),
             )
             .where(*pair_filters)
@@ -286,27 +296,35 @@ class ReservationRepository:
         session: Session,
         *,
         project_id: uuid.UUID,
+        zone_mode: str = "DYNAMIC",
     ) -> set[uuid.UUID]:
-        """Return distinct work_zone_id values holding at least one CONFIRMED reservation."""
+        """Return distinct zone IDs holding at least one CONFIRMED reservation in ``zone_mode``."""
+        zone_id_expr = (
+            Reservation.static_zone_id if zone_mode == "STATIC" else Reservation.work_zone_id
+        )
         rows = session.scalars(
-            select(Reservation.work_zone_id)
+            select(zone_id_expr)
             .where(
                 Reservation.project_id == project_id,
+                Reservation.assigned_zone_mode == zone_mode,
                 Reservation.status == "CONFIRMED",
             )
             .distinct()
         ).all()
-        return set(rows)
+        return {row for row in rows if row is not None}
 
     def list_confirmed_overlap_activity_pairs_for_project(
         self,
         session: Session,
         *,
         project_id: uuid.UUID,
-    ) -> list[tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]]:
+    ) -> list[
+        tuple[uuid.UUID, str, uuid.UUID, uuid.UUID, uuid.UUID, str, uuid.UUID, uuid.UUID]
+    ]:
         """Return spatially & temporally overlapping CONFIRMED reservation pairs in a project.
 
-        Each tuple is ``(res_a_id, zone_a_id, act_a_id, res_b_id, zone_b_id, act_b_id)``.
+        Each tuple is
+        ``(res_a_id, mode_a, zone_a_id, act_a_id, res_b_id, mode_b, zone_b_id, act_b_id)``.
         """
         r1 = aliased(Reservation)
         r2 = aliased(Reservation)
@@ -318,10 +336,12 @@ class ReservationRepository:
         stmt = (
             select(
                 r1.id,
-                r1.work_zone_id,
+                r1.assigned_zone_mode,
+                func.coalesce(r1.work_zone_id, r1.static_zone_id),
                 r1.activity_type_id,
                 r2.id,
-                r2.work_zone_id,
+                r2.assigned_zone_mode,
+                func.coalesce(r2.work_zone_id, r2.static_zone_id),
                 r2.activity_type_id,
             )
             .where(*pair_filters, r1.id < r2.id)
@@ -329,7 +349,7 @@ class ReservationRepository:
         )
         rows = session.execute(stmt).all()
         return [
-            (row[0], row[1], row[2], row[3], row[4], row[5])
+            (row[0], str(row[1]), row[2], row[3], row[4], str(row[5]), row[6], row[7])
             for row in rows
         ]
 
@@ -338,36 +358,64 @@ class ReservationRepository:
         session: Session,
         *,
         project_id: uuid.UUID,
-    ) -> list[tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]]:
+    ) -> list[
+        tuple[uuid.UUID, str, uuid.UUID, uuid.UUID, uuid.UUID, str, uuid.UUID, uuid.UUID]
+    ]:
         """Return REQUESTED work packages overlapping CONFIRMED reservations in space & UTC time.
 
-        Excludes REQUESTED packages on ARCHIVED work zones.
-        Each tuple is ``(wp_id, wp_zone_id, wp_act_id, res_id, res_zone_id, res_act_id)``.
+        Handles both DYNAMIC and STATIC zone references while excluding archived dynamic zones
+        and inactive static zones. Each tuple is
+        ``(wp_id, wp_mode, wp_zone_id, wp_act_id, res_id, res_mode, res_zone_id, res_act_id)``.
         """
         stmt = (
             select(
                 WorkPackage.id,
-                WorkPackage.work_zone_id,
+                WorkPackage.assigned_zone_mode,
+                func.coalesce(WorkPackage.work_zone_id, WorkPackage.static_zone_id),
                 WorkPackage.activity_type_id,
                 Reservation.id,
-                Reservation.work_zone_id,
+                Reservation.assigned_zone_mode,
+                func.coalesce(Reservation.work_zone_id, Reservation.static_zone_id),
                 Reservation.activity_type_id,
             )
-            .join(WorkZone, WorkPackage.work_zone_id == WorkZone.id)
+            .outerjoin(WorkZone, WorkPackage.work_zone_id == WorkZone.id)
+            .outerjoin(StaticZone, WorkPackage.static_zone_id == StaticZone.id)
             .join(Reservation, Reservation.project_id == WorkPackage.project_id)
             .where(
                 WorkPackage.project_id == project_id,
                 WorkPackage.status == "REQUESTED",
-                WorkZone.status != "ARCHIVED",
+                or_(
+                    WorkZone.status != "ARCHIVED",
+                    StaticZone.is_active.is_(True),
+                ),
                 Reservation.status == "CONFIRMED",
                 Reservation.start_at < WorkPackage.planned_end_at,
                 Reservation.end_at > WorkPackage.planned_start_at,
-                func.ST_Intersects(Reservation.reserved_geometry, WorkZone.geometry),
+                func.ST_Intersects(
+                    Reservation.reserved_geometry,
+                    func.coalesce(WorkZone.geometry, StaticZone.geometry),
+                ),
             )
             .order_by(WorkPackage.id.asc(), Reservation.id.asc())
         )
         rows = session.execute(stmt).all()
         return [
-            (row[0], row[1], row[2], row[3], row[4], row[5])
+            (row[0], str(row[1]), row[2], row[3], row[4], str(row[5]), row[6], row[7])
             for row in rows
         ]
+
+    def list_confirmed_work_package_ids_for_project(
+        self,
+        session: Session,
+        *,
+        project_id: uuid.UUID,
+    ) -> set[uuid.UUID]:
+        rows = session.scalars(
+            select(Reservation.work_package_id)
+            .where(
+                Reservation.project_id == project_id,
+                Reservation.status == "CONFIRMED",
+            )
+            .distinct()
+        ).all()
+        return set(rows)

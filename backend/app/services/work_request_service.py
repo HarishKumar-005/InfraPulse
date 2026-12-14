@@ -22,7 +22,6 @@ from app.models.project import Project
 from app.models.reservation import Reservation
 from app.models.user import User
 from app.models.work_package import WorkPackage
-from app.models.work_zone import WorkZone
 from app.repositories.activity_repository import ActivityRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.contractor_repository import ContractorRepository
@@ -31,6 +30,7 @@ from app.repositories.membership_repository import MembershipRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.reservation_repository import ReservationRepository
+from app.repositories.static_zone_repository import StaticZoneRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.work_package_repository import WorkPackageRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
@@ -54,10 +54,16 @@ from app.schemas.work_package import (
     WorkPackageRead,
     WorkPackageStatus,
     WorkPackageSubmissionResponse,
+    ZoneMode,
 )
 from app.services.activity_compatibility_service import ActivityCompatibilityService
 from app.services.authorization_service import AuthorizationService
 from app.services.dependency_service import DependencyService
+from app.services.zone_resolver_service import (
+    ResolvedZone,
+    ZoneResolverService,
+    coerce_zone_mode,
+)
 
 _NON_CANCELLABLE_PACKAGE_STATUSES: frozenset[str] = frozenset(
     {
@@ -109,6 +115,8 @@ class WorkRequestService:
         work_package_repo: WorkPackageRepository | None = None,
         reservation_repo: ReservationRepository | None = None,
         work_zone_repo: WorkZoneRepository | None = None,
+        static_zone_repo: StaticZoneRepository | None = None,
+        zone_resolver: ZoneResolverService | None = None,
         activity_repo: ActivityRepository | None = None,
         project_repo: ProjectRepository | None = None,
         contractor_repo: ContractorRepository | None = None,
@@ -123,6 +131,11 @@ class WorkRequestService:
         self._work_package_repo = work_package_repo or WorkPackageRepository()
         self._reservation_repo = reservation_repo or ReservationRepository()
         self._work_zone_repo = work_zone_repo or WorkZoneRepository()
+        self._static_zone_repo = static_zone_repo or StaticZoneRepository()
+        self._zone_resolver = zone_resolver or ZoneResolverService(
+            work_zone_repo=self._work_zone_repo,
+            static_zone_repo=self._static_zone_repo,
+        )
         self._activity_repo = activity_repo or ActivityRepository()
         self._project_repo = project_repo or ProjectRepository()
         self._contractor_repo = contractor_repo or ContractorRepository()
@@ -161,13 +174,17 @@ class WorkRequestService:
 
     @classmethod
     def to_work_package_dto(cls, wp: WorkPackage) -> WorkPackageRead:
+        effective_id = wp.effective_zone_id
         return WorkPackageRead(
             id=wp.id,
             project_id=wp.project_id,
             contractor_id=wp.contractor_id,
             contractor_name=wp.contractor.name,
-            work_zone_id=wp.work_zone_id,
-            work_zone_name=wp.work_zone.name,
+            assigned_zone_mode=coerce_zone_mode(wp.assigned_zone_mode),
+            zone_id=effective_id,
+            work_zone_id=effective_id,
+            work_zone_name=wp.effective_zone_name,
+            zone_code=wp.effective_zone_code,
             activity_type_id=wp.activity_type_id,
             activity_code=wp.activity_type.code,
             activity_name=wp.activity_type.name,
@@ -187,12 +204,16 @@ class WorkRequestService:
 
     @classmethod
     def to_reservation_dto(cls, res: Reservation) -> ReservationRead:
+        effective_id = res.effective_zone_id
         return ReservationRead(
             id=res.id,
             project_id=res.project_id,
             work_package_id=res.work_package_id,
-            work_zone_id=res.work_zone_id,
-            work_zone_name=res.work_zone.name,
+            assigned_zone_mode=coerce_zone_mode(res.assigned_zone_mode),
+            zone_id=effective_id,
+            work_zone_id=effective_id,
+            work_zone_name=res.effective_zone_name,
+            zone_code=res.effective_zone_code,
             activity_type_id=res.activity_type_id,
             activity_code=res.activity_type.code,
             activity_name=res.activity_type.name,
@@ -257,47 +278,33 @@ class WorkRequestService:
         self,
         session: Session,
         *,
-        project_id: uuid.UUID,
-        work_zone_id: uuid.UUID,
+        project: Project,
+        zone_id: uuid.UUID,
+        requested_zone_mode: ZoneMode | None,
         activity_type_id: uuid.UUID,
         planned_start_at: datetime,
         planned_end_at: datetime,
         for_update_zone: bool,
     ) -> tuple[
-        WorkZone,
+        ResolvedZone,
         bytes,
         ActivityType,
         list[ReservationConflictDetail],
         ConflictReasonCode | None,
     ]:
-        """Validate zone/activity and evaluate Day 9 3D conflicts without mutating state."""
-        zone_result = self._work_zone_repo.get_by_id_in_project(
+        """Validate active-mode zone/activity and evaluate Day 9 3D conflicts without mutating."""
+        resolved_zone = self._zone_resolver.resolve_for_new_allocation(
             session,
-            zone_id=work_zone_id,
-            project_id=project_id,
+            project=project,
+            zone_id=zone_id,
+            requested_zone_mode=requested_zone_mode,
             for_update=for_update_zone,
         )
-        if zone_result is None:
-            raise AppError(
-                code="WORK_ZONE_NOT_FOUND",
-                message="Work zone was not found in this project.",
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
-        zone, _ = zone_result
-        if zone.status != "ACTIVE":
-            raise AppError(
-                code="WORK_ZONE_NOT_ACTIVE",
-                message=(
-                    f"Work zone '{zone.name}' is '{zone.status}'; "
-                    "only ACTIVE work zones can be reserved."
-                ),
-                status_code=status.HTTP_409_CONFLICT,
-            )
 
         activity = self._activity_repo.get_activity_in_project_scope(
             session,
             activity_id=activity_type_id,
-            project_id=project_id,
+            project_id=project.id,
         )
         if activity is None:
             raise AppError(
@@ -312,11 +319,11 @@ class WorkRequestService:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             )
 
-        raw_geom_bytes = bytes(zone.geometry.data)
+        raw_geom_bytes = resolved_zone.geometry_raw_wkb
         query_geom = WKBElement(raw_geom_bytes, srid=4326)
         overlapping = self._reservation_repo.list_overlapping_confirmed_for_geometry(
             session,
-            project_id=project_id,
+            project_id=project.id,
             requested_geometry=query_geom,
             requested_start_at=planned_start_at,
             requested_end_at=planned_end_at,
@@ -326,7 +333,7 @@ class WorkRequestService:
         for existing in overlapping:
             resolution = self._compatibility_service.resolve_compatibility(
                 session,
-                project_id=project_id,
+                project_id=project.id,
                 activity_a_id=activity.id,
                 activity_b_id=existing.activity_type_id,
                 require_active_existing=False,
@@ -354,13 +361,17 @@ class WorkRequestService:
                     "failing closed."
                 )
 
+            existing_zone_id = existing.effective_zone_id
             conflicts.append(
                 ReservationConflictDetail(
                     reservation_id=existing.id,
                     work_package_id=existing.work_package_id,
                     work_package_title=existing.work_package.title,
-                    work_zone_id=existing.work_zone_id,
-                    work_zone_name=existing.work_zone.name,
+                    assigned_zone_mode=coerce_zone_mode(existing.assigned_zone_mode),
+                    zone_id=existing_zone_id,
+                    work_zone_id=existing_zone_id,
+                    work_zone_name=existing.effective_zone_name,
+                    zone_code=existing.effective_zone_code,
                     activity_type_id=existing.activity_type_id,
                     activity_code=existing.activity_type.code,
                     activity_name=existing.activity_type.name,
@@ -379,7 +390,7 @@ class WorkRequestService:
                 if any(c.reason_code == "ACTIVITY_INCOMPATIBILITY" for c in conflicts)
                 else "ACTIVITY_RULE_UNCONFIGURED"
             )
-        return zone, raw_geom_bytes, activity, conflicts, primary_reason
+        return resolved_zone, raw_geom_bytes, activity, conflicts, primary_reason
 
     def check_reservation_availability(
         self,
@@ -401,13 +412,14 @@ class WorkRequestService:
         )
         session.expire_all()
 
-        self._require_writable_project(session, auth.project_id)
+        project = self._require_writable_project(session, auth.project_id)
         self._require_active_supervisor_contractor(session, auth=auth)
 
         _, _, _, conflicts, primary_reason = self._evaluate_reservation_conflicts(
             session,
-            project_id=auth.project_id,
-            work_zone_id=payload.work_zone_id,
+            project=project,
+            zone_id=payload.resolved_zone_id,
+            requested_zone_mode=payload.zone_mode,
             activity_type_id=payload.activity_type_id,
             planned_start_at=payload.planned_start_at,
             planned_end_at=payload.planned_end_at,
@@ -442,7 +454,7 @@ class WorkRequestService:
         )
         session.expire_all()
 
-        self._require_writable_project(session, auth.project_id)
+        project = self._require_writable_project(session, auth.project_id)
         contractor_id = self._require_active_supervisor_contractor(session, auth=auth)
 
         resolved_engineer: User | None = None
@@ -457,8 +469,9 @@ class WorkRequestService:
         zone, raw_geom_bytes, activity, conflicts, primary_reason = (
             self._evaluate_reservation_conflicts(
                 session,
-                project_id=auth.project_id,
-                work_zone_id=payload.work_zone_id,
+                project=project,
+                zone_id=payload.resolved_zone_id,
+                requested_zone_mode=payload.zone_mode,
                 activity_type_id=payload.activity_type_id,
                 planned_start_at=payload.planned_start_at,
                 planned_end_at=payload.planned_end_at,
@@ -471,7 +484,9 @@ class WorkRequestService:
                 session,
                 project_id=auth.project_id,
                 contractor_id=contractor_id,
-                work_zone_id=zone.id,
+                assigned_zone_mode=zone.zone_mode,
+                work_zone_id=zone.zone_id if zone.zone_mode == "DYNAMIC" else None,
+                static_zone_id=zone.zone_id if zone.zone_mode == "STATIC" else None,
                 activity_type_id=activity.id,
                 assigned_engineer_id=(
                     resolved_engineer.id if resolved_engineer is not None else None
@@ -488,7 +503,9 @@ class WorkRequestService:
                 session,
                 project_id=auth.project_id,
                 work_package_id=work_package.id,
-                work_zone_id=zone.id,
+                assigned_zone_mode=zone.zone_mode,
+                work_zone_id=zone.zone_id if zone.zone_mode == "DYNAMIC" else None,
+                static_zone_id=zone.zone_id if zone.zone_mode == "STATIC" else None,
                 activity_type_id=activity.id,
                 reserved_geometry=snapshot_geom,
                 start_at=payload.planned_start_at,
@@ -507,7 +524,9 @@ class WorkRequestService:
                 details={
                     "title": work_package.title,
                     "contractor_id": str(contractor_id),
-                    "work_zone_id": str(zone.id),
+                    "assigned_zone_mode": zone.zone_mode,
+                    "work_zone_id": str(zone.zone_id),
+                    "zone_code": zone.zone_code,
                     "activity_type_id": str(activity.id),
                     "activity_code": activity.code,
                     "assigned_engineer_id": (
@@ -534,7 +553,9 @@ class WorkRequestService:
                 details={
                     "work_package_id": str(work_package.id),
                     "contractor_id": str(contractor_id),
-                    "work_zone_id": str(zone.id),
+                    "assigned_zone_mode": zone.zone_mode,
+                    "work_zone_id": str(zone.zone_id),
+                    "zone_code": zone.zone_code,
                     "activity_type_id": str(activity.id),
                     "activity_code": activity.code,
                     "start_at": payload.planned_start_at.isoformat(),
@@ -578,7 +599,9 @@ class WorkRequestService:
             session,
             project_id=auth.project_id,
             contractor_id=contractor_id,
-            work_zone_id=zone.id,
+            assigned_zone_mode=zone.zone_mode,
+            work_zone_id=zone.zone_id if zone.zone_mode == "DYNAMIC" else None,
+            static_zone_id=zone.zone_id if zone.zone_mode == "STATIC" else None,
             activity_type_id=activity.id,
             assigned_engineer_id=(
                 resolved_engineer.id if resolved_engineer is not None else None
@@ -602,7 +625,9 @@ class WorkRequestService:
             details={
                 "title": work_package.title,
                 "contractor_id": str(contractor_id),
-                "work_zone_id": str(zone.id),
+                "assigned_zone_mode": zone.zone_mode,
+                "work_zone_id": str(zone.zone_id),
+                "zone_code": zone.zone_code,
                 "activity_type_id": str(activity.id),
                 "activity_code": activity.code,
                 "assigned_engineer_id": (
@@ -630,7 +655,9 @@ class WorkRequestService:
             request_id=request_id,
             details={
                 "contractor_id": str(contractor_id),
-                "work_zone_id": str(zone.id),
+                "assigned_zone_mode": zone.zone_mode,
+                "work_zone_id": str(zone.zone_id),
+                "zone_code": zone.zone_code,
                 "activity_type_id": str(activity.id),
                 "activity_code": activity.code,
                 "requested_start_at": payload.planned_start_at.isoformat(),
@@ -870,7 +897,8 @@ class WorkRequestService:
                 "reservation_id": str(reservation.id),
                 "work_package_id": str(wp.id),
                 "contractor_id": str(wp.contractor_id),
-                "work_zone_id": str(reservation.work_zone_id),
+                "assigned_zone_mode": reservation.assigned_zone_mode,
+                "work_zone_id": str(reservation.effective_zone_id),
                 "previous_work_package_status": previous_wp_status,
                 "new_work_package_status": "CANCELLED",
                 "reason": payload.reason,

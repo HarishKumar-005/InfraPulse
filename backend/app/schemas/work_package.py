@@ -32,6 +32,7 @@ WorkPackageStatus = Literal[
 ReservationStatus = Literal["CONFIRMED", "CANCELLED"]
 ConflictOutcome = Literal["CLEAR", "BLOCKED"]
 ConflictReasonCode = Literal["ACTIVITY_INCOMPATIBILITY", "ACTIVITY_RULE_UNCONFIGURED"]
+ZoneMode = Literal["DYNAMIC", "STATIC"]
 
 
 def _require_timezone_aware_utc(value: datetime) -> datetime:
@@ -54,11 +55,19 @@ class WorkPackageCreateRequest(BaseModel):
         validation_alias=AliasChoices("title", "package_title"),
     )
     description: str | None = Field(default=None, max_length=2000)
-    work_zone_id: uuid.UUID
+    work_zone_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None
+    zone_mode: ZoneMode | None = None
     activity_type_id: uuid.UUID
     assigned_engineer_id: uuid.UUID | None = None
     planned_start_at: UtcDatetime
     planned_end_at: UtcDatetime
+
+    @property
+    def resolved_zone_id(self) -> uuid.UUID:
+        target = self.zone_id or self.work_zone_id
+        assert target is not None
+        return target
 
     @field_validator("title")
     @classmethod
@@ -77,7 +86,15 @@ class WorkPackageCreateRequest(BaseModel):
         return stripped if stripped else None
 
     @model_validator(mode="after")
-    def _validate_window(self) -> WorkPackageCreateRequest:
+    def _validate_window_and_zone_ref(self) -> WorkPackageCreateRequest:
+        if self.zone_id is None and self.work_zone_id is None:
+            raise ValueError("Either 'zone_id' (preferred) or 'work_zone_id' is required.")
+        if (
+            self.zone_id is not None
+            and self.work_zone_id is not None
+            and self.zone_id != self.work_zone_id
+        ):
+            raise ValueError("'zone_id' and 'work_zone_id' must match when both are provided.")
         if self.planned_start_at >= self.planned_end_at:
             raise ValueError("planned_start_at must be strictly earlier than planned_end_at.")
         return self
@@ -90,8 +107,11 @@ class WorkPackageRead(BaseModel):
     project_id: uuid.UUID
     contractor_id: uuid.UUID
     contractor_name: str
+    assigned_zone_mode: ZoneMode = "DYNAMIC"
+    zone_id: uuid.UUID
     work_zone_id: uuid.UUID
     work_zone_name: str
+    zone_code: str | None = None
     activity_type_id: uuid.UUID
     activity_code: str
     activity_name: str
@@ -122,8 +142,11 @@ class ReservationRead(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
     work_package_id: uuid.UUID
+    assigned_zone_mode: ZoneMode = "DYNAMIC"
+    zone_id: uuid.UUID
     work_zone_id: uuid.UUID
     work_zone_name: str
+    zone_code: str | None = None
     activity_type_id: uuid.UUID
     activity_code: str
     activity_name: str
@@ -151,8 +174,11 @@ class ReservationConflictDetail(BaseModel):
     reservation_id: uuid.UUID
     work_package_id: uuid.UUID
     work_package_title: str
+    assigned_zone_mode: ZoneMode = "DYNAMIC"
+    zone_id: uuid.UUID
     work_zone_id: uuid.UUID
     work_zone_name: str
+    zone_code: str | None = None
     activity_type_id: uuid.UUID
     activity_code: str
     activity_name: str
@@ -184,14 +210,30 @@ class ReservationCheckRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    work_zone_id: uuid.UUID
+    work_zone_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None
+    zone_mode: ZoneMode | None = None
     activity_type_id: uuid.UUID
     assigned_engineer_id: uuid.UUID | None = None
     planned_start_at: UtcDatetime
     planned_end_at: UtcDatetime
 
+    @property
+    def resolved_zone_id(self) -> uuid.UUID:
+        target = self.zone_id or self.work_zone_id
+        assert target is not None
+        return target
+
     @model_validator(mode="after")
-    def _validate_window(self) -> ReservationCheckRequest:
+    def _validate_window_and_zone_ref(self) -> ReservationCheckRequest:
+        if self.zone_id is None and self.work_zone_id is None:
+            raise ValueError("Either 'zone_id' (preferred) or 'work_zone_id' is required.")
+        if (
+            self.zone_id is not None
+            and self.work_zone_id is not None
+            and self.zone_id != self.work_zone_id
+        ):
+            raise ValueError("'zone_id' and 'work_zone_id' must match when both are provided.")
         if self.planned_start_at >= self.planned_end_at:
             raise ValueError("planned_start_at must be strictly earlier than planned_end_at.")
         return self

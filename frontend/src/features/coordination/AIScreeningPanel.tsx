@@ -72,13 +72,28 @@ function outcomeBadge(outcome: VisualAssessmentOutcome): {
     case 'INSUFFICIENT_EVIDENCE':
       return {
         label: 'INSUFFICIENT_EVIDENCE',
-        classes: 'border-caution-amber-700 bg-caution-amber-100 text-graphite-900',
+        classes: 'border-dashed border-caution-amber-700 bg-drafting-0 text-graphite-900',
       }
     case 'NOT_VISUALLY_VERIFIABLE':
       return {
         label: 'NOT_VISUALLY_VERIFIABLE',
         classes: 'border-line-300 bg-survey-50 text-graphite-700',
       }
+  }
+}
+
+function outcomeMeaningHint(outcome: VisualAssessmentOutcome): string {
+  switch (outcome) {
+    case 'VISIBLY_SATISFIED':
+      return 'Required visual condition appears observable and visibly satisfied; hidden/measured properties still require inspector check.'
+    case 'VISIBLE_ISSUE':
+      return 'Specific visible concern conflicts with the criterion; confirm directly against the original photograph.'
+    case 'INCONCLUSIVE':
+      return 'Relevant visual context is present, but visual ambiguity prevents reliable screening — inspect original photo closely.'
+    case 'INSUFFICIENT_EVIDENCE':
+      return 'Detail is missing, obstructed, backfilled/concealed, or cropped out; does not prove underlying construction is defective.'
+    case 'NOT_VISUALLY_VERIFIABLE':
+      return 'Cannot be verified from photography; requires field instrument readings, documents, or system checks.'
   }
 }
 
@@ -558,7 +573,11 @@ export function AIScreeningPanel({
               {activeFinding.status === 'COMPLETED' && (
                 <div>
                   <h4 className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
-                    Visual Criterion Findings
+                    Visual Criterion Findings ({activeFinding.criterion_findings.length}{' '}
+                    {activeFinding.criterion_findings.length === 1
+                      ? 'independent check'
+                      : 'separate checks — evaluated independently'}
+                    )
                   </h4>
                   {activeFinding.criterion_findings.length === 0 ? (
                     <p className="mt-1 text-[12.5px] text-graphite-700">
@@ -597,11 +616,21 @@ export function AIScreeningPanel({
                               </Badge>
                             </div>
 
-                            {spec?.description && (
+                            {spec?.description ? (
                               <p className="mt-1 text-[12px] text-graphite-700">
                                 {spec.description}
                               </p>
+                            ) : (
+                              <p className="mt-1 text-[11.5px] text-graphite-700">
+                                Historical criterion record (policy{' '}
+                                {activeFinding.policy_version ?? 'earlier version'}) preserved
+                                read-only for audit traceability.
+                              </p>
                             )}
+
+                            <p className="mt-1 text-[11.5px] font-medium text-graphite-900">
+                              {outcomeMeaningHint(finding.outcome)}
+                            </p>
 
                             {(finding.confidence !== null || probEntries.length > 0) && (
                               <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 tabular-nums-mono text-[11.5px] text-graphite-700">

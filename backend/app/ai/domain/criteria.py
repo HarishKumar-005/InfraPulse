@@ -16,7 +16,8 @@ from app.ai.domain.vocabulary import (
     VisualAssessmentOutcome,
 )
 
-DEFAULT_CRITERION_POLICY_VERSION = "2026-12-v1"
+DEFAULT_CRITERION_POLICY_VERSION = "2026-12-v2"
+LEGACY_CRITERION_POLICY_VERSIONS: frozenset[str] = frozenset({"2026-12-v1", "2026-12-v2"})
 _CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_]{1,63}$")
 _CRITERION_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{2,127}$")
 
@@ -47,7 +48,7 @@ class InspectionCriterion(BaseModel):
         min_length=1,
         max_length=64,
     )
-    criterion_version: str = Field(default="1.0", min_length=1, max_length=32)
+    criterion_version: str = Field(default="2.0", min_length=1, max_length=32)
 
     @field_validator("criterion_id")
     @classmethod
@@ -170,8 +171,8 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         criterion_id="ROAD_CUTTING.TRENCH_MARKOUT.CORRIDOR_MARKINGS_VISIBLE",
         name="Visible Pre-Cut Corridor Markout",
         description=(
-            "Painted or chalked trench alignment markings, utility clearance indicators, "
-            "and baseline pavement edges are visible prior to cutting."
+            "Painted or chalked trench alignment markings and pre-cut utility clearance "
+            "indicators are visibly marked along the planned corridor before cutting."
         ),
         activity_code="ROAD_CUTTING",
         requirement_code="TRENCH_MARKOUT",
@@ -179,16 +180,17 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Check for clear painted/chalked cut boundaries and intact baseline pavement edges "
-            "along the corridor view."
+            "Assess only whether cut-boundary alignment markings are visible on the pavement "
+            "before excavation. Return INSUFFICIENT_EVIDENCE if the pavement surface is occluded "
+            "or cropped."
         ),
     ),
     InspectionCriterion(
-        criterion_id="ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_SHORING",
-        name="Visible Excavation Barriers & Shoring Safety",
+        criterion_id="ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        name="Visible Perimeter Barriers & Cones",
         description=(
-            "Active pedestrian/traffic perimeter barriers, visible trench wall shoring or "
-            "benching, and spoil-pile setback away from the trench edge are observable."
+            "Temporary safety barricades, rigid fencing, or traffic cones visibly separate "
+            "adjacent pedestrian walkways and live traffic lanes from the open excavation."
         ),
         activity_code="ROAD_CUTTING",
         requirement_code="ACTIVE_EXCAVATION_SAFETY",
@@ -196,16 +198,70 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Assess whether safety barricades/fencing surround the excavation, trench walls "
-            "show shoring or benching where needed, and excavated spoil is visibly set back."
+            "Assess ONLY visible perimeter barriers, fencing, or cones separating pedestrians and "
+            "vehicles from the open cut. Do not assess trench shoring or spoil setback here. "
+            "Return INSUFFICIENT_EVIDENCE if tight framing crops out the excavation perimeter."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        name="Visible Trench Wall Shoring or Benching",
+        description=(
+            "Trench box shields, shoring panels with cross-struts, or stepped/benched side walls "
+            "are visibly installed inside the open excavation."
+        ),
+        activity_code="ROAD_CUTTING",
+        requirement_code="ACTIVE_EXCAVATION_SAFETY",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Assess ONLY visible support inside the excavation walls (trench box, shoring "
+            "panels, struts, or benching). Do not infer engineered load adequacy or certify "
+            "safety compliance. Return INSUFFICIENT_EVIDENCE if trench walls are out of frame."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        name="Visible Excavated Spoil Edge Placement",
+        description=(
+            "Excavated soil or rubble spoil piles are visibly kept away from the immediate "
+            "unsupported rim of the open trench."
+        ),
+        activity_code="ROAD_CUTTING",
+        requirement_code="ACTIVE_EXCAVATION_SAFETY",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Flag VISIBLE_ISSUE only when loose spoil visibly sits directly on or overhangs the "
+            "trench lip. Do not estimate exact setback distance in meters without scale; return "
+            "INSUFFICIENT_EVIDENCE if the trench rim is cropped out."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+        name="Visible Excavation Hazard Signage or Caution Tape",
+        description=(
+            "High-visibility excavation warning signs, caution tape, or hazard boards are "
+            "visibly displayed along the active work zone."
+        ),
+        activity_code="ROAD_CUTTING",
+        requirement_code="ACTIVE_EXCAVATION_SAFETY",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Assess only whether hazard signs or caution tape are visible in the wider work-zone "
+            "view. Return INSUFFICIENT_EVIDENCE on close-up frames that crop out work-zone edges."
         ),
     ),
     InspectionCriterion(
         criterion_id="ROAD_CUTTING.TRENCH_COMPLETION.SIDEWALLS_AND_SUBGRADE",
         name="Visible Trench Sidewalls & Cleared Subgrade",
         description=(
-            "Excavated trench shows clean vertical sidewalls and a cleared subgrade floor "
-            "ready for bedding placement."
+            "Excavated trench shows stable visible sidewalls without sloughing and a cleared "
+            "subgrade floor free of loose rubble or pooled water."
         ),
         activity_code="ROAD_CUTTING",
         requirement_code="TRENCH_COMPLETION",
@@ -213,8 +269,8 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Inspect trench walls for visible collapse/sloughing and verify the trench floor "
-            "appears cleared of loose rubble or standing water."
+            "Inspect open trench walls and floor only. Return INSUFFICIENT_EVIDENCE if the trench "
+            "bottom is hidden or backfilled."
         ),
     ),
     InspectionCriterion(
@@ -237,10 +293,10 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
     # --- UNDERGROUND_CABLE_INSTALLATION (seeded in migration f9273ecd87a9) ---
     InspectionCriterion(
         criterion_id="UNDERGROUND_CABLE_INSTALLATION.TRENCH_BEDDING.BEDDING_COVERAGE",
-        name="Visible Sand & Bedding Layer",
+        name="Visible Sand & Fine Bedding Layer",
         description=(
-            "Uniform sand or fine aggregate bedding layer is visibly placed across the "
-            "trench floor without obvious sharp rocks or standing water."
+            "A continuous, uniform sand or fine granular bedding layer is visibly spread across "
+            "the open trench floor without protruding rocks or pooled water."
         ),
         activity_code="UNDERGROUND_CABLE_INSTALLATION",
         requirement_code="TRENCH_BEDDING",
@@ -248,8 +304,9 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Check that the open trench bottom has an even sand/aggregate bedding layer "
-            "and no protruding sharp stones or pooled water."
+            "Check that the open trench bottom displays an even fine bedding layer prior to "
+            "conduit lay. If the trench is already backfilled or occluded, return "
+            "INSUFFICIENT_EVIDENCE rather than VISIBLE_ISSUE."
         ),
     ),
     InspectionCriterion(
@@ -269,11 +326,11 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         ),
     ),
     InspectionCriterion(
-        criterion_id="UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.ALIGNMENT_AND_COUPLERS",
-        name="Visible Conduit Alignment & Couplers",
+        criterion_id="UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.CONDUIT_ARRANGEMENT",
+        name="Visible Conduit Alignment, Spacers & Couplers",
         description=(
-            "Utility conduits, spacers, joint couplers, and seated cables are visibly "
-            "aligned along the trench span prior to cover backfill."
+            "Utility conduits, separation spacers, and joint couplers are visibly aligned and "
+            "seated along the open trench span prior to cover backfill."
         ),
         activity_code="UNDERGROUND_CABLE_INSTALLATION",
         requirement_code="CONDUIT_PLACEMENT",
@@ -281,16 +338,33 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Inspect visible conduit runs for alignment, connected couplers, spacers, and "
-            "absence of obvious kinks or crushed sections."
+            "Assess ONLY visible conduit alignment, spacing, and coupler seating inside an open "
+            "trench. If conduits are concealed by backfill, return INSUFFICIENT_EVIDENCE."
         ),
     ),
     InspectionCriterion(
-        criterion_id="UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_CONTINUITY",
+        criterion_id="UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.CONDUIT_PHYSICAL_CONDITION",
+        name="Visible Conduit Structural Condition",
+        description=(
+            "Exposed conduits appear free of visible kinks, crushing, cracks, or wall breaches "
+            "prior to backfilling."
+        ),
+        activity_code="UNDERGROUND_CABLE_INSTALLATION",
+        requirement_code="CONDUIT_PLACEMENT",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Inspect exposed pipe/conduit walls for obvious kinks, splits, or crushed sections. "
+            "If conduits are concealed by backfill or out of frame, return INSUFFICIENT_EVIDENCE."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_VISIBILITY_AND_CONTINUITY",
         name="Visible Buried Warning Tape Layer",
         description=(
-            "Continuous high-visibility underground utility warning tape is visibly "
-            "installed above the protected conduit alignment."
+            "Continuous high-visibility underground utility warning tape is visibly positioned "
+            "above or along the conduit alignment in an unobstructed open trench."
         ),
         activity_code="UNDERGROUND_CABLE_INSTALLATION",
         requirement_code="WARNING_TAPE_LAYER",
@@ -298,17 +372,19 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Confirm continuous high-visibility warning tape is visible over the backfill "
-            "cover layer along the trench corridor."
+            "Distinguish three conditions strictly: (1) warning tape visibly laid along open "
+            "conduits -> VISIBLY_SATISFIED; (2) open, unobstructed trench showing uncovered "
+            "conduits with no warning tape -> VISIBLE_ISSUE; (3) trench already backfilled/closed "
+            "so buried components are hidden -> INSUFFICIENT_EVIDENCE (never VISIBLE_ISSUE)."
         ),
     ),
     # --- ROAD_RESTORATION (seeded in d0cbec7f6c49 & enriched in f9273ecd87a9) ---
     InspectionCriterion(
         criterion_id="ROAD_RESTORATION.BEFORE_RESTORATION.PREPARED_BOUNDARY",
-        name="Visible Pre-Restoration Surface & Boundary Prep",
+        name="Visible Pre-Restoration Saw-Cut & Tie-In Edges",
         description=(
-            "Prepared work-area boundary and curb/pavement tie-in edges are visibly clean "
-            "and ready prior to paving or concrete restoration."
+            "Prepared work-area perimeter shows clean cut-back edges or curb tie-ins ready "
+            "to receive wearing-course paving or concrete restoration."
         ),
         activity_code="ROAD_RESTORATION",
         requirement_code="BEFORE_RESTORATION",
@@ -316,8 +392,25 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Verify clean saw-cut tie-in edges and prepared base boundary before asphalt or "
-            "concrete placement."
+            "Assess visible boundary preparation only. If the perimeter is occluded or out of "
+            "frame, return INSUFFICIENT_EVIDENCE."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_RESTORATION.BEFORE_RESTORATION.CLEAN_BASE_SURFACE",
+        name="Visible Pre-Restoration Base Readiness",
+        description=(
+            "Exposed restoration base or tack-coat area appears swept clear of loose mud, "
+            "standing water, and construction debris prior to paving."
+        ),
+        activity_code="ROAD_RESTORATION",
+        requirement_code="BEFORE_RESTORATION",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Inspect visible base cleanliness and tack/aggregate readiness only; never infer "
+            "compaction percentage or moisture content from a photograph."
         ),
     ),
     InspectionCriterion(
@@ -336,11 +429,11 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         ),
     ),
     InspectionCriterion(
-        criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_FINISH_AND_JOINTS",
-        name="Visible Restored Surface Finish & Joint Sealing",
+        criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        name="Visible Completed Surface Coverage",
         description=(
-            "Restored asphalt or concrete surface patch appears flush with adjacent roadway, "
-            "with sealed perimeter joints and no obvious cracking, raveling, or voids."
+            "The full restored carriageway width or trench patch shows a continuous laid "
+            "wearing course without unfinished lanes or exposed aggregate sub-base."
         ),
         activity_code="ROAD_RESTORATION",
         requirement_code="COMPLETED_SURFACE",
@@ -348,8 +441,44 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Assess surface uniformity, flushness with surrounding pavement, sealed perimeter "
-            "joints, and absence of visible surface defects."
+            "Check ONLY whether paving/restoration coverage appears finished across the "
+            "work area (flag partial/half-paved lanes or exposed sub-base as VISIBLE_ISSUE). "
+            "Return INSUFFICIENT_EVIDENCE if equipment, trees, or framing block the roadway."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        name="Visible Surface Absence of Potholes & Cracks",
+        description=(
+            "Restored asphalt or concrete wearing surface appears intact without visible "
+            "potholes, missing pavement, alligator cracking, or severe raveling."
+        ),
+        activity_code="ROAD_RESTORATION",
+        requirement_code="COMPLETED_SURFACE",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Assess ONLY visible surface defects (potholes, voids, cracking, raveling). "
+            "Do not claim asphalt thickness, mix grade, or structural performance. Return "
+            "INSUFFICIENT_EVIDENCE if the carriageway surface is occluded or distant."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+        name="Visible Edge Flushness & Joint Sealing",
+        description=(
+            "Visible restoration tie-in edges appear flush with surrounding pavement and free "
+            "of unsealed gaps or abrupt drop-offs."
+        ),
+        activity_code="ROAD_RESTORATION",
+        requirement_code="COMPLETED_SURFACE",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Assess tie-in edges and joints only when clearly visible in frame. If joints are "
+            "outside the close-up view or obstructed, return INSUFFICIENT_EVIDENCE."
         ),
     ),
     InspectionCriterion(
@@ -369,11 +498,11 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         ),
     ),
     InspectionCriterion(
-        criterion_id="ROAD_RESTORATION.FINAL_WIDE_VIEW.CORRIDOR_REINSTATEMENT",
-        name="Visible Corridor Reinstatement & Site Clearance",
+        criterion_id="ROAD_RESTORATION.FINAL_WIDE_VIEW.CORRIDOR_SURFACE_CONTINUITY",
+        name="Visible Wide-View Roadway Continuity & Markings",
         description=(
-            "Full work-zone corridor appears swept clean of debris and temporary spoils, "
-            "with restored roadway continuity and lane markings where applicable."
+            "Wide-angle corridor view shows restored surface continuity and lane or edge "
+            "markings where applicable."
         ),
         activity_code="ROAD_RESTORATION",
         requirement_code="FINAL_WIDE_VIEW",
@@ -381,8 +510,25 @@ _BASELINE_CRITERIA: tuple[InspectionCriterion, ...] = (
         required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
         permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
         inspection_guidance=(
-            "Check wide-angle scene for cleared construction debris, reinstated roadway "
-            "continuity, and restored surface markings."
+            "Assess wide-angle roadway continuity only; return INSUFFICIENT_EVIDENCE if "
+            "foreground obstacles hide the corridor."
+        ),
+    ),
+    InspectionCriterion(
+        criterion_id="ROAD_RESTORATION.FINAL_WIDE_VIEW.CORRIDOR_EQUIPMENT_CLEARANCE",
+        name="Visible Work-Zone Equipment & Debris Clearance",
+        description=(
+            "Restored corridor appears cleared of active paving machinery, spoil heaps, "
+            "rubble, and temporary traffic barricades."
+        ),
+        activity_code="ROAD_RESTORATION",
+        requirement_code="FINAL_WIDE_VIEW",
+        verification_method=VerificationMethod.VISUAL,
+        required_evidence_type=RequiredEvidenceKind.PHOTOGRAPH,
+        permitted_outcomes=DEFAULT_VISUAL_PERMITTED_OUTCOMES,
+        inspection_guidance=(
+            "Flag VISIBLE_ISSUE when paving machinery, tools, or loose spoils still occupy "
+            "the completed lane."
         ),
     ),
 )

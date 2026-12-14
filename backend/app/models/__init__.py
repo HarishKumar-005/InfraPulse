@@ -18,6 +18,7 @@ from app.models.project_contractor import ProjectContractor
 from app.models.project_invitation import ProjectInvitation
 from app.models.reservation import Reservation
 from app.models.role import Role
+from app.models.static_zone import StaticZone
 from app.models.task_dependency import TaskDependency
 from app.models.user import User
 from app.models.user_platform_role import UserPlatformRole
@@ -43,6 +44,7 @@ __all__ = [
     "ProjectInvitation",
     "Reservation",
     "Role",
+    "StaticZone",
     "TaskDependency",
     "User",
     "UserPlatformRole",

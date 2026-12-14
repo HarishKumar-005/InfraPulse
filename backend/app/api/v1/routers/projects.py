@@ -21,6 +21,10 @@ from app.schemas.project import (
     ProjectListResponse,
     ProjectStatus,
     ProjectUpdateRequest,
+    ProjectZoneMode,
+    ZoneModeSwitchRequest,
+    ZoneModeSwitchResponse,
+    ZoneModeSwitchValidationResponse,
 )
 from app.services.project_service import ProjectService
 
@@ -104,3 +108,49 @@ def archive_project(
     request_id: Annotated[str | None, Depends(get_request_id)],
 ) -> ProjectDetailResponse:
     return service.archive_project(db, auth=auth, request_id=request_id)
+
+
+@router.get(
+    "/{project_id}/zone-mode/validate",
+    response_model=ZoneModeSwitchValidationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Validate switching a project between DYNAMIC and STATIC zone modes",
+)
+def validate_project_zone_mode_switch(
+    target_mode: Annotated[ProjectZoneMode, Query()],
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.PROJECT_MANAGE)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[ProjectService, Depends(get_project_service)],
+) -> ZoneModeSwitchValidationResponse:
+    return service.validate_zone_mode_switch(
+        db,
+        auth=auth,
+        target_mode=target_mode,
+    )
+
+
+@router.patch(
+    "/{project_id}/zone-mode",
+    response_model=ZoneModeSwitchResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Switch project zone-management mode (DYNAMIC <-> STATIC) preserving both datasets",
+)
+def switch_project_zone_mode(
+    payload: ZoneModeSwitchRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_permission(Permission.PROJECT_MANAGE)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[ProjectService, Depends(get_project_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> ZoneModeSwitchResponse:
+    return service.switch_zone_mode(
+        db,
+        auth=auth,
+        payload=payload,
+        request_id=request_id,
+    )

@@ -14,13 +14,14 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.activity_type import ActivityType
     from app.models.project import Project
+    from app.models.static_zone import StaticZone
     from app.models.user import User
     from app.models.work_package import WorkPackage
     from app.models.work_zone import WorkZone
 
 
 class Reservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Confirmed or cancelled spatial-temporal allocation of a work zone.
+    """Confirmed or cancelled spatial-temporal allocation of a work or static zone.
 
     Mapping to WorkPackage.status:
     - ``CONFIRMED`` represents an active slot allocation evaluated in 3D conflict checks
@@ -36,6 +37,17 @@ class Reservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "status IN ('CONFIRMED', 'CANCELLED')",
             name="valid_reservation_status",
+        ),
+        CheckConstraint(
+            "assigned_zone_mode IN ('DYNAMIC', 'STATIC')",
+            name="valid_reservation_assigned_zone_mode",
+        ),
+        CheckConstraint(
+            "(assigned_zone_mode = 'DYNAMIC' AND work_zone_id IS NOT NULL "
+            "AND static_zone_id IS NULL) "
+            "OR (assigned_zone_mode = 'STATIC' AND static_zone_id IS NOT NULL "
+            "AND work_zone_id IS NULL)",
+            name="exclusive_reservation_zone_reference",
         ),
         CheckConstraint(
             "NOT ST_IsEmpty(reserved_geometry)",
@@ -56,6 +68,7 @@ class Reservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Index("ix_reservations_project_id", "project_id"),
         Index("ix_reservations_work_package_id", "work_package_id"),
         Index("ix_reservations_work_zone_id", "work_zone_id"),
+        Index("ix_reservations_static_zone_id", "static_zone_id"),
         Index("ix_reservations_activity_type_id", "activity_type_id"),
         Index("ix_reservations_status", "status"),
         Index(
@@ -82,10 +95,21 @@ class Reservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("work_packages.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    work_zone_id: Mapped[uuid.UUID] = mapped_column(
+    assigned_zone_mode: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="DYNAMIC",
+        server_default="DYNAMIC",
+    )
+    work_zone_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("work_zones.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    static_zone_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("static_zones.id", ondelete="RESTRICT"),
+        nullable=True,
     )
     activity_type_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -118,6 +142,29 @@ class Reservation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     project: Mapped[Project] = relationship()
     work_package: Mapped[WorkPackage] = relationship(back_populates="reservations")
-    work_zone: Mapped[WorkZone] = relationship(back_populates="reservations")
+    work_zone: Mapped[WorkZone | None] = relationship(back_populates="reservations")
+    static_zone: Mapped[StaticZone | None] = relationship(back_populates="reservations")
     activity_type: Mapped[ActivityType] = relationship()
     creator: Mapped[User] = relationship(foreign_keys=[created_by])
+
+    @property
+    def effective_zone_id(self) -> uuid.UUID:
+        if self.assigned_zone_mode == "STATIC":
+            if self.static_zone_id is None:
+                raise ValueError("Reservation in STATIC mode is missing static_zone_id.")
+            return self.static_zone_id
+        if self.work_zone_id is None:
+            raise ValueError("Reservation in DYNAMIC mode is missing work_zone_id.")
+        return self.work_zone_id
+
+    @property
+    def effective_zone_name(self) -> str:
+        if self.assigned_zone_mode == "STATIC":
+            return self.static_zone.name if self.static_zone is not None else "Unknown static zone"
+        return self.work_zone.name if self.work_zone is not None else "Unknown work zone"
+
+    @property
+    def effective_zone_code(self) -> str | None:
+        if self.assigned_zone_mode == "STATIC" and self.static_zone is not None:
+            return self.static_zone.zone_code
+        return None

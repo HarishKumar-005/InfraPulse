@@ -14,6 +14,7 @@ import {
 } from '../../components/ui/Primitives'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/ToastProvider'
+import { ProjectZoneModeControl } from '../../components/zones/ProjectZoneModeControl'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectDetailResponse } from '../../types/project'
@@ -419,6 +420,9 @@ export function ProjectDetailPage() {
             <Badge className="border border-line-300 bg-drafting-0 tabular-nums-mono text-graphite-700">
               {project.my_role_code}
             </Badge>
+            <Badge className="border border-survey-blue-700/40 bg-survey-blue-100 tabular-nums-mono text-survey-blue-700">
+              ZONE MODE: {project.zone_mode ?? 'DYNAMIC'}
+            </Badge>
           </div>
           <h1 id="project-detail-heading" className="mt-1 text-graphite-900">
             {project.name}
@@ -526,6 +530,12 @@ export function ProjectDetailPage() {
               </div>
             )}
             <div>
+              <dt className="text-[12px] font-semibold text-graphite-700">Zone Management Mode</dt>
+              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
+                {project.zone_mode ?? 'DYNAMIC'}
+              </dd>
+            </div>
+            <div>
               <dt className="text-[12px] font-semibold text-graphite-700">Created (IST)</dt>
               <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
                 {formatAppDateTime(project.created_at)}
@@ -541,16 +551,42 @@ export function ProjectDetailPage() {
         </Card>
 
         {canManageProject && project.status === 'ACTIVE' && (
-          <EditProjectForm
-            key={`${project.id}-${project.updated_at}`}
-            project={project}
-            onSaved={(updated) => {
-              queryClient.setQueryData(['project', projectId], updated)
-              void queryClient.invalidateQueries({ queryKey: ['projects'] })
-              setStatusMessage(`Updated metadata for project '${updated.name}'.`)
-            }}
-            onRequestArchive={() => setArchiveConfirmOpen(true)}
-          />
+          <div className="space-y-4">
+            <Card className="border border-line-300 bg-drafting-0 p-6">
+              <div className="border-b border-line-200 pb-3">
+                <h2 className="text-graphite-900">Zone Management Mode</h2>
+                <p className="mt-0.5 text-[13px] text-graphite-700">
+                  Switch between editable Dynamic Zones and fixed Static Zones. Both datasets and
+                  historical assignments remain preserved across switches.
+                </p>
+              </div>
+              <div className="mt-4">
+                <ProjectZoneModeControl
+                  projectId={project.id}
+                  projectName={project.name}
+                  currentMode={project.zone_mode ?? 'DYNAMIC'}
+                  canManage={canManageProject}
+                  isProjectActive={project.status === 'ACTIVE'}
+                  onModeSwitched={(res) => {
+                    setStatusMessage(
+                      `Switched zone management mode from ${res.previous_mode} to ${res.current_mode}.`,
+                    )
+                  }}
+                />
+              </div>
+            </Card>
+
+            <EditProjectForm
+              key={`${project.id}-${project.updated_at}`}
+              project={project}
+              onSaved={(updated) => {
+                queryClient.setQueryData(['project', projectId], updated)
+                void queryClient.invalidateQueries({ queryKey: ['projects'] })
+                setStatusMessage(`Updated metadata for project '${updated.name}'.`)
+              }}
+              onRequestArchive={() => setArchiveConfirmOpen(true)}
+            />
+          </div>
         )}
 
         {project.status === 'ARCHIVED' && (

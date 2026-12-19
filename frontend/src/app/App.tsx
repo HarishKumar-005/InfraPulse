@@ -1,24 +1,71 @@
+import { Suspense, lazy } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
+import { CardListSkeleton } from '../components/ui/Skeleton'
 import { ToastProvider } from '../components/ui/ToastProvider'
 import { AuthProvider } from '../features/auth/AuthContext'
+import { DraftNavigationGuardProvider } from '../features/coordination/DraftNavigationGuardContext'
 import { LoginPage } from '../features/auth/LoginPage'
 import { ProfilePage } from '../features/auth/ProfilePage'
-import { ProjectContractorsPage } from '../features/contractors/ProjectContractorsPage'
-import { AuditTrailPage } from '../features/audit/AuditTrailPage'
-import { ActivityCompatibilityPage } from '../features/activities/ActivityCompatibilityPage'
-import { ChecklistsPage } from '../features/checklists/ChecklistsPage'
-import { CoordinationPage } from '../features/coordination/CoordinationPage'
+import { MyWorkspacePage } from '../features/dashboard/MyWorkspacePage'
+import { NotFoundPage } from '../features/errors/NotFoundPage'
 import { AcceptInvitationPage } from '../features/invitations/AcceptInvitationPage'
-import { MembershipsPage } from '../features/memberships/MembershipsPage'
-import { PlatformAdminPage } from '../features/platform-admin/PlatformAdminPage'
-import { ProjectDetailPage } from '../features/projects/ProjectDetailPage'
-import { ProjectsListPage } from '../features/projects/ProjectsListPage'
-import { MapOverviewPage } from '../features/work-zones/MapOverviewPage'
-import { WorkZonesPage } from '../features/work-zones/WorkZonesPage'
-import { SpatialAnalysisPage } from '../features/spatial-analysis/SpatialAnalysisPage'
 import { ProtectedRoute } from '../routes/ProtectedRoute'
+
+const ProjectContractorsPage = lazy(() =>
+  import('../features/contractors/ProjectContractorsPage').then((m) => ({
+    default: m.ProjectContractorsPage,
+  })),
+)
+const AuditTrailPage = lazy(() =>
+  import('../features/audit/AuditTrailPage').then((m) => ({ default: m.AuditTrailPage })),
+)
+const ActivityCompatibilityPage = lazy(() =>
+  import('../features/activities/ActivityCompatibilityPage').then((m) => ({
+    default: m.ActivityCompatibilityPage,
+  })),
+)
+const ChecklistsPage = lazy(() =>
+  import('../features/checklists/ChecklistsPage').then((m) => ({ default: m.ChecklistsPage })),
+)
+const CoordinationPage = lazy(() =>
+  import('../features/coordination/CoordinationPage').then((m) => ({
+    default: m.CoordinationPage,
+  })),
+)
+const WorkPackageWorkspacePage = lazy(() =>
+  import('../features/coordination/WorkPackageWorkspacePage').then((m) => ({
+    default: m.WorkPackageWorkspacePage,
+  })),
+)
+const MembershipsPage = lazy(() =>
+  import('../features/memberships/MembershipsPage').then((m) => ({ default: m.MembershipsPage })),
+)
+const PlatformAdminPage = lazy(() =>
+  import('../features/platform-admin/PlatformAdminPage').then((m) => ({
+    default: m.PlatformAdminPage,
+  })),
+)
+const ProjectDetailPage = lazy(() =>
+  import('../features/projects/ProjectDetailPage').then((m) => ({
+    default: m.ProjectDetailPage,
+  })),
+)
+const ProjectsListPage = lazy(() =>
+  import('../features/projects/ProjectsListPage').then((m) => ({ default: m.ProjectsListPage })),
+)
+const MapOverviewPage = lazy(() =>
+  import('../features/work-zones/MapOverviewPage').then((m) => ({ default: m.MapOverviewPage })),
+)
+const WorkZonesPage = lazy(() =>
+  import('../features/work-zones/WorkZonesPage').then((m) => ({ default: m.WorkZonesPage })),
+)
+const SpatialAnalysisPage = lazy(() =>
+  import('../features/spatial-analysis/SpatialAnalysisPage').then((m) => ({
+    default: m.SpatialAnalysisPage,
+  })),
+)
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,9 +78,19 @@ const queryClient = new QueryClient({
 
 function ProtectedShellLayout() {
   return (
-    <AppShell>
-      <Outlet />
-    </AppShell>
+    <DraftNavigationGuardProvider>
+      <AppShell>
+        <Suspense
+          fallback={
+            <div role="status" aria-label="Loading workspace view" className="atlas-page">
+              <CardListSkeleton cards={3} />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
+      </AppShell>
+    </DraftNavigationGuardProvider>
   )
 }
 
@@ -44,7 +101,8 @@ export function AppRoutes() {
       <Route path="/invitations/accept" element={<AcceptInvitationPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<ProtectedShellLayout />}>
-          <Route path="/" element={<MapOverviewPage />} />
+          <Route path="/" element={<MyWorkspacePage />} />
+          <Route path="/work-zone-map" element={<MapOverviewPage />} />
           <Route path="/platform-admin" element={<PlatformAdminPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/projects" element={<ProjectsListPage />} />
@@ -54,10 +112,14 @@ export function AppRoutes() {
           <Route path="/projects/:projectId/work-zones" element={<WorkZonesPage />} />
           <Route path="/projects/:projectId/spatial-analysis" element={<SpatialAnalysisPage />} />
           <Route path="/projects/:projectId/coordination" element={<CoordinationPage />} />
+          <Route
+            path="/projects/:projectId/work-packages/:workPackageId"
+            element={<WorkPackageWorkspacePage />}
+          />
           <Route path="/projects/:projectId/activities" element={<ActivityCompatibilityPage />} />
           <Route path="/projects/:projectId/checklists" element={<ChecklistsPage />} />
           <Route path="/projects/:projectId/audit" element={<AuditTrailPage />} />
-          <Route path="*" element={<MapOverviewPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>
     </Routes>

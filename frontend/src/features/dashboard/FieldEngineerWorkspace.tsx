@@ -1,0 +1,652 @@
+import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Icon } from '../../components/ui/Icon'
+import { Alert, Button } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
+import { CardListSkeleton } from '../../components/ui/Skeleton'
+import { useToast } from '../../components/ui/ToastProvider'
+import { ApiError } from '../../services/apiClient'
+import { workPackageApi } from '../../services/workPackageApi'
+import type { WorkPackageStatus } from '../../types/domain'
+import type { ProjectSummary } from '../../types/project'
+import type { WorkPackageRead } from '../../types/workPackage'
+import { formatAppDateTime } from '../coordination/statusHelpers'
+import type { ResolvedWorkspaceState } from './workspaceContext'
+import {
+  type AttentionSummaryItem,
+  AttentionSummaryStrip,
+  WorkPackageStatusBadge,
+  WorkspaceHeader,
+  WorkZonePreviewDialog,
+  type ZonePreviewTarget,
+} from './WorkspaceShell'
+
+type TaskFilter = 'ALL' | 'NEEDS_ACTION' | 'IN_PROGRESS' | 'READY' | 'BLOCKED'
+
+interface EnrichedEngineerTask {
+  wp: WorkPackageRead
+  project: ProjectSummary
+}
+
+const PRIORITY_RANK: Record<WorkPackageStatus, number> = {
+  REWORK_REQUIRED: 0,
+  EVIDENCE_PENDING: 1,
+  IN_PROGRESS: 2,
+  READY_TO_START: 3,
+  BLOCKED: 4,
+  RESERVED: 5,
+  REQUESTED: 6,
+  UNDER_INSPECTION: 7,
+  ACCEPTED: 8,
+  DRAFT: 9,
+  CANCELLED: 10,
+}
+
+export function FieldEngineerWorkspace({
+  workspaceState,
+  onSelectProjectContext,
+  isPlatformAdmin,
+}: {
+  workspaceState: Extract<ResolvedWorkspaceState, { kind: 'PROJECT_WORKSPACE' }>
+  onSelectProjectContext: (nextValue: string) => void
+  isPlatformAdmin?: boolean
+}) {
+  const queryClient = useQueryClient()
+  const { pushToast } = useToast()
+
+  const [filter, setFilter] = useState<TaskFilter>('ALL')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [pendingActionWpId, setPendingActionWpId] = useState<string | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [zonePreview, setZonePreview] = useState<ZonePreviewTarget | null>(null)
+
+  const projectsInScope = workspaceState.activeProjectsInScope
+
+  const packageQueries = useQueries({
+    queries: projectsInScope.map((project) => ({
+      queryKey: ['work-packages', project.id, ''],
+      queryFn: () => workPackageApi.listAllWorkPackages(project.id),
+      enabled: Boolean(project.id),
+    })),
+  })
+
+  const isLoading = packageQueries.some((q) => q.isPending)
+  const firstErrorQuery = packageQueries.find((q) => q.isError) ?? null
+  const hasAnySuccess = packageQueries.some((q) => q.isSuccess)
+
+  const tasks = useMemo<EnrichedEngineerTask[]>(() => {
+    const merged: EnrichedEngineerTask[] = []
+    projectsInScope.forEach((project, idx) => {
+      const data = packageQueries[idx]?.data
+      if (!data) {
+        return
+      }
+      for (const wp of data.items) {
+        merged.push({ wp, project })
+      }
+    })
+    return merged.sort((a, b) => {
+      const rankDiff = (PRIORITY_RANK[a.wp.status] ?? 99) - (PRIORITY_RANK[b.wp.status] ?? 99)
+      if (rankDiff !== 0) {
+        return rankDiff
+      }
+      return new Date(a.wp.planned_start_at).getTime() - new Date(b.wp.planned_start_at).getTime()
+    })
+  }, [projectsInScope, packageQueries])
+
+  const reworkTasks = useMemo(
+    () => tasks.filter(({ wp }) => wp.status === 'REWORK_REQUIRED'),
+    [tasks],
+  )
+
+  const reworkDecisionQueries = useQueries({
+    queries: reworkTasks.map(({ project, wp }) => ({
+      queryKey: ['work-package-human-decisions', project.id, wp.id],
+      queryFn: () => workPackageApi.getInspectionDecisions(project.id, wp.id),
+      enabled: Boolean(project.id && wp.id),
+      retry: false,
+    })),
+  })
+
+  const reworkFeedbackByWpId = useMemo(() => {
+    const map = new Map<string, { summary: string; remarks: string | null; inspector: string }>()
+    reworkTasks.forEach(({ wp }, idx) => {
+      const latest = reworkDecisionQueries[idx]?.data?.latest_decision
+      if (!latest || latest.decision !== 'REWORK_REQUIRED') {
+        return
+      }
+      const reasonsText =
+        latest.rework_reasons.length > 0 ? latest.rework_reasons.join('; ') : null
+      const summary = reasonsText ?? latest.comments ?? 'Quality inspection requested corrections.'
+      map.set(wp.id, {
+        summary,
+        remarks: reasonsText && latest.comments ? latest.comments : null,
+        inspector: latest.inspector_name,
+      })
+    })
+    return map
+  }, [reworkTasks, reworkDecisionQueries])
+
+  const counts = useMemo(() => {
+    let rework = 0
+    let evidenceNeeded = 0
+    let inProgress = 0
+    let ready = 0
+    let blocked = 0
+    for (const { wp } of tasks) {
+      if (wp.status === 'REWORK_REQUIRED') rework += 1
+      else if (wp.status === 'EVIDENCE_PENDING') evidenceNeeded += 1
+      else if (wp.status === 'IN_PROGRESS') inProgress += 1
+      else if (wp.status === 'READY_TO_START') ready += 1
+      else if (wp.status === 'BLOCKED') blocked += 1
+    }
+    return {
+      rework,
+      evidenceNeeded,
+      needsAction: rework + evidenceNeeded,
+      inProgress,
+      ready,
+      blocked,
+    }
+  }, [tasks])
+
+  const filteredTasks = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase()
+    return tasks.filter(({ wp, project }) => {
+      if (filter === 'NEEDS_ACTION') {
+        if (wp.status !== 'REWORK_REQUIRED' && wp.status !== 'EVIDENCE_PENDING') return false
+      } else if (filter === 'IN_PROGRESS') {
+        if (wp.status !== 'IN_PROGRESS') return false
+      } else if (filter === 'READY') {
+        if (wp.status !== 'READY_TO_START') return false
+      } else if (filter === 'BLOCKED') {
+        if (wp.status !== 'BLOCKED') return false
+      }
+      if (!query) return true
+      return (
+        wp.title.toLowerCase().includes(query) ||
+        wp.activity_name.toLowerCase().includes(query) ||
+        wp.work_zone_name.toLowerCase().includes(query) ||
+        (wp.zone_code ?? '').toLowerCase().includes(query) ||
+        project.name.toLowerCase().includes(query)
+      )
+    })
+  }, [tasks, filter, searchTerm])
+
+  const transitionMutation = useMutation({
+    mutationFn: async ({
+      projectId,
+      workPackageId,
+      action,
+    }: {
+      projectId: string
+      workPackageId: string
+      action: 'start' | 'complete'
+    }) => {
+      if (action === 'start') {
+        return workPackageApi.startWorkPackage(projectId, workPackageId)
+      }
+      return workPackageApi.submitWorkPackageForEvidence(projectId, workPackageId)
+    },
+    onMutate: (vars) => {
+      setPendingActionWpId(vars.workPackageId)
+      setActionNotice(null)
+      setActionError(null)
+    },
+    onSuccess: (res, vars) => {
+      const msg =
+        vars.action === 'start'
+          ? 'Work started. Execution is now in progress.'
+          : 'Work marked completed. Upload required completion photos to submit for inspection.'
+      setActionNotice(msg)
+      pushToast({ tone: 'success', title: 'Task updated', description: msg })
+      void queryClient.invalidateQueries({ queryKey: ['work-packages', vars.projectId] })
+      void queryClient.invalidateQueries({
+        queryKey: ['work-package', vars.projectId, res.work_package_id],
+      })
+    },
+    onError: (err, vars) => {
+      const msg =
+        err instanceof ApiError ? err.message : 'Unable to update task state. Please retry.'
+      setActionError(msg)
+      pushToast({ tone: 'error', title: 'Action blocked', description: msg })
+      void queryClient.invalidateQueries({ queryKey: ['work-packages', vars.projectId] })
+    },
+    onSettled: () => {
+      setPendingActionWpId(null)
+    },
+  })
+
+  const attentionItems: AttentionSummaryItem[] = [
+    ...(counts.rework > 0
+      ? [
+          {
+            id: 'rework',
+            label: 'Corrections required',
+            count: counts.rework,
+            tone: 'critical' as const,
+            icon: 'alertTriangle' as const,
+            helper: 'Returned from inspection',
+            active: filter === 'NEEDS_ACTION',
+            onClick: () => setFilter((f) => (f === 'NEEDS_ACTION' ? 'ALL' : 'NEEDS_ACTION')),
+          },
+        ]
+      : []),
+    {
+      id: 'evidence',
+      label: 'Evidence needed',
+      count: counts.evidenceNeeded,
+      tone: counts.evidenceNeeded > 0 ? 'warning' : 'neutral',
+      icon: 'clock',
+      helper: counts.evidenceNeeded > 0 ? 'Ready for photo submission' : 'No pending uploads',
+      active: filter === 'NEEDS_ACTION',
+      onClick: () => setFilter((f) => (f === 'NEEDS_ACTION' ? 'ALL' : 'NEEDS_ACTION')),
+    },
+    {
+      id: 'in-progress',
+      label: 'In progress',
+      count: counts.inProgress,
+      tone: counts.inProgress > 0 ? 'info' : 'neutral',
+      icon: 'activity',
+      helper: 'Active execution',
+      active: filter === 'IN_PROGRESS',
+      onClick: () => setFilter((f) => (f === 'IN_PROGRESS' ? 'ALL' : 'IN_PROGRESS')),
+    },
+    {
+      id: 'ready',
+      label: 'Ready to start',
+      count: counts.ready,
+      tone: counts.ready > 0 ? 'info' : 'neutral',
+      icon: 'checkCircle',
+      helper: 'Cleared to begin work',
+      active: filter === 'READY',
+      onClick: () => setFilter((f) => (f === 'READY' ? 'ALL' : 'READY')),
+    },
+  ]
+
+  const isMultiProject = workspaceState.scopeMode === 'ALL_SAME_ROLE'
+  const showSingleProjectHubLink =
+    workspaceState.scopeMode === 'SINGLE_PROJECT' && workspaceState.activeProject
+
+  return (
+    <section aria-label="My Tasks workspace" className="atlas-page flex flex-col gap-6">
+      <WorkspaceHeader
+        workspaceState={workspaceState}
+        onSelectProjectContext={onSelectProjectContext}
+        isPlatformAdmin={isPlatformAdmin}
+        primaryAction={
+          showSingleProjectHubLink ? (
+            <Link
+              to={`/projects/${workspaceState.activeProject.id}/coordination`}
+              className="ui-button ui-button--secondary min-h-11"
+            >
+              <Icon name="sliders" size={16} />
+              <span>Work &amp; Schedule</span>
+            </Link>
+          ) : undefined
+        }
+      />
+
+      {isLoading && !hasAnySuccess && (
+        <div role="status" aria-label="Loading assigned tasks">
+          <CardListSkeleton cards={3} />
+        </div>
+      )}
+
+      {firstErrorQuery && (
+        <Alert
+          role="alert"
+          className="rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13.5px] text-hazard-crimson-700"
+        >
+          <p className="font-semibold">Unable to load some assigned work packages.</p>
+          <p className="mt-1">
+            {firstErrorQuery.error instanceof ApiError
+              ? firstErrorQuery.error.message
+              : 'Network or server error while loading your task queue.'}
+          </p>
+          <Button
+            type="button"
+            variant="danger-outline"
+            size="compact"
+            className="mt-3"
+            onClick={() => {
+              packageQueries.forEach((q) => {
+                if (q.isError) void q.refetch()
+              })
+            }}
+          >
+            Retry
+          </Button>
+        </Alert>
+      )}
+
+      {actionNotice && (
+        <Alert
+          role="status"
+          className="rounded-record border border-survey-blue-700 bg-survey-blue-100 px-4 py-3 text-[13.5px] text-survey-blue-700"
+        >
+          {actionNotice}
+        </Alert>
+      )}
+
+      {actionError && (
+        <Alert
+          role="alert"
+          className="rounded-record border border-hazard-crimson-700 bg-hazard-crimson-100 px-4 py-3 text-[13.5px] text-hazard-crimson-700"
+        >
+          {actionError}
+        </Alert>
+      )}
+
+      {!isLoading && !firstErrorQuery && (
+        <AttentionSummaryStrip heading="Needs your attention" items={attentionItems} />
+      )}
+
+      <section aria-labelledby="fe-tasks-heading" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="fe-tasks-heading" className="text-[17px] font-semibold text-graphite-900">
+              My Assigned Work
+            </h2>
+            <p className="text-[13px] text-graphite-700">
+              Work packages assigned to you, ordered by what needs action first.
+            </p>
+          </div>
+
+          <div className="w-full sm:w-72">
+            <SearchField
+              label="Filter assigned tasks"
+              placeholder="Search task, activity, zone..."
+              value={searchTerm}
+              onChange={setSearchTerm}
+              clearLabel="Clear task search"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Task status filters">
+          {(
+            [
+              { id: 'ALL', label: `All (${tasks.length})` },
+              { id: 'NEEDS_ACTION', label: `Needs action (${counts.needsAction})` },
+              { id: 'IN_PROGRESS', label: `In progress (${counts.inProgress})` },
+              { id: 'READY', label: `Ready to start (${counts.ready})` },
+              ...(counts.blocked > 0
+                ? [{ id: 'BLOCKED' as const, label: `Blocked (${counts.blocked})` }]
+                : []),
+            ] as const
+          ).map((item) => {
+            const active = filter === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(item.id)}
+                className={`min-h-11 rounded-control border px-3.5 text-[13px] font-semibold transition-colors ${
+                  active
+                    ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
+                    : 'border-line-300 bg-drafting-0 text-graphite-800 hover:bg-survey-50'
+                }`}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {!isLoading && !firstErrorQuery && filteredTasks.length === 0 && (
+          <div className="rounded-record border border-line-300 bg-drafting-0 p-6 text-center">
+            <p className="text-[15px] font-semibold text-graphite-900">
+              {tasks.length === 0
+                ? 'No work packages assigned to you yet'
+                : 'No tasks match your active filter'}
+            </p>
+            <p className="mt-1 text-[13px] text-graphite-700">
+              {tasks.length === 0
+                ? 'Assigned tasks appear here once your Contractor Supervisor allocates you to an activity.'
+                : 'Clear or switch your task filter to review all assigned work.'}
+            </p>
+            {tasks.length > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                className="mt-3"
+                onClick={() => {
+                  setFilter('ALL')
+                  setSearchTerm('')
+                }}
+              >
+                Show all tasks
+              </Button>
+            )}
+          </div>
+        )}
+
+        {filteredTasks.length > 0 && (
+          <ul className="divide-y divide-line-200 overflow-hidden rounded-record border border-line-300 bg-drafting-0">
+            {filteredTasks.map(({ wp, project }) => {
+              const canMutateProject = project.status === 'ACTIVE'
+              const isBusy = pendingActionWpId === wp.id && transitionMutation.isPending
+              const zoneDisplay = wp.zone_code
+                ? `[${wp.zone_code}] ${wp.work_zone_name}`
+                : wp.work_zone_name
+
+              return (
+                <li
+                  key={`${project.id}-${wp.id}`}
+                  className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Link
+                        to={`/projects/${project.id}/work-packages/${wp.id}${
+                          wp.status === 'EVIDENCE_PENDING' || wp.status === 'REWORK_REQUIRED'
+                            ? '?tab=evidence'
+                            : wp.status === 'BLOCKED'
+                              ? '?tab=planning'
+                              : ''
+                        }`}
+                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        className="text-[15px] font-semibold text-graphite-900 hover:text-survey-blue-700 hover:underline"
+                      >
+                        {wp.title}
+                      </Link>
+                      <WorkPackageStatusBadge status={wp.status} />
+                    </div>
+
+                    <p className="text-[13px] text-graphite-700">
+                      {wp.activity_name} · {zoneDisplay}
+                      {isMultiProject ? ` · ${project.name}` : ''}
+                    </p>
+
+                    <p className="text-[12.5px] text-graphite-600 tabular-nums-mono">
+                      {formatAppDateTime(wp.planned_start_at)} → {formatAppDateTime(wp.planned_end_at)}
+                    </p>
+
+                    {wp.status === 'REWORK_REQUIRED' && (() => {
+                      const feedback = reworkFeedbackByWpId.get(wp.id)
+                      if (!feedback) {
+                        return (
+                          <p className="text-[12.5px] font-medium text-hazard-crimson-700">
+                            Quality inspection requested corrections. Review findings and submit updated evidence.
+                          </p>
+                        )
+                      }
+                      return (
+                        <div className="rounded-control border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-2.5 py-1.5 text-[12.5px] text-graphite-900">
+                          <p className="font-medium text-hazard-crimson-700">
+                            Inspector correction ({feedback.inspector}): {feedback.summary}
+                          </p>
+                          {feedback.remarks && (
+                            <p className="mt-0.5 text-[12px] text-graphite-800">
+                              Remarks: {feedback.remarks}
+                            </p>
+                          )}
+                        </div>
+                      )
+                    })()}
+                    {wp.status === 'EVIDENCE_PENDING' && (
+                      <p className="text-[12.5px] font-medium text-fault-rust-700">
+                        Execution completed. Upload required completion photos to submit for inspection.
+                      </p>
+                    )}
+                    {wp.status === 'BLOCKED' && (
+                      <p className="text-[12.5px] font-medium text-hazard-crimson-700">
+                        Waiting on a mandatory prerequisite work package to be accepted before start.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:shrink-0">
+                    {wp.status === 'REWORK_REQUIRED' && (
+                      <Link
+                        to={`/projects/${project.id}/work-packages/${wp.id}?tab=evidence`}
+                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        className="ui-button ui-button--danger min-h-12 w-full sm:min-h-11 sm:w-auto"
+                      >
+                        Review Corrections
+                      </Link>
+                    )}
+
+                    {wp.status === 'EVIDENCE_PENDING' && (
+                      <Link
+                        to={`/projects/${project.id}/work-packages/${wp.id}?tab=evidence`}
+                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        className="ui-button ui-button--primary min-h-12 w-full sm:min-h-11 sm:w-auto"
+                      >
+                        Upload Evidence
+                      </Link>
+                    )}
+
+                    {wp.status === 'READY_TO_START' &&
+                      (canMutateProject ? (
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            disabled={isBusy}
+                            onClick={() =>
+                              transitionMutation.mutate({
+                                projectId: project.id,
+                                workPackageId: wp.id,
+                                action: 'start',
+                              })
+                            }
+                            className="min-h-12 w-full sm:min-h-11 sm:w-auto"
+                          >
+                            {isBusy ? 'Starting...' : 'Start Work'}
+                          </Button>
+                          <Link
+                            to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
+                            state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                            className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
+                          >
+                            Open
+                          </Link>
+                        </div>
+                      ) : (
+                        <Link
+                          to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
+                          state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                          className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
+                        >
+                          Open
+                        </Link>
+                      ))}
+
+                    {wp.status === 'IN_PROGRESS' &&
+                      (canMutateProject ? (
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            disabled={isBusy}
+                            onClick={() =>
+                              transitionMutation.mutate({
+                                projectId: project.id,
+                                workPackageId: wp.id,
+                                action: 'complete',
+                              })
+                            }
+                            className="min-h-12 w-full sm:min-h-11 sm:w-auto"
+                          >
+                            {isBusy ? 'Submitting...' : 'Mark Work Completed'}
+                          </Button>
+                          <Link
+                            to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
+                            state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                            className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
+                          >
+                            Open
+                          </Link>
+                        </div>
+                      ) : (
+                        <Link
+                          to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
+                          state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                          className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
+                        >
+                          Open
+                        </Link>
+                      ))}
+
+                    {wp.status === 'BLOCKED' && (
+                      <Link
+                        to={`/projects/${project.id}/work-packages/${wp.id}?tab=planning`}
+                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
+                      >
+                        View Blocker
+                      </Link>
+                    )}
+
+                    {wp.status !== 'REWORK_REQUIRED' &&
+                      wp.status !== 'EVIDENCE_PENDING' &&
+                      wp.status !== 'READY_TO_START' &&
+                      wp.status !== 'IN_PROGRESS' &&
+                      wp.status !== 'BLOCKED' && (
+                        <Link
+                          to={`/projects/${project.id}/work-packages/${wp.id}${
+                            wp.status === 'ACCEPTED' ? '?tab=history' : '?tab=overview'
+                          }`}
+                          state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                          className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
+                        >
+                          Open
+                        </Link>
+                      )}
+
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      onClick={() =>
+                        setZonePreview({
+                          projectId: project.id,
+                          projectName: project.name,
+                          workZoneId: wp.work_zone_id,
+                          workZoneName: wp.work_zone_name,
+                          zoneMode: wp.assigned_zone_mode,
+                        })
+                      }
+                      aria-label={`View zone for ${wp.title}`}
+                      className="min-h-11 w-full sm:w-auto"
+                    >
+                      <Icon name="mapPin" size={15} />
+                      <span>View zone</span>
+                    </Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <WorkZonePreviewDialog target={zonePreview} onClose={() => setZonePreview(null)} />
+    </section>
+  )
+}

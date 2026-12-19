@@ -837,3 +837,254 @@ def test_auth_login_and_invitation_rate_limiting(
         assert limited_inv.json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
         assert int(limited_inv.headers["Retry-After"]) >= 1
 
+
+def test_platform_admin_optional_self_assignment_rbac_atomicity_and_audit(
+    api_client: TestClient,
+    db_session: Session,
+    task14_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify optional self-assignment, RBAC separation, mutual exclusion, and rollback."""
+    tag = uuid.uuid4().hex[:8]
+    svc = PlatformAdminService()
+    plat_admin, _ = svc.bootstrap_platform_admin_cli(
+        db_session,
+        email=f"plat-self-{tag}@example.com",
+        display_name="Self Assign Plat Admin",
+        password=TEST_PASSWORD,
+        settings=task14_settings,
+    )
+    pa_user = _seed_user(
+        db_session, task14_settings, email=f"pa-only-{tag}@example.com", name="PA Only"
+    )
+    fe_user = _seed_user(
+        db_session, task14_settings, email=f"fe-only-{tag}@example.com", name="FE Only"
+    )
+    plain_user = _seed_user(
+        db_session, task14_settings, email=f"plain-{tag}@example.com", name="Plain User"
+    )
+
+    isolated_proj = Project(
+        name=f"Isolated Existing {tag}",
+        description="Existing",
+        status="ACTIVE",
+        created_by=pa_user.id,
+    )
+    contractor = Contractor(name=f"Self Assign Contractor {tag}", status="ACTIVE")
+    db_session.add_all([isolated_proj, contractor])
+    db_session.flush()
+    db_session.add(
+        ProjectContractor(
+            project_id=isolated_proj.id,
+            contractor_id=contractor.id,
+            is_active=True,
+            added_by_user_id=pa_user.id,
+        )
+    )
+    roles = {r.code: r.id for r in db_session.scalars(select(Role))}
+    db_session.add_all(
+        [
+            UserProjectRole(
+                user_id=pa_user.id,
+                project_id=isolated_proj.id,
+                role_id=roles[RoleCode.PROJECT_ADMINISTRATOR.value],
+                contractor_id=None,
+                is_active=True,
+            ),
+            UserProjectRole(
+                user_id=fe_user.id,
+                project_id=isolated_proj.id,
+                role_id=roles[RoleCode.FIELD_ENGINEER.value],
+                contractor_id=contractor.id,
+                is_active=True,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    plat_headers = _auth_headers(api_client, email=plat_admin.email)
+    pa_headers = _auth_headers(api_client, email=pa_user.email)
+    fe_headers = _auth_headers(api_client, email=fe_user.email)
+    plain_headers = _auth_headers(api_client, email=plain_user.email)
+
+    # 1. Non-platform users (ordinary user, PA, FE) are rejected on self-assigned creation
+    for denied_headers in (plain_headers, pa_headers, fe_headers):
+        denied_res = api_client.post(
+            "/api/v1/platform-admin/projects",
+            headers=denied_headers,
+            json={
+                "name": f"Denied Self {tag}",
+                "assign_creator_as_project_admin": True,
+            },
+        )
+        assert denied_res.status_code == 403
+
+    # 2. Mutual exclusion: cannot combine self-assignment with alternative target or invitation
+    for invalid_payload in (
+        {
+            "name": f"Conflict User {tag}",
+            "assign_creator_as_project_admin": True,
+            "initial_admin_user_id": str(pa_user.id),
+        },
+        {
+            "name": f"Conflict Email {tag}",
+            "assign_creator_as_project_admin": True,
+            "initial_admin_email": pa_user.email,
+        },
+        {
+            "name": f"Conflict Invite {tag}",
+            "assign_creator_as_project_admin": True,
+            "initial_admin_email": f"invite-{tag}@example.com",
+            "send_invitation": True,
+        },
+    ):
+        bad_res = api_client.post(
+            "/api/v1/platform-admin/projects",
+            headers=plat_headers,
+            json=invalid_payload,
+        )
+        assert bad_res.status_code == 422
+
+    # 3. Omitting assign_creator_as_project_admin preserves legacy behavior (no creator membership)
+    delegated_res = api_client.post(
+        "/api/v1/platform-admin/projects",
+        headers=plat_headers,
+        json={
+            "name": f"Delegated Corridor {tag}",
+            "initial_admin_user_id": str(pa_user.id),
+        },
+    )
+    assert delegated_res.status_code == 201
+    delegated_body = delegated_res.json()
+    delegated_id = delegated_body["project"]["project"]["id"]
+    assert delegated_body["assignment_mode"] == "DIRECT_MEMBERSHIP"
+    assert delegated_body["creator_assigned_as_project_admin"] is False
+    assert (
+        api_client.get(
+            f"/api/v1/projects/{delegated_id}/work-zones", headers=plat_headers
+        ).status_code
+        == 403
+    )
+
+    # 4. Self-assignment creates project + active PROJECT_ADMINISTRATOR membership atomically
+    self_proj_name = f"Self Bootstrapped Corridor {tag}"
+    self_res = api_client.post(
+        "/api/v1/platform-admin/projects",
+        headers=plat_headers,
+        json={
+            "name": self_proj_name,
+            "description": "Self-assigned initial project administrator",
+            "assign_creator_as_project_admin": True,
+        },
+    )
+    assert self_res.status_code == 201, self_res.text
+    self_body = self_res.json()
+    self_proj_id = self_body["project"]["project"]["id"]
+    assert self_body["assignment_mode"] == "DIRECT_MEMBERSHIP"
+    assert self_body["creator_assigned_as_project_admin"] is True
+    assert self_body["project"]["project"]["active_admin_count"] == 1
+    assert self_body["project"]["invitations"] == []
+    assert self_body["project"]["project_admins"][0]["user_id"] == str(plat_admin.id)
+    assert self_body["project"]["project_admins"][0]["user_email"] == plat_admin.email
+
+    # 5. Global platform role remains single, UserProjectRole exists, and no invites issued
+    plat_roles = db_session.scalars(
+        select(UserPlatformRole).where(UserPlatformRole.user_id == plat_admin.id)
+    ).all()
+    assert len(plat_roles) == 1
+    assert plat_roles[0].is_active is True
+
+    proj_uuid = uuid.UUID(self_proj_id)
+    memberships = db_session.scalars(
+        select(UserProjectRole).where(
+            UserProjectRole.user_id == plat_admin.id,
+            UserProjectRole.project_id == proj_uuid,
+        )
+    ).all()
+    assert len(memberships) == 1
+    assert memberships[0].is_active is True
+    assert memberships[0].role_id == roles[RoleCode.PROJECT_ADMINISTRATOR.value]
+    assert memberships[0].assigned_by_user_id == plat_admin.id
+    assert (
+        db_session.scalar(
+            select(ProjectInvitation).where(ProjectInvitation.project_id == proj_uuid)
+        )
+        is None
+    )
+
+    # 6. Creator accesses self-assigned project as PROJECT_ADMINISTRATOR only
+    my_projects = api_client.get("/api/v1/projects", headers=plat_headers)
+    assert my_projects.status_code == 200
+    assert {item["id"] for item in my_projects.json()["items"]} == {self_proj_id}
+
+    assert (
+        api_client.patch(
+            f"/api/v1/projects/{self_proj_id}",
+            headers=plat_headers,
+            json={"description": "Updated by self-assigned PA"},
+        ).status_code
+        == 200
+    )
+    assert (
+        api_client.get(
+            f"/api/v1/projects/{self_proj_id}/work-zones", headers=plat_headers
+        ).status_code
+        == 200
+    )
+    # Still cannot perform QUALITY_INSPECTOR-only decisions (missing inspection:decide)
+    fake_wp_id = uuid.uuid4()
+    assert (
+        api_client.post(
+            f"/api/v1/projects/{self_proj_id}/work-packages/{fake_wp_id}/inspection-decision",
+            headers=plat_headers,
+            json={"decision": "ACCEPTED"},
+        ).status_code
+        == 403
+    )
+    # Still denied on unrelated project without membership
+    assert (
+        api_client.get(
+            f"/api/v1/projects/{isolated_proj.id}/work-zones", headers=plat_headers
+        ).status_code
+        == 403
+    )
+
+    # 7. Audit records accurately reflect creator, role, and self-assignment metadata
+    audit_rows = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.project_id == proj_uuid)
+    ).all()
+    by_action = {row.action: row for row in audit_rows}
+    assert {"PROJECT_CREATED", "PROJECT_ADMIN_BOOTSTRAPPED"} <= by_action.keys()
+    assert by_action["PROJECT_CREATED"].actor_user_id == plat_admin.id
+    assert (
+        by_action["PROJECT_CREATED"].actor_role_code
+        == PlatformRoleCode.PLATFORM_ADMINISTRATOR.value
+    )
+    assert by_action["PROJECT_CREATED"].details_json["self_assigned"] is True
+    assert by_action["PROJECT_ADMIN_BOOTSTRAPPED"].details_json["self_assigned"] is True
+    assert by_action["PROJECT_ADMIN_BOOTSTRAPPED"].details_json["target_user_id"] == str(
+        plat_admin.id
+    )
+
+    # 8. Transactional rollback check: failure during audit insert leaves zero orphan rows
+    rollback_name = f"Rollback Self Assign {tag}"
+    from app.repositories.audit_repository import AuditRepository
+
+    def _boom(*args: object, **kwargs: object) -> object:
+        raise RuntimeError("Simulated audit write failure")
+
+    monkeypatch.setattr(AuditRepository, "create_event", _boom)
+    with pytest.raises(RuntimeError, match="Simulated audit write failure"):
+        api_client.post(
+            "/api/v1/platform-admin/projects",
+            headers=plat_headers,
+            json={
+                "name": rollback_name,
+                "assign_creator_as_project_admin": True,
+            },
+        )
+    monkeypatch.undo()
+    db_session.expire_all()
+    assert db_session.scalar(select(Project).where(Project.name == rollback_name)) is None
+
+

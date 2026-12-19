@@ -28,12 +28,18 @@ function parseStaticGeoJson(rawText: string): GeoJsonZoneGeometry {
 
 export interface StaticZoneFormPanelProps {
   projectId: string
+  drawnGeoJsonText?: string | null
+  isDrawingOnMap?: boolean
+  onToggleMapDraw?: () => void
   onRegistered: (created: StaticZoneRead) => void
   onCancel: () => void
 }
 
 export function StaticZoneFormPanel({
   projectId,
+  drawnGeoJsonText = null,
+  isDrawingOnMap = false,
+  onToggleMapDraw,
   onRegistered,
   onCancel,
 }: StaticZoneFormPanelProps) {
@@ -45,9 +51,11 @@ export function StaticZoneFormPanel({
   const [pincode, setPincode] = useState('')
   const [localityName, setLocalityName] = useState('')
   const [boundarySource, setBoundarySource] = useState('ADMIN_REGISTERED')
-  const [geoJsonText, setGeoJsonText] = useState('')
+  const [manualGeoJsonText, setManualGeoJsonText] = useState('')
+  const [useManualGeoOverride, setUseManualGeoOverride] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const codeRef = useRef<HTMLInputElement>(null)
+  const geoJsonText = useManualGeoOverride ? manualGeoJsonText : (drawnGeoJsonText ?? manualGeoJsonText)
 
   const registerMutation = useMutation({
     mutationFn: (geometry: GeoJsonZoneGeometry) =>
@@ -67,7 +75,8 @@ export function StaticZoneFormPanel({
       setName('')
       setPincode('')
       setLocalityName('')
-      setGeoJsonText('')
+      setManualGeoJsonText('')
+      setUseManualGeoOverride(false)
       void queryClient.invalidateQueries({ queryKey: ['static-zones', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
       pushToast({
@@ -130,9 +139,24 @@ export function StaticZoneFormPanel({
       </div>
 
       <p className="text-[12px] text-graphite-700">
-        Boundaries are validated via PostGIS (SRID 4326), checked against overlapping static
-        sectors, and permanently locked against operational edits.
+        Boundaries are validated against WGS84 coordinates and checked for overlaps against existing
+        static sectors. Once registered, static boundaries remain locked.
       </p>
+
+      {onToggleMapDraw && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-200 bg-drafting-0 px-3 py-2 text-[12px]">
+          <span className="text-graphite-700">
+            {isDrawingOnMap
+              ? 'Click vertices on the map and double-click to capture boundary.'
+              : drawnGeoJsonText && !useManualGeoOverride
+                ? 'Map boundary captured and ready to review before registering.'
+                : 'Draw on the map or paste GeoJSON coordinates below.'}
+          </span>
+          <Button type="button" size="compact" variant="secondary" onClick={onToggleMapDraw}>
+            {isDrawingOnMap ? 'Cancel map draw' : 'Draw boundary on map'}
+          </Button>
+        </div>
+      )}
 
       {formError && (
         <Alert
@@ -246,7 +270,10 @@ export function StaticZoneFormPanel({
           rows={4}
           placeholder='{"type":"Polygon","coordinates":[[[80.24,13.06],[80.245,13.06],[80.245,13.063],[80.24,13.063],[80.24,13.06]]]}'
           value={geoJsonText}
-          onChange={(e) => setGeoJsonText(e.target.value)}
+          onChange={(e) => {
+            setManualGeoJsonText(e.target.value)
+            setUseManualGeoOverride(true)
+          }}
           className="mt-1 block w-full font-mono text-[12px]"
         />
       </div>

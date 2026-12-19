@@ -127,7 +127,7 @@ async function signInAtAuditRoute(
       </AuthProvider>
     </QueryClientProvider>,
   )
-  await user.type(screen.getByLabelText(/email address/i), SAMPLE_USER.email)
+  await user.type(await screen.findByLabelText(/email address/i), SAMPLE_USER.email)
   await user.type(screen.getByLabelText(/^password/i), 'InfraPulse#2026')
   await user.click(screen.getByRole('button', { name: /sign in/i }))
 }
@@ -179,14 +179,20 @@ describe('AuditTrailPage', () => {
 
     await signInAtAuditRoute(user, 'PROJECT_ADMINISTRATOR')
 
-    expect(await screen.findByText(/AUDIT HISTORY — APPEND ONLY/i)).toBeInTheDocument()
-    expect(await screen.findByText(/Showing 1–1 of 26 audit event\(s\)/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Append-only history of scheduling, evidence, and inspection actions/i),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('link', { name: 'WP-AUDIT-01' }),
+    ).toHaveAttribute('href', `/projects/${PROJECT_ID}/work-packages/${WP_ID}`)
+    expect(screen.getByText(/Technical audit details/i)).toBeInTheDocument()
+    expect(await screen.findAllByText(/Showing 1–1 of 26 audit event\(s\)/i)).toHaveLength(2)
     expect(screen.getByText(/2026-12-04 19:30:00 IST/i)).toBeInTheDocument()
     expect(screen.getByText(/Cycle 2 surface verified/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /delete|edit/i })).not.toBeInTheDocument()
 
-    // Pagination triggers offset=25
-    await user.click(screen.getByRole('button', { name: /^Next$/i }))
+    // Pagination triggers offset=25 (available cleanly at both top & bottom bars)
+    await user.click(screen.getAllByRole('button', { name: /^Next$/i })[1])
     await waitFor(() => {
       expect(listSpy).toHaveBeenLastCalledWith(
         PROJECT_ID,

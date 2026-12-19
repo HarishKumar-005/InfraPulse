@@ -1343,6 +1343,8 @@ class EvidenceService:
             "WORK_PACKAGE_SUBMITTED_FOR_EVIDENCE",
             "EVIDENCE_UPLOADED",
             "WORK_PACKAGE_SUBMITTED_FOR_INSPECTION",
+            "AI_SCREENING_COMPLETED",
+            "AI_SCREENING_FAILED",
             "HUMAN_INSPECTION_ACCEPTED",
             "HUMAN_INSPECTION_REWORK_REQUIRED",
             "WORK_PACKAGE_REOPENED_FOR_REWORK",
@@ -1522,11 +1524,19 @@ class EvidenceService:
                     if sub_num
                     else "Submitted for Inspection"
                 ),
+                "AI_SCREENING_COMPLETED": "Advisory AI Screening Completed",
+                "AI_SCREENING_FAILED": "Advisory AI Screening Failed",
                 "HUMAN_INSPECTION_ACCEPTED": "Audit Log: Inspection Accepted",
                 "HUMAN_INSPECTION_REWORK_REQUIRED": "Audit Log: Rework Required",
                 "WORK_PACKAGE_REOPENED_FOR_REWORK": "Rework Reopened (Fresh Cycle Created)",
             }
             desc_parts = [f"Action {ev.action}"]
+            if ev.action in {"AI_SCREENING_COMPLETED", "AI_SCREENING_FAILED"}:
+                provider_lbl = safe_details.get("provider_id")
+                model_lbl = safe_details.get("model_name")
+                desc_parts = ["AI ADVISORY - NON-BINDING"]
+                if provider_lbl or model_lbl:
+                    desc_parts.append(f"{provider_lbl or ''} {model_lbl or ''}".strip())
             if filename:
                 desc_parts.append(f"file '{filename}'")
             if prev_st and new_st:

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import {
   Alert,
   Badge,
@@ -11,9 +12,12 @@ import {
   Table,
   Textarea,
 } from '../../components/ui/Primitives'
+import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
+import { roleLabelOrSystem } from '../coordination/statusHelpers'
 import { activityApi } from '../../services/activityApi'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
+import { canonicalPairKey } from './compatibilityUtils'
 import type {
   ActivityCompatibilityRuleRead,
   ActivityTypeRead,
@@ -42,12 +46,6 @@ interface SymmetricPairRow {
   activityBActive: boolean
   isSelfPair: boolean
   configuredRule: ActivityCompatibilityRuleRead | null
-}
-
-function canonicalPairKey(idA: string, idB: string): string {
-  const a = idA.toLowerCase()
-  const b = idB.toLowerCase()
-  return a <= b ? `${a}::${b}` : `${b}::${a}`
 }
 
 function syncDialogOpen(dialog: HTMLDialogElement | null, isOpen: boolean) {
@@ -444,49 +442,22 @@ export function ActivityCompatibilityPage() {
   return (
     <section
       aria-labelledby="compatibility-page-heading"
-      className="flex flex-col gap-5 p-4 lg:p-6"
+      className="atlas-page flex flex-col gap-5"
     >
+      {project && <ProjectSubNav project={project} activeSection="team" />}
+
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-[13px] text-graphite-700">
-            <Link
-              to={`/projects/${projectId}`}
-              className="font-semibold text-survey-blue-700 hover:underline"
-            >
-              ← Back to project
-            </Link>
-            <span>/</span>
-            <Link
-              to={`/projects/${projectId}/coordination`}
-              className="font-semibold text-survey-blue-700 hover:underline"
-            >
-              Coordination &amp; Conflicts
-            </Link>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <h1
-              id="compatibility-page-heading"
-              className="text-[24px] font-bold tracking-tight text-graphite-900"
-            >
-              Activity Compatibility Rules
-            </h1>
-            {project && (
-              <Badge
-                className={[
-                  'whitespace-nowrap border tabular-nums-mono',
-                  project.status === 'ACTIVE'
-                    ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                    : 'border-line-300 bg-survey-50 text-graphite-700',
-                ].join(' ')}
-              >
-                {project.status}
-              </Badge>
-            )}
-          </div>
+          <h1
+            id="compatibility-page-heading"
+            className="text-[24px] font-bold tracking-tight text-graphite-900"
+          >
+            Activity Compatibility Rules
+          </h1>
           <p className="mt-1 max-w-3xl text-[13.5px] text-graphite-700">
             {project
-              ? `${project.name} — Configure symmetric activity pair compatibility used by the 3D spatial × time × activity reservation conflict engine.`
-              : 'Configure symmetric activity pair rules for project reservation checks.'}
+              ? `${project.name} — Define which construction activities can run together in overlapping zones and schedules.`
+              : 'Define which construction activities can run together in overlapping zones and schedules.'}
           </p>
         </div>
 
@@ -506,12 +477,8 @@ export function ActivityCompatibilityPage() {
           role="note"
           className="border border-line-200 bg-survey-50 p-3.5 text-[13px] text-graphite-700"
         >
-          Read-only view for role{' '}
-          <span className="tabular-nums-mono font-semibold text-graphite-900">
-            {project.my_role_code}
-          </span>
-          . Only Project Administrators can create, edit, or revert activity
-          compatibility rules.
+          Read-only view for {roleLabelOrSystem(project.my_role_code)}. Only Project
+          Administrators can create, edit, or revert activity compatibility rules.
         </Alert>
       )}
 
@@ -552,58 +519,48 @@ export function ActivityCompatibilityPage() {
         </Alert>
       )}
 
-      {/* Domain Policy & Symmetry Explanation Card */}
       <Card className="atlas-panel border border-line-200 bg-drafting-0 p-5">
-        <h2 className="text-[15px] font-semibold text-graphite-900">
-          Symmetric Rule Policy &amp; Fail-Closed Reservation Semantics
-        </h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] text-graphite-700">
-          <li>
-            <strong>Symmetric relationships:</strong> Each rule applies identically
-            in both directions (<span className="tabular-nums-mono">A ↔ B</span>{' '}
-            equals <span className="tabular-nums-mono">B ↔ A</span>); duplicate
-            reverse-pair entries are prevented by canonical UUID ordering.
-          </li>
-          <li>
-            <strong>Default inherited behavior (Fail-Closed):</strong> Any pair
-            without an explicit project rule evaluates as{' '}
-            <span className="tabular-nums-mono font-semibold">
-              ACTIVITY_RULE_UNCONFIGURED
-            </span>{' '}
-            and blocks new spatially intersecting + time-overlapping
-            reservations.
-          </li>
-          <li>
-            <strong>3D conflict condition:</strong> A conflict occurs only when
-            spatial footprints intersect, half-open UTC time intervals overlap,
-            and the activity pair is <span className="font-semibold">INCOMPATIBLE</span>{' '}
-            (or unconfigured).
-          </li>
-          <li>
-            <strong>Existing reservations preserved:</strong> Changing or
-            reverting a rule does not cancel or alter existing confirmed
-            reservations or work packages; overlapping pairs trigger an explicit
-            impact warning for manual review.
-          </li>
-        </ul>
+        <p className="text-[13px] text-graphite-700">
+          Each pair rule applies equally in both directions (A ↔ B). Unconfigured pairs fail
+          closed and block overlapping reservations until explicitly permitted, while existing
+          confirmed reservations stay preserved.
+        </p>
+        <TechnicalDetails label="Conflict engine policy details" className="mt-3">
+          <ul className="list-disc space-y-1 pl-5 text-[12px] text-graphite-700">
+            <li>
+              Symmetric ordering stores one canonical rule per activity pair without duplicates.
+            </li>
+            <li>
+              Unconfigured pairs trigger <span className="tabular-nums-mono">ACTIVITY_RULE_UNCONFIGURED</span> when polygons intersect and time intervals overlap.
+            </li>
+            <li>
+              Rule updates warn on overlapping confirmed reservations without cancelling active schedules.
+            </li>
+          </ul>
+        </TechnicalDetails>
       </Card>
 
       {/* Filter & Summary Bar */}
       <Card className="atlas-panel border border-line-300 bg-drafting-0 p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="whitespace-nowrap border border-line-300 bg-survey-50 px-2.5 py-1 tabular-nums-mono text-graphite-900">
-              {counts.total} total symmetric pairs
-            </Badge>
-            <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 px-2.5 py-1 tabular-nums-mono text-survey-blue-700">
-              {counts.compatible} COMPATIBLE
-            </Badge>
-            <Badge className="whitespace-nowrap border border-hazard-crimson-700 bg-hazard-crimson-100 px-2.5 py-1 tabular-nums-mono text-hazard-crimson-700">
-              {counts.incompatible} INCOMPATIBLE
-            </Badge>
-            <Badge className="whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 px-2.5 py-1 tabular-nums-mono text-fault-rust-700">
-              {counts.unconfigured} UNCONFIGURED
-            </Badge>
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+              Summary counts
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="whitespace-nowrap border border-line-300 bg-survey-50 px-2.5 py-1 tabular-nums text-graphite-900">
+                {counts.total} total symmetric pairs
+              </Badge>
+              <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 px-2.5 py-1 tabular-nums text-survey-blue-700">
+                {counts.compatible} Allowed
+              </Badge>
+              <Badge className="whitespace-nowrap border border-hazard-crimson-700 bg-hazard-crimson-100 px-2.5 py-1 tabular-nums text-hazard-crimson-700">
+                {counts.incompatible} Not permitted
+              </Badge>
+              <Badge className="whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 px-2.5 py-1 tabular-nums text-fault-rust-700">
+                {counts.unconfigured} Not configured
+              </Badge>
+            </div>
           </div>
 
           <div className="min-w-[220px]">
@@ -611,7 +568,7 @@ export function ActivityCompatibilityPage() {
               htmlFor="compat-filter-select"
               className="mr-2 text-[12px] font-semibold text-graphite-700"
             >
-              Filter pairs
+              Filter table by status
             </label>
             <Select
               id="compat-filter-select"
@@ -621,13 +578,13 @@ export function ActivityCompatibilityPage() {
             >
               <option value="ALL">All symmetric pairs ({counts.total})</option>
               <option value="UNCONFIGURED">
-                Unconfigured / Fail-Closed ({counts.unconfigured})
+                Not configured — blocked ({counts.unconfigured})
               </option>
               <option value="INCOMPATIBLE">
-                Incompatible ({counts.incompatible})
+                Not permitted ({counts.incompatible})
               </option>
               <option value="COMPATIBLE">
-                Compatible ({counts.compatible})
+                Allowed ({counts.compatible})
               </option>
             </Select>
           </div>
@@ -680,9 +637,12 @@ export function ActivityCompatibilityPage() {
               tabIndex={0}
               role="region"
               aria-labelledby="compat-table-heading"
-              className="mt-3 overflow-x-auto"
+              className="responsive-table-wrapper mt-3"
             >
-              <Table className="w-full border-collapse text-left text-[13px]">
+              <Table className="responsive-data-table w-full border-collapse text-left text-[13px]">
+                <caption className="visually-hidden">
+                  Effective symmetric activity compatibility pair rules
+                </caption>
                 <thead>
                   <tr className="border-b border-line-300 bg-survey-50 text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
                     <th scope="col" className="px-3 py-2">
@@ -708,7 +668,7 @@ export function ActivityCompatibilityPage() {
                         key={pair.key}
                         className="border-b border-line-200 align-top last:border-b-0"
                       >
-                        <td className="px-3 py-2.5">
+                        <th scope="row" className="px-3 py-2.5 text-left font-normal">
                           <div className="font-semibold text-graphite-900">
                             {pair.activityAName} ↔ {pair.activityBName}
                           </div>
@@ -717,41 +677,39 @@ export function ActivityCompatibilityPage() {
                             {pair.isSelfPair ? ' · Same-activity pair' : ''}
                             {!bothActive ? ' · Contains inactive activity' : ''}
                           </div>
-                        </td>
-                        <td className="px-3 py-2.5">
+                        </th>
+                        <td data-label="Effective Rule" className="px-3 py-2.5">
                           {rule === null ? (
-                            <Badge className="inline-block whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 tabular-nums-mono text-[11px] text-fault-rust-700">
-                              UNCONFIGURED (FAIL CLOSED)
+                            <Badge className="inline-block whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 text-[12px] text-fault-rust-700">
+                              Not configured — blocked
                             </Badge>
                           ) : rule.rule === 'INCOMPATIBLE' ? (
-                            <Badge className="inline-block whitespace-nowrap border border-hazard-crimson-700 bg-hazard-crimson-100 tabular-nums-mono text-[11px] text-hazard-crimson-700">
-                              INCOMPATIBLE
+                            <Badge className="inline-block whitespace-nowrap border border-hazard-crimson-700 bg-hazard-crimson-100 text-[12px] text-hazard-crimson-700">
+                              Not permitted
                             </Badge>
                           ) : (
-                            <Badge className="inline-block whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 tabular-nums-mono text-[11px] text-survey-blue-700">
-                              COMPATIBLE
+                            <Badge className="inline-block whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-[12px] text-survey-blue-700">
+                              Allowed
                             </Badge>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-[12px] text-graphite-700">
+                        <td data-label="Source & Rationale" className="px-3 py-2.5 text-[12px] text-graphite-700">
                           {rule === null ? (
                             <div>
-                              <Badge className="inline-block whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
-                                INHERITED DEFAULT
+                              <Badge className="inline-block whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+                                Default
                               </Badge>
                               <p className="mt-1">
-                                No project rule set; simultaneous spatial &amp;
-                                time overlap blocks new reservations until
-                                configured.
+                                Simultaneous overlapping work is blocked until configured.
                               </p>
                             </div>
                           ) : (
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <Badge className="inline-block whitespace-nowrap rounded-badge border border-survey-blue-700 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-survey-blue-700">
-                                  PROJECT RULE
+                                <Badge className="inline-block whitespace-nowrap rounded-badge border border-survey-blue-700 bg-drafting-0 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                                  Project rule
                                 </Badge>
-                                <span className="tabular-nums-mono text-graphite-500">
+                                <span className="text-graphite-500">
                                   Updated {formatAppDateTime(rule.updated_at)}
                                 </span>
                               </div>
@@ -767,7 +725,7 @@ export function ActivityCompatibilityPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td data-label="Actions" className="px-3 py-2.5">
                           {canMutate ? (
                             rule === null ? (
                               bothActive ? (
@@ -808,7 +766,7 @@ export function ActivityCompatibilityPage() {
                                   disabled={deleteMutation.isPending}
                                   className="min-h-10 whitespace-nowrap rounded-control border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100"
                                 >
-                                  Revert to default
+                                  Clear rule (block overlap)
                                 </Button>
                               </div>
                             )
@@ -1064,20 +1022,12 @@ export function ActivityCompatibilityPage() {
               id="compat-revert-dialog-title"
               className="text-[18px] font-semibold text-graphite-900"
             >
-              Revert Rule {pendingRevert.activity_a_code} ↔{' '}
-              {pendingRevert.activity_b_code} to Default?
+              Clear Rule for {pendingRevert.activity_a_code} ↔{' '}
+              {pendingRevert.activity_b_code}?
             </h2>
             <p className="text-[13px] text-graphite-700">
-              Removing this project-specific rule (currently{' '}
-              <span className="tabular-nums-mono font-semibold">
-                {pendingRevert.rule}
-              </span>
-              ) restores default fail-closed behavior (
-              <span className="tabular-nums-mono font-semibold">
-                ACTIVITY_RULE_UNCONFIGURED
-              </span>
-              ): new overlapping spatial/time reservations for this pair will be
-              blocked until reconfigured.
+              Removing this custom project rule restores default overlap blocking: new overlapping
+              reservations for these two activities will be blocked until reconfigured.
             </p>
             {impactQuery.data && impactQuery.data.overlapping_reservations_count > 0 && (
               <Alert
@@ -1115,8 +1065,8 @@ export function ActivityCompatibilityPage() {
                 className="min-h-11 rounded-control bg-hazard-crimson-700 px-4 text-[13px] font-semibold text-drafting-0"
               >
                 {deleteMutation.isPending
-                  ? 'Reverting…'
-                  : 'Revert to default'}
+                  ? 'Clearing rule…'
+                  : 'Clear rule (block overlap)'}
               </Button>
             </div>
           </div>

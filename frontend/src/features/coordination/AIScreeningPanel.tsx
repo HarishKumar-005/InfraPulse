@@ -4,7 +4,7 @@ import { Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button } from '../../components/ui/Primitives'
 import { ApiError } from '../../services/apiClient'
 import { workPackageApi } from '../../services/workPackageApi'
-import type { RoleCode } from '../../types/domain'
+import type { RoleCode, WorkPackageStatus } from '../../types/domain'
 import type {
   AIExecutionStatus,
   AIFindingRead,
@@ -21,8 +21,37 @@ export interface AIScreeningPanelProps {
   isProjectActive: boolean
   myRoleCode: RoleCode
   evidence: EvidenceItemRead | null
+  workPackageId?: string | null
+  workPackageStatus?: WorkPackageStatus | null
   requirementCode?: string | null
   requirementLabel?: string | null
+  compactWhenDisabled?: boolean
+}
+
+function formatProviderDisplay(
+  providerId: string | null | undefined,
+  modelName: string | null | undefined,
+): string {
+  if (!providerId && !modelName) {
+    return 'Unconfigured'
+  }
+  const friendly =
+    providerId === 'google_gemini'
+      ? 'Google Gemini Decision 2'
+      : providerId === 'cloudflare_workers_ai'
+        ? 'Cloudflare Workers AI'
+        : providerId || 'AI Provider'
+  return modelName ? `${friendly} (${modelName})` : friendly
+}
+
+function confidenceScaleNote(providerId: string | null | undefined): string {
+  if (providerId === 'google_gemini') {
+    return 'Gemini selected-option choice probability — model-specific, not comparable to engineering accuracy or other model scales'
+  }
+  if (providerId === 'cloudflare_workers_ai') {
+    return 'Cloudflare Workers AI normalized confidence — model-specific, not comparable to engineering accuracy or other model scales'
+  }
+  return 'Model-specific score — not calibrated engineering correctness probability'
 }
 
 function executionStatusBadge(status: AIExecutionStatus): {
@@ -44,7 +73,7 @@ function executionStatusBadge(status: AIExecutionStatus): {
     default:
       return {
         label: 'PENDING',
-        classes: 'border-caution-amber-700 bg-caution-amber-100 text-caution-amber-700',
+        classes: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
       }
   }
 }
@@ -67,12 +96,12 @@ function outcomeBadge(outcome: VisualAssessmentOutcome): {
     case 'INCONCLUSIVE':
       return {
         label: 'INCONCLUSIVE',
-        classes: 'border-caution-amber-700 bg-caution-amber-100 text-caution-amber-700',
+        classes: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
       }
     case 'INSUFFICIENT_EVIDENCE':
       return {
         label: 'INSUFFICIENT_EVIDENCE',
-        classes: 'border-dashed border-caution-amber-700 bg-drafting-0 text-graphite-900',
+        classes: 'border-dashed border-fault-rust-700 bg-drafting-0 text-graphite-900',
       }
     case 'NOT_VISUALLY_VERIFIABLE':
       return {
@@ -196,14 +225,19 @@ export function AIScreeningPanel({
   isProjectActive,
   myRoleCode,
   evidence,
+  workPackageId = null,
+  workPackageStatus = null,
   requirementCode,
   requirementLabel,
+  compactWhenDisabled = false,
 }: AIScreeningPanelProps) {
   const headingId = useId()
   const queryClient = useQueryClient()
   const evidenceId = evidence?.id ?? null
 
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null)
+  const [compactExpanded, setCompactExpanded] = useState(false)
+  const [triggerNotice, setTriggerNotice] = useState<string | null>(null)
   const [triggerError, setTriggerError] = useState<{
     code: string
     message: string
@@ -211,9 +245,12 @@ export function AIScreeningPanel({
   } | null>(null)
 
   // UI permission mirrors backend Permission.AI_SCREENING_RUN (QUALITY_INSPECTOR & PROJECT_ADMINISTRATOR).
-  // Backend remains the authoritative RBAC gate.
+  // Backend remains the authoritative RBAC gate. Finalized (ACCEPTED / CANCELLED) packages do not offer re-screening.
+  const isTerminalPackage =
+    workPackageStatus === 'ACCEPTED' || workPackageStatus === 'CANCELLED'
   const canTriggerScreening =
     isProjectActive &&
+    !isTerminalPackage &&
     (myRoleCode === 'QUALITY_INSPECTOR' || myRoleCode === 'PROJECT_ADMINISTRATOR')
 
   const historyQuery = useQuery({
@@ -221,30 +258,59 @@ export function AIScreeningPanel({
     queryFn: () => workPackageApi.getEvidenceAIScreeningHistory(projectId, evidenceId ?? ''),
     enabled: Boolean(projectId && evidenceId),
     retry: false,
+    refetchInterval: (query) =>
+      query.state.data?.latest_finding?.status === 'PENDING' ? 2500 : false,
   })
 
   const triggerMutation = useMutation({
-    mutationFn: (targetEvidenceId: string) =>
-      workPackageApi.triggerEvidenceAIScreening(projectId, targetEvidenceId),
+    mutationFn: ({
+      targetEvidenceId,
+      skipIfAlreadyCompleted,
+    }: {
+      targetEvidenceId: string
+      skipIfAlreadyCompleted: boolean
+    }) =>
+      workPackageApi.triggerEvidenceAIScreening(
+        projectId,
+        targetEvidenceId,
+        skipIfAlreadyCompleted ? { skip_if_already_completed: true } : undefined,
+      ),
     onMutate: () => {
       setTriggerError(null)
+      setTriggerNotice(null)
     },
     onSuccess: (response) => {
       setSelectedFindingId(response.finding.id)
+      if (response.execution_reused) {
+        setTriggerNotice(
+          response.finding.status === 'PENDING'
+            ? 'Attached to in-flight screening execution (no duplicate inference issued).'
+            : `Existing Execution #${response.finding.evaluation_sequence ?? '—'} reused cleanly without duplicate inference.`,
+        )
+      }
       void queryClient.invalidateQueries({
         queryKey: ['evidence-ai-screening', projectId, response.evidence_id],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['work-package-ai-screening', projectId, workPackageId ?? response.work_package_id],
       })
       void queryClient.invalidateQueries({
         queryKey: ['project-audit-events', projectId],
       })
     },
     onError: (err: unknown) => {
+      setTriggerNotice(null)
       setTriggerError(sanitizeTriggerError(err))
       if (evidenceId) {
         // Refresh history even on failure because failed executions persist a FAILED record + audit event.
         void queryClient.invalidateQueries({
           queryKey: ['evidence-ai-screening', projectId, evidenceId],
         })
+        if (workPackageId) {
+          void queryClient.invalidateQueries({
+            queryKey: ['work-package-ai-screening', projectId, workPackageId],
+          })
+        }
         void queryClient.invalidateQueries({
           queryKey: ['project-audit-events', projectId],
         })
@@ -307,6 +373,55 @@ export function AIScreeningPanel({
     !isCatalogUnsupported
 
   const showRetryLabel = activeFinding?.status === 'FAILED' && latestFinding?.id === activeFinding.id
+  const showRescreenLabel =
+    latestFinding?.status === 'COMPLETED' && activeFinding?.status !== 'FAILED'
+  const isLatestPending = latestFinding?.status === 'PENDING'
+  const activeProviderDisplay =
+    historyData?.active_provider_id || historyData?.active_model_name
+      ? formatProviderDisplay(historyData?.active_provider_id, historyData?.active_model_name)
+      : null
+  const shouldRenderCompactDisabledBar =
+    compactWhenDisabled &&
+    Boolean(evidenceId) &&
+    historyData?.ai_inspection_enabled === false &&
+    !triggerError &&
+    !historyQuery.isError
+
+  if (shouldRenderCompactDisabledBar && !compactExpanded) {
+    return (
+      <aside
+        aria-labelledby={headingId}
+        className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-dashed border-advisory-indigo-700/60 bg-advisory-indigo-100/70 px-3 py-2 text-[12px] text-graphite-900"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Icon name="activity" size={14} className="text-advisory-indigo-700" />
+          <h3
+            id={headingId}
+            className="text-[12px] font-semibold uppercase tracking-wide text-advisory-indigo-700"
+          >
+            AI Visual Screening
+          </h3>
+          <Badge className="rounded-badge border border-advisory-indigo-700/40 bg-drafting-0 px-1.5 py-0.5 text-[11px] font-semibold text-advisory-indigo-700">
+            AI ADVISORY — NON-BINDING
+          </Badge>
+          <span className="text-graphite-700">
+            {findings.length > 0
+              ? `Disabled on server · ${findings.length} historical advisory ${findings.length === 1 ? 'record' : 'records'} · Human inspection required`
+              : 'Disabled on server · Human inspection required'}
+          </span>
+        </div>
+        <Button
+          type="button"
+          size="compact"
+          variant="secondary"
+          aria-expanded="false"
+          onClick={() => setCompactExpanded(true)}
+        >
+          Details
+        </Button>
+      </aside>
+    )
+  }
 
   return (
     <aside
@@ -336,22 +451,62 @@ export function AIScreeningPanel({
           )}
         </div>
 
-        {canTriggerScreening && evidenceId && (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!canPressRunButton}
-            onClick={() => triggerMutation.mutate(evidenceId)}
-            className="shrink-0"
-          >
-            {triggerMutation.isPending
-              ? 'Running AI Screening...'
-              : showRetryLabel
-                ? 'Retry AI Screening'
-                : 'Run AI Screening'}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {shouldRenderCompactDisabledBar && (
+            <Button
+              type="button"
+              size="compact"
+              variant="secondary"
+              aria-expanded="true"
+              onClick={() => setCompactExpanded(false)}
+            >
+              Collapse
+            </Button>
+          )}
+          {canTriggerScreening && evidenceId && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!canPressRunButton || isLatestPending}
+              onClick={() =>
+                triggerMutation.mutate({
+                  targetEvidenceId: evidenceId,
+                  skipIfAlreadyCompleted: !latestFinding,
+                })
+              }
+              className="shrink-0"
+            >
+              {triggerMutation.isPending || isLatestPending
+                ? 'Running AI Screening...'
+                : showRetryLabel
+                  ? 'Retry AI Screening'
+                  : 'Run AI Screening'}
+            </Button>
+          )}
+        </div>
       </div>
+
+      {activeProviderDisplay && (
+        <p className="tabular-nums-mono text-[11.5px] text-graphite-700">
+          Configured AI provider: <span className="font-semibold text-graphite-900">{activeProviderDisplay}</span>
+          {isServerDisabled
+            ? ' (server flag disabled)'
+            : showRescreenLabel
+              ? canTriggerScreening
+                ? ' · Screening complete (click Run AI Screening to re-screen)'
+                : ' · Screening complete'
+              : ''}
+        </p>
+      )}
+
+      {triggerNotice && (
+        <Alert
+          role="status"
+          className="rounded-control border border-survey-blue-700/40 bg-drafting-0 px-3 py-2 text-[12px] text-graphite-900"
+        >
+          {triggerNotice}
+        </Alert>
+      )}
 
       <p className="rounded-control border border-advisory-indigo-700/30 bg-drafting-0 px-3 py-2 text-[12.5px] font-medium text-graphite-900">
         AI-generated visual findings are advisory only. Final quality acceptance or rejection must be
@@ -427,7 +582,7 @@ export function AIScreeningPanel({
               <span className="font-semibold text-advisory-indigo-700">
                 AI Screening Disabled on Server:
               </span>{' '}
-              Automated visual screening is currently disabled (`AI_INSPECTION_ENABLED=false`).
+              Automated visual screening is currently disabled on the server.
               Existing records remain visible and human inspection continues normally.
             </Alert>
           )}
@@ -435,15 +590,14 @@ export function AIScreeningPanel({
           {historyData.criterion_catalog_supported === false && (
             <Alert
               role="status"
-              className="rounded-control border border-caution-amber-700 bg-caution-amber-100 p-2.5 text-[12.5px] text-graphite-900"
+              className="rounded-control border border-fault-rust-700 bg-fault-rust-100 p-2.5 text-[12.5px] text-graphite-900"
             >
               <span className="font-semibold">Unsupported Requirement for Visual AI:</span>{' '}
               Requirement{' '}
-              <span className="tabular-nums-mono font-semibold">
-                {historyData.activity_code}.{historyData.requirement_code}
+              <span className="font-semibold">
+                {requirementLabel ?? historyData.requirement_code}
               </span>{' '}
-              has no catalog-verified visual inspection criteria and resolves as{' '}
-              <span className="tabular-nums-mono font-semibold">NOT_VISUALLY_VERIFIABLE</span>.
+              has no catalog-verified visual inspection criteria and cannot be verified by visual AI.
             </Alert>
           )}
 
@@ -478,8 +632,10 @@ export function AIScreeningPanel({
                   >
                     {executionStatusBadge(activeFinding.status).label}
                   </Badge>
-                  <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
-                    {latestFinding?.id === activeFinding.id ? 'LATEST RUN' : 'HISTORICAL RUN'}
+                  <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[11px] font-semibold text-graphite-700">
+                    {latestFinding?.id === activeFinding.id
+                      ? 'Latest run'
+                      : 'Superseded run'}
                   </Badge>
                 </div>
 
@@ -490,62 +646,67 @@ export function AIScreeningPanel({
                 )}
               </div>
 
-              <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12px] sm:grid-cols-2">
-                {activeFinding.provider_id && (
+              <details className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-2 text-[12px]">
+                <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
+                  Technical model telemetry (Provider, policy &amp; latency)
+                </summary>
+                <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-line-200 pt-2 sm:grid-cols-2">
+                  {activeFinding.provider_id && (
+                    <div>
+                      <dt className="inline font-semibold text-graphite-700">Provider: </dt>
+                      <dd className="inline tabular-nums-mono text-graphite-900">
+                        {activeFinding.provider_id}
+                      </dd>
+                    </div>
+                  )}
                   <div>
-                    <dt className="inline font-semibold text-graphite-700">Provider: </dt>
+                    <dt className="inline font-semibold text-graphite-700">Model: </dt>
                     <dd className="inline tabular-nums-mono text-graphite-900">
-                      {activeFinding.provider_id}
+                      {activeFinding.model_name}
+                      {activeFinding.model_version ? ` (${activeFinding.model_version})` : ''}
                     </dd>
                   </div>
-                )}
-                <div>
-                  <dt className="inline font-semibold text-graphite-700">Model: </dt>
-                  <dd className="inline tabular-nums-mono text-graphite-900">
-                    {activeFinding.model_name}
-                    {activeFinding.model_version ? ` (${activeFinding.model_version})` : ''}
-                  </dd>
-                </div>
-                {activeFinding.policy_version && (
+                  {activeFinding.policy_version && (
+                    <div>
+                      <dt className="inline font-semibold text-graphite-700">Policy Version: </dt>
+                      <dd className="inline tabular-nums-mono text-graphite-900">
+                        {activeFinding.policy_version}
+                      </dd>
+                    </div>
+                  )}
                   <div>
-                    <dt className="inline font-semibold text-graphite-700">Policy Version: </dt>
+                    <dt className="inline font-semibold text-graphite-700">Timestamp: </dt>
                     <dd className="inline tabular-nums-mono text-graphite-900">
-                      {activeFinding.policy_version}
+                      {formatAppDateTime(
+                        activeFinding.completed_at ??
+                          activeFinding.started_at ??
+                          activeFinding.created_at,
+                      )}
                     </dd>
                   </div>
-                )}
-                <div>
-                  <dt className="inline font-semibold text-graphite-700">Timestamp: </dt>
-                  <dd className="inline tabular-nums-mono text-graphite-900">
-                    {formatAppDateTime(
-                      activeFinding.completed_at ??
-                        activeFinding.started_at ??
-                        activeFinding.created_at,
-                    )}
-                  </dd>
-                </div>
-                {activeFinding.latency_ms !== null && (
-                  <div>
-                    <dt className="inline font-semibold text-graphite-700">Latency: </dt>
-                    <dd className="inline tabular-nums-mono text-graphite-900">
-                      {activeFinding.latency_ms} ms
-                    </dd>
-                  </div>
-                )}
-                {activeFinding.usage && activeFinding.usage.total_tokens !== null && (
-                  <div>
-                    <dt className="inline font-semibold text-graphite-700">Token Usage: </dt>
-                    <dd className="inline tabular-nums-mono text-graphite-900">
-                      {activeFinding.usage.total_tokens} total
-                    </dd>
-                  </div>
-                )}
-              </dl>
+                  {activeFinding.latency_ms !== null && (
+                    <div>
+                      <dt className="inline font-semibold text-graphite-700">Latency: </dt>
+                      <dd className="inline tabular-nums-mono text-graphite-900">
+                        {activeFinding.latency_ms} ms
+                      </dd>
+                    </div>
+                  )}
+                  {activeFinding.usage && activeFinding.usage.total_tokens !== null && (
+                    <div>
+                      <dt className="inline font-semibold text-graphite-700">Token Usage: </dt>
+                      <dd className="inline tabular-nums-mono text-graphite-900">
+                        {activeFinding.usage.total_tokens} total
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </details>
 
               {activeFinding.status === 'PENDING' && (
                 <Alert
                   role="status"
-                  className="rounded-control border border-caution-amber-700 bg-caution-amber-100 p-2.5 text-[12.5px] text-graphite-900"
+                  className="rounded-control border border-fault-rust-700 bg-fault-rust-100 p-2.5 text-[12.5px] text-graphite-900"
                 >
                   <p className="font-semibold">Screening In Progress / Awaiting Completion</p>
                   <p className="mt-0.5 text-graphite-700">
@@ -637,7 +798,8 @@ export function AIScreeningPanel({
                                 {finding.confidence !== null && (
                                   <span>
                                     Model confidence (non-calibrated):{' '}
-                                    {(finding.confidence * 100).toFixed(1)}%
+                                    {(finding.confidence * 100).toFixed(1)}% ·{' '}
+                                    {confidenceScaleNote(activeFinding.provider_id)}
                                   </span>
                                 )}
                                 {probEntries.length > 0 && (
@@ -735,7 +897,7 @@ export function AIScreeningPanel({
                             {badge.label}
                           </Badge>
                           <span className="tabular-nums-mono text-[11px] text-graphite-700">
-                            {isLatest ? 'Latest' : 'Earlier'}
+                            {isLatest ? 'Latest' : 'Superseded'}
                           </span>
                           <span className="tabular-nums-mono text-[11px] text-graphite-700">
                             · {formatAppDateTime(entry.completed_at ?? entry.started_at ?? entry.created_at)}

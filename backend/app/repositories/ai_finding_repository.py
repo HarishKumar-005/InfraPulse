@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -157,3 +158,103 @@ class AIFindingRepository:
             )
         )
         return list(session.scalars(stmt))
+
+    def list_for_evidence_ids(
+        self,
+        session: Session,
+        *,
+        evidence_ids: Sequence[uuid.UUID],
+    ) -> list[AIFinding]:
+        """Batch-load screening executions for multiple evidence items deterministically."""
+        if not evidence_ids:
+            return []
+        stmt = (
+            select(AIFinding)
+            .where(AIFinding.evidence_id.in_(list(evidence_ids)))
+            .order_by(
+                AIFinding.evidence_id.asc(),
+                func.coalesce(AIFinding.evaluation_sequence, 0).asc(),
+                AIFinding.created_at.asc(),
+                AIFinding.id.asc(),
+            )
+        )
+        return list(session.scalars(stmt))
+
+    def find_active_pending_for_evidence(
+        self,
+        session: Session,
+        *,
+        evidence_id: uuid.UUID,
+        provider_id: str,
+        model_name: str,
+        evidence_sha256: str | None,
+    ) -> AIFinding | None:
+        """Return an in-flight PENDING finding matching the target provider & evidence hash."""
+        stmt = (
+            select(AIFinding)
+            .where(
+                AIFinding.evidence_id == evidence_id,
+                AIFinding.status == AIExecutionStatus.PENDING.value,
+                AIFinding.provider_id == provider_id,
+                AIFinding.model_name == model_name,
+                AIFinding.evidence_sha256 == evidence_sha256,
+            )
+            .order_by(
+                func.coalesce(AIFinding.evaluation_sequence, 0).desc(),
+                AIFinding.created_at.desc(),
+            )
+            .limit(1)
+        )
+        return session.scalar(stmt)
+
+    def find_latest_matching_completed(
+        self,
+        session: Session,
+        *,
+        evidence_id: uuid.UUID,
+        provider_id: str,
+        model_name: str,
+        policy_version: str,
+        prompt_version: str | None,
+        evidence_sha256: str | None,
+    ) -> AIFinding | None:
+        """Return latest COMPLETED finding matching identical model/prompt/policy/evidence."""
+        stmt = (
+            select(AIFinding)
+            .where(
+                AIFinding.evidence_id == evidence_id,
+                AIFinding.status == AIExecutionStatus.COMPLETED.value,
+                AIFinding.provider_id == provider_id,
+                AIFinding.model_name == model_name,
+                AIFinding.policy_version == policy_version,
+                AIFinding.evidence_sha256 == evidence_sha256,
+            )
+            .order_by(
+                func.coalesce(AIFinding.evaluation_sequence, 0).desc(),
+                AIFinding.created_at.desc(),
+            )
+        )
+        if prompt_version is None:
+            stmt = stmt.where(AIFinding.prompt_version.is_(None))
+        else:
+            stmt = stmt.where(AIFinding.prompt_version == prompt_version)
+        return session.scalar(stmt.limit(1))
+
+    def find_by_request_id(
+        self,
+        session: Session,
+        *,
+        evidence_id: uuid.UUID,
+        request_id: str,
+    ) -> AIFinding | None:
+        """Look up an existing run for idempotency-key deduplication."""
+        stmt = (
+            select(AIFinding)
+            .where(
+                AIFinding.evidence_id == evidence_id,
+                AIFinding.request_id == request_id,
+            )
+            .order_by(AIFinding.created_at.desc())
+            .limit(1)
+        )
+        return session.scalar(stmt)

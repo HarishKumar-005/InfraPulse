@@ -388,6 +388,31 @@ class EvidenceRepository:
         )
         return list(session.scalars(stmt).unique())
 
+    def list_stored_evidence_for_work_package_ai(
+        self,
+        session: Session,
+        *,
+        work_package_id: uuid.UUID,
+        project_id: uuid.UUID,
+    ) -> list[Evidence]:
+        """Load all STORED evidence in a project work package with activity/requirement metadata."""
+        stmt = (
+            select(Evidence)
+            .join(WorkPackage, Evidence.work_package_id == WorkPackage.id)
+            .options(
+                joinedload(Evidence.work_package).joinedload(WorkPackage.activity_type),
+                joinedload(Evidence.requirement),
+                joinedload(Evidence.submission),
+            )
+            .where(
+                Evidence.work_package_id == work_package_id,
+                WorkPackage.project_id == project_id,
+                Evidence.status == "STORED",
+            )
+            .order_by(Evidence.uploaded_at.asc(), Evidence.id.asc())
+        )
+        return list(session.scalars(stmt).unique())
+
     def get_evidence_in_project(
         self,
         session: Session,

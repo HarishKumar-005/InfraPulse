@@ -1,29 +1,55 @@
-import { NavLink, useLocation } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { APP_TIMEZONE_LABEL } from '../../config/timezoneConfig'
 import { useAuth } from '../../hooks/useAuth'
+import { projectApi } from '../../services/projectApi'
 import { Brand, Icon } from '../ui/Icon'
 import { Button } from '../ui/Primitives'
 
 const BASE_NAV_DESTINATIONS = [
-  { to: '/', label: 'Work-Zone Map', icon: 'map' as const },
+  { to: '/', label: 'My Workspace', icon: 'dashboard' as const },
+  { to: '/work-zone-map', label: 'Work-Zone Map', icon: 'map' as const },
   { to: '/projects', label: 'Projects', icon: 'projects' as const },
   { to: '/profile', label: 'Operator Profile', icon: 'profile' as const },
 ]
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth()
+  const navigate = useNavigate()
   const { pathname } = useLocation()
+
+  const platformAdminProjectsQuery = useQuery({
+    queryKey: ['projects', 'my-workspace'],
+    queryFn: () => projectApi.listAll(),
+    enabled: Boolean(user?.is_platform_admin),
+    staleTime: 60_000,
+  })
+
+  const hasProjectMemberships =
+    platformAdminProjectsQuery.isSuccess && platformAdminProjectsQuery.data.items.length > 0
+
+  const hideProjectNavForPlatformOnlyAdmin =
+    Boolean(user?.is_platform_admin) && !hasProjectMemberships
+
+  const baseNavItems = hideProjectNavForPlatformOnlyAdmin
+    ? BASE_NAV_DESTINATIONS.filter(
+        (item) => item.to !== '/work-zone-map' && item.to !== '/projects',
+      )
+    : BASE_NAV_DESTINATIONS
+
   const navDestinations = user?.is_platform_admin
     ? [
-        ...BASE_NAV_DESTINATIONS,
+        ...baseNavItems,
         { to: '/platform-admin', label: 'Platform Admin', icon: 'shield' as const },
       ]
-    : BASE_NAV_DESTINATIONS
+    : baseNavItems
 
   const workspace =
     pathname === '/'
-      ? 'Geospatial workspace'
-      : pathname.startsWith('/platform-admin')
+      ? 'My Workspace'
+      : pathname.startsWith('/work-zone-map')
+        ? 'Geospatial workspace'
+        : pathname.startsWith('/platform-admin')
         ? 'Platform administration'
         : pathname === '/profile'
           ? 'Account settings'
@@ -40,12 +66,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app-shell">
       <a href="#main-workspace" className="skip-link">
-        Skip to map workspace
+        Skip to workspace content
       </a>
 
       <aside className="app-navigation">
-        <NavLink to="/" aria-label="InfraPulse home" className="brand-link">
+        <NavLink to="/" className="brand-link">
           <Brand />
+          <span className="visually-hidden"> home</span>
         </NavLink>
         <p className="nav-overline">WORKSPACE</p>
         <nav aria-label="Primary" className="primary-nav">
@@ -92,7 +119,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span>{user.display_name}</span>
                 </NavLink>
                 <Button
-                  onClick={() => void logout('Signed out of InfraPulse.')}
+                  onClick={() => {
+                    navigate('/login', { replace: true, state: null })
+                    void logout('Signed out of InfraPulse.')
+                  }}
                   variant="quiet"
                 >
                   <Icon name="logOut" size={14} />

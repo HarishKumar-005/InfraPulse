@@ -205,6 +205,35 @@ class WorkPackageSubmissionResponse(BaseModel):
     conflict_check: ConflictCheckSummary
 
 
+class WorkPackageReserveSlotRequest(BaseModel):
+    """Payload to reserve an alternative schedule slot for an existing REQUESTED package."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    work_zone_id: uuid.UUID | None = None
+    zone_id: uuid.UUID | None = None
+    zone_mode: ZoneMode | None = None
+    activity_type_id: uuid.UUID | None = None
+    planned_start_at: UtcDatetime
+    planned_end_at: UtcDatetime
+
+    @property
+    def resolved_zone_id(self) -> uuid.UUID | None:
+        return self.zone_id or self.work_zone_id
+
+    @model_validator(mode="after")
+    def _validate_window_and_optional_zone_ref(self) -> WorkPackageReserveSlotRequest:
+        if (
+            self.zone_id is not None
+            and self.work_zone_id is not None
+            and self.zone_id != self.work_zone_id
+        ):
+            raise ValueError("'zone_id' and 'work_zone_id' must match when both are provided.")
+        if self.planned_start_at >= self.planned_end_at:
+            raise ValueError("planned_start_at must be strictly earlier than planned_end_at.")
+        return self
+
+
 class ReservationCheckRequest(BaseModel):
     """Advisory conflict preview request without creating persistent records."""
 

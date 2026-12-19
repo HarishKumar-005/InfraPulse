@@ -1,13 +1,21 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Brand, Icon } from '../../components/ui/Icon'
 import { Alert, Button, Input } from '../../components/ui/Primitives'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 
 interface LocationState {
-  from?: { pathname?: string; search?: string }
+  from?: { pathname?: string; search?: string; hash?: string; state?: unknown }
+}
+
+function resolvePostLoginPath(state: LocationState | null): string {
+  const pathname = state?.from?.pathname
+  if (!pathname || !pathname.startsWith('/') || pathname.startsWith('//') || pathname === '/login') {
+    return '/'
+  }
+  return `${pathname}${state?.from?.search ?? ''}${state?.from?.hash ?? ''}`
 }
 
 export function LoginPage() {
@@ -15,10 +23,8 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const state = location.state as LocationState | null
-  const redirectTo =
-    state?.from?.pathname && state.from.pathname !== '/login'
-      ? `${state.from.pathname}${state.from.search ?? ''}`
-      : '/'
+  const redirectTo = resolvePostLoginPath(state)
+  const redirectState = state?.from?.state
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -33,7 +39,7 @@ export function LoginPage() {
   const loginMutation = useMutation({
     mutationFn: login,
     onSuccess: () => {
-      navigate(redirectTo, { replace: true })
+      navigate(redirectTo, { replace: true, state: redirectState })
     },
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.status === 401) {
@@ -49,7 +55,7 @@ export function LoginPage() {
   })
 
   if (isAuthenticated) {
-    return <Navigate to={redirectTo} replace />
+    return <Navigate to={redirectTo} state={redirectState} replace />
   }
 
   function validateEmail(value: string): string | null {
@@ -98,11 +104,11 @@ export function LoginPage() {
         <Brand />
         <div className="login-message">
           <p className="login-kicker">FROM PLAN TO PROOF</p>
-          <h2>
+          <p className="login-lead-title">
             Every work zone.
             <br />
             One shared picture.
-          </h2>
+          </p>
           <p>
             Coordinate infrastructure work with the location, sequence and evidence in view.
           </p>
@@ -142,8 +148,18 @@ export function LoginPage() {
             Sign in to InfraPulse
           </h1>
           <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
-            Accounts are provisioned by your project administrator. Use your assigned credentials
-            to access work zones and inspection records.
+            Accounts are provisioned by your administrator. Use your assigned credentials to access
+            work zones and inspection records.
+          </p>
+          <p className="mt-1.5 text-[12.5px] leading-[18px] text-graphite-600">
+            Have an onboarding invitation?{' '}
+            <Link
+              to="/invitations/accept"
+              className="font-semibold text-survey-blue-700 hover:underline"
+            >
+              Accept an invitation
+            </Link>
+            . Fields marked with <span aria-hidden="true">*</span> are required.
           </p>
 
           {sessionNotice && (
@@ -263,6 +279,60 @@ export function LoginPage() {
               {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
             </Button>
           </form>
+
+          <details className="mt-6 rounded-control border border-line-200 bg-survey-50 px-3.5 py-2.5 text-[13px] text-graphite-700">
+            <summary className="cursor-pointer font-semibold text-graphite-900 hover:text-survey-blue-700">
+              Understanding InfraPulse roles
+            </summary>
+            <div className="mt-2.5 space-y-2.5 border-t border-line-200 pt-2.5">
+              <p className="text-[12.5px] leading-[19px] text-graphite-700">
+                Your assigned role determines the project information and actions available after
+                sign-in. Access is provisioned by authorised administrators.
+              </p>
+              <dl className="space-y-2 text-[12.5px] leading-[18px]">
+                <div>
+                  <dt className="font-semibold text-graphite-900">Platform Administrator</dt>
+                  <dd className="text-graphite-700">
+                    Manages installation-level project provisioning and initial project
+                    administration setup.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-graphite-900">Project Administrator</dt>
+                  <dd className="text-graphite-700">
+                    Configures project settings, contractors, project members, activity
+                    compatibility, evidence requirements, zones, and project coordination.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-graphite-900">Contractor Supervisor</dt>
+                  <dd className="text-graphite-700">
+                    Coordinates contractor work, submits work requests, manages scheduling within
+                    assigned scope, and monitors contractor packages.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-graphite-900">Field Engineer</dt>
+                  <dd className="text-graphite-700">
+                    Executes assigned work, captures and submits photographic evidence, and
+                    responds to Quality Inspector corrections.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-graphite-900">Quality Inspector</dt>
+                  <dd className="text-graphite-700">
+                    Reviews submitted evidence and records the final human accept or rework
+                    inspection decisions.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </details>
+
+          <p className="mt-4 text-[12.5px] leading-[19px] text-graphite-600">
+            Need help accessing your account? Contact your Project Administrator or Platform
+            Administrator to verify your account status, password, or project assignment.
+          </p>
         </section>
 
         <footer className="login-footer">

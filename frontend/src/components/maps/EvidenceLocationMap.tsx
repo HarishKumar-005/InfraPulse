@@ -9,7 +9,12 @@ import { MAP_DEFAULT_CENTER, MAP_DEFAULT_ZOOM, MAP_TILE_URL } from '../../config
 import type { EvidenceCycleItemRead, EvidenceItemRead, GeofenceStatus } from '../../types/workPackage'
 import type { WorkZoneFeature } from '../../types/workZone'
 import { POOR_ACCURACY_THRESHOLD_M } from '../../utils/deviceMedia'
-import { formatAppDateTime } from '../../features/coordination/statusHelpers'
+import {
+  captureMethodLabel,
+  evidenceLocationStatusLabel,
+  formatAppDateTime,
+  formatGeofencePlainLabel,
+} from '../../features/coordination/statusHelpers'
 
 export interface EvidenceMapItem {
   item: EvidenceItemRead | EvidenceCycleItemRead
@@ -549,7 +554,7 @@ export function EvidenceLocationMap({
           role="status"
           className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-2 text-[12px] text-graphite-700"
         >
-          Loading assigned work-zone polygon from PostgreSQL...
+          Loading assigned work-zone boundary...
         </Alert>
       )}
 
@@ -638,6 +643,7 @@ export function EvidenceLocationMap({
 
       {/* Dynamic Legend for Active Layers */}
       <div
+        role="region"
         aria-label="Evidence map legend"
         className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-control border border-line-200 bg-survey-50 px-2.5 py-2 text-[11.5px] text-graphite-700"
       >
@@ -697,6 +703,7 @@ export function EvidenceLocationMap({
       {/* Selected Evidence Map Inspection Card */}
       {selectedEntry && (
         <div
+          role="region"
           aria-label="Selected map evidence details"
           className="rounded-control border border-line-300 bg-survey-50 p-2.5 text-[12px]"
         >
@@ -705,8 +712,8 @@ export function EvidenceLocationMap({
               <p className="truncate font-semibold text-graphite-900">
                 Selected Photo #{selectedEntry.slideIndex + 1}: {selectedEntry.item.original_filename}
               </p>
-              <p className="tabular-nums-mono text-[11.5px] text-graphite-700">
-                {selectedEntry.requirementLabel} ({selectedEntry.requirementCode})
+              <p className="text-[11.5px] text-graphite-700">
+                {selectedEntry.requirementLabel}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -714,14 +721,14 @@ export function EvidenceLocationMap({
                 const gfStatus = selectedEntry.item.geofence?.geofence_status ?? 'NOT_CHECKED'
                 const vis = geofenceStatusVisual(gfStatus)
                 return (
-                  <Badge className={`rounded-badge border px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold ${vis.badgeClasses}`}>
-                    {vis.symbol} {gfStatus}
+                  <Badge className={`rounded-badge border px-2 py-0.5 text-[11px] font-semibold ${vis.badgeClasses}`}>
+                    {vis.symbol} {formatGeofencePlainLabel(gfStatus)}
                   </Badge>
                 )
               })()}
               {selectedEntry.item.geofence?.is_stale && (
-                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-fault-rust-700">
-                  STALE
+                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-[11px] font-semibold text-fault-rust-700">
+                  Outdated check
                 </Badge>
               )}
             </div>
@@ -730,7 +737,10 @@ export function EvidenceLocationMap({
           {!selectedPoint && (
             <p className="mt-1.5 rounded-control border border-line-200 bg-drafting-0 px-2 py-1.5 text-[11.5px] text-graphite-700">
               No GPS coordinates recorded for this photograph (
-              {selectedEntry.item.location?.location_status ?? 'legacy upload'}); no marker plotted.
+              {selectedEntry.item.location?.location_status
+                ? evidenceLocationStatusLabel(selectedEntry.item.location.location_status)
+                : 'legacy upload'}
+              ); no marker plotted.
             </p>
           )}
 
@@ -752,8 +762,8 @@ export function EvidenceLocationMap({
             </div>
             <div>
               <dt className="text-[11px] font-semibold text-graphite-500">Capture Method</dt>
-              <dd className="tabular-nums-mono text-graphite-900">
-                {selectedEntry.item.location?.capture_method ?? 'Legacy upload'}
+              <dd className="text-graphite-900">
+                {captureMethodLabel(selectedEntry.item.location?.capture_method)}
               </dd>
             </div>
             <div>
@@ -840,7 +850,7 @@ export function EvidenceLocationMap({
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-advisory-indigo-700">
-              Advisory PostGIS visualization only; never approves or rejects work automatically.
+              Advisory location check only; never approves or rejects work automatically.
             </p>
             {onOpenFullPreview && (
               <Button

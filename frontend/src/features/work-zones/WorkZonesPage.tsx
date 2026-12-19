@@ -2,9 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { WorkZoneMap } from '../../components/maps/WorkZoneMap'
-import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
+import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
+import { zoneStatusVisual } from '../coordination/statusHelpers'
 import { Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button, Card, Dialog, Input, Select, Textarea } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/ToastProvider'
 import { ProjectZoneModeControl } from '../../components/zones/ProjectZoneModeControl'
@@ -80,6 +83,8 @@ export function WorkZonesPage() {
   const [mode, setMode] = useState<'view' | 'draw-new' | 'edit-draft'>('view')
   const [viewModeOverride, setViewModeOverride] = useState<ZoneMode | null>(null)
   const [showRegisterStaticForm, setShowRegisterStaticForm] = useState(false)
+  const [isDrawingStaticZone, setIsDrawingStaticZone] = useState(false)
+  const [staticDrawnGeoJson, setStaticDrawnGeoJson] = useState<string | null>(null)
 
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -213,7 +218,6 @@ export function WorkZonesPage() {
       const msg = err instanceof ApiError ? err.message : 'Unable to create work zone.'
       setStatusNotice(null)
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Work zone save failed', description: msg })
     },
   })
 
@@ -246,7 +250,6 @@ export function WorkZonesPage() {
       const msg = err instanceof ApiError ? err.message : 'Unable to save draft work zone.'
       setStatusNotice(null)
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
@@ -266,12 +269,12 @@ export function WorkZonesPage() {
       setEditingDirty(false)
       setActionError(null)
       setStatusNotice(
-        `Work zone '${updated.properties.name}' transitioned to ${updated.properties.status}.`,
+        `Work zone '${updated.properties.name}' transitioned to ${updated.properties.status.toLowerCase()}.`,
       )
       void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
       pushToast({
         tone: 'success',
-        title: `Zone ${updated.properties.status}`,
+        title: `Zone ${updated.properties.status.toLowerCase()}`,
         description: updated.properties.name,
       })
     },
@@ -280,7 +283,6 @@ export function WorkZonesPage() {
       setPendingTransition(null)
       setStatusNotice(null)
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Status transition failed', description: msg })
     },
   })
 
@@ -387,15 +389,21 @@ export function WorkZonesPage() {
   const canManageZones = isProjectAdmin && isProjectWritable
   const canDrawOrEditDynamic =
     canManageZones && projectActiveZoneMode === 'DYNAMIC' && inspectedZoneMode === 'DYNAMIC'
+  const canDrawNewStaticHelper =
+    canManageZones && showRegisterStaticForm && inspectedZoneMode === 'STATIC' && isDrawingStaticZone
   const hasUnsavedChanges = Boolean(pendingNewGeometry) || editingDirty
   const effectiveMapMode: 'view' | 'draw-new' | 'edit-draft' = canDrawOrEditDynamic
     ? mode
-    : 'view'
+    : canDrawNewStaticHelper
+      ? 'draw-new'
+      : 'view'
 
   function resetModes() {
     setStatusNotice(null)
     setMode('view')
     setPendingNewGeometry(null)
+    setIsDrawingStaticZone(false)
+    setStaticDrawnGeoJson(null)
     setNewZoneName('')
     setNewZoneNameError(null)
     setNewGeoJsonText('')
@@ -520,19 +528,19 @@ export function WorkZonesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-survey-50">
-      <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              { label: 'Projects', to: '/projects' },
-              { label: project.name, to: `/projects/${project.id}` },
-              { label: 'Work Zones' },
-            ]}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-              Geospatial Work Zones · {project.name}
-            </p>
+      <div className="border-b border-line-200 bg-drafting-0 px-4 py-2 sm:px-6">
+        <ProjectSubNav project={project} activeSection="zones" compact />
+      </div>
+
+      <header className="workspace-heading flex flex-wrap items-center justify-between gap-2.5 !py-2.5 !px-4 sm:!px-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h1 className="!text-[22px] !leading-[28px] text-graphite-900 sm:!text-[24px] sm:!leading-[30px]">
+            Work-Zone Boundary Map
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 rounded-control border border-line-200 bg-survey-50 px-2.5 py-1">
+            <span className="text-[11.5px] font-semibold text-graphite-700">
+              Mode:
+            </span>
             <ProjectZoneModeControl
               projectId={project.id}
               projectName={project.name}
@@ -552,51 +560,57 @@ export function WorkZonesPage() {
               }}
             />
           </div>
-          <h1 className="mt-0.5 text-graphite-900">Work-Zone Boundary Map</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            role="group"
-            aria-label="Inspect zone source"
-            className="inline-flex overflow-hidden rounded-control border border-line-300 bg-drafting-0"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                resetModes()
-                setShowRegisterStaticForm(false)
-                setViewModeOverride(null)
-                setSelectedZoneId(null)
-              }}
-              className={`px-2.5 py-1.5 text-[12px] font-semibold ${
-                !isViewingInactiveMode
-                  ? 'bg-survey-blue-700 text-drafting-0'
-                  : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
-              }`}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[12px] font-medium text-graphite-600">
+              Zone mode view:
+            </span>
+            <div
+              role="group"
+              aria-label="Inspect zone source"
+              className="inline-flex overflow-hidden rounded-control border border-line-300 bg-drafting-0"
             >
-              Active ({projectActiveZoneMode})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                resetModes()
-                setShowRegisterStaticForm(false)
-                setViewModeOverride(projectActiveZoneMode === 'DYNAMIC' ? 'STATIC' : 'DYNAMIC')
-                setSelectedZoneId(null)
-              }}
-              className={`border-l border-line-300 px-2.5 py-1.5 text-[12px] font-semibold ${
-                isViewingInactiveMode
-                  ? 'bg-survey-blue-700 text-drafting-0'
-                  : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
-              }`}
-            >
-              {projectActiveZoneMode === 'DYNAMIC'
-                ? canManageZones
-                  ? 'Static Zones (Pre-configure)'
-                  : 'Inspect Static Zones (Read-Only)'
-                : 'Inspect Dynamic Zones (Read-Only)'}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetModes()
+                  setShowRegisterStaticForm(false)
+                  setViewModeOverride(null)
+                  setSelectedZoneId(null)
+                  setFitRequestKey((k) => k + 1)
+                }}
+                className={`px-2.5 py-1.5 text-[12px] font-semibold ${
+                  !isViewingInactiveMode
+                    ? 'bg-survey-blue-700 text-drafting-0'
+                    : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
+                }`}
+              >
+                Active ({projectActiveZoneMode === 'STATIC' ? 'Static' : 'Dynamic'})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetModes()
+                  setShowRegisterStaticForm(false)
+                  setViewModeOverride(projectActiveZoneMode === 'DYNAMIC' ? 'STATIC' : 'DYNAMIC')
+                  setSelectedZoneId(null)
+                  setFitRequestKey((k) => k + 1)
+                }}
+                className={`border-l border-line-300 px-2.5 py-1.5 text-[12px] font-semibold ${
+                  isViewingInactiveMode
+                    ? 'bg-survey-blue-700 text-drafting-0'
+                    : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
+                }`}
+              >
+                {projectActiveZoneMode === 'DYNAMIC'
+                  ? canManageZones
+                    ? 'Static Zones (Pre-configure)'
+                    : 'Inspect Static Zones (Read-Only)'
+                  : 'Inspect Dynamic Zones (Read-Only)'}
+              </button>
+            </div>
           </div>
 
           <div>
@@ -610,12 +624,12 @@ export function WorkZonesPage() {
               className="min-h-9 text-[13px]"
             >
               <option value="">All statuses ({zones.length})</option>
-              {inspectedZoneMode === 'DYNAMIC' && <option value="DRAFT">DRAFT</option>}
-              <option value="ACTIVE">ACTIVE</option>
+              {inspectedZoneMode === 'DYNAMIC' && <option value="DRAFT">Draft</option>}
+              <option value="ACTIVE">Active</option>
               <option value="SUSPENDED">
-                {inspectedZoneMode === 'STATIC' ? 'INACTIVE' : 'SUSPENDED'}
+                {inspectedZoneMode === 'STATIC' ? 'Inactive' : 'Suspended'}
               </option>
-              {inspectedZoneMode === 'DYNAMIC' && <option value="ARCHIVED">ARCHIVED</option>}
+              {inspectedZoneMode === 'DYNAMIC' && <option value="ARCHIVED">Archived</option>}
             </Select>
           </div>
 
@@ -650,21 +664,15 @@ export function WorkZonesPage() {
             </Button>
           )}
 
-          <Link
-            to={
-              effectiveSelectedId
-                ? `/projects/${project.id}/spatial-analysis?zoneId=${encodeURIComponent(effectiveSelectedId)}`
-                : `/projects/${project.id}/spatial-analysis`
-            }
-            className="ui-button ui-button--secondary"
-          >
-            <Icon name="search" size={14} />
-            <span>Spatial Analysis</span>
-          </Link>
-
-          <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
-            Back to project
-          </Link>
+          {effectiveSelectedId && (
+            <Link
+              to={`/projects/${project.id}/spatial-analysis?zoneId=${encodeURIComponent(effectiveSelectedId)}`}
+              className="ui-button ui-button--secondary"
+            >
+              <Icon name="search" size={14} />
+              <span>Analyze Selected Zone</span>
+            </Link>
+          )}
         </div>
       </header>
 
@@ -703,21 +711,29 @@ export function WorkZonesPage() {
       )}
 
       <div className="zones-layout">
-        <div className="relative flex min-h-[440px] min-w-0 flex-1 flex-col p-4">
-          <Card className="flex min-h-[420px] min-w-0 flex-1 flex-col overflow-hidden border border-line-300 bg-drafting-0">
+        <div className="relative flex min-h-[440px] min-w-0 flex-1 flex-col p-3 sm:p-4 lg:min-h-[540px]">
+          <Card className="flex min-h-[420px] min-w-0 flex-1 flex-col overflow-hidden border border-line-300 bg-drafting-0 lg:min-h-[520px]">
             <WorkZoneMap
               zones={zones}
               selectedZoneId={effectiveSelectedId}
               onSelectZone={handleSelectZone}
               mode={effectiveMapMode}
-              pendingNewGeometry={canDrawOrEditDynamic ? pendingNewGeometry : null}
+              pendingNewGeometry={canDrawOrEditDynamic || canDrawNewStaticHelper ? pendingNewGeometry : null}
               editingZone={effectiveMapMode === 'edit-draft' ? selectedZone : null}
               fitRequestKey={fitRequestKey}
               onDraftGeometryCaptured={(geo) => {
                 setPendingNewGeometry(geo)
-                setNewGeoJsonText(JSON.stringify(geo))
-                setNewGeoJsonError(null)
-                setStatusNotice('Polygon captured. Enter a work-zone name and save draft.')
+                if (showRegisterStaticForm && inspectedZoneMode === 'STATIC') {
+                  setStaticDrawnGeoJson(JSON.stringify(geo))
+                  setIsDrawingStaticZone(false)
+                  setStatusNotice(
+                    'Static zone boundary captured on map. Review details and submit to register.',
+                  )
+                } else {
+                  setNewGeoJsonText(JSON.stringify(geo))
+                  setNewGeoJsonError(null)
+                  setStatusNotice('Polygon captured. Enter a work-zone name and save draft.')
+                }
               }}
               onEditedGeometryChange={(geo) => {
                 setEditedGeometry(geo)
@@ -731,7 +747,7 @@ export function WorkZonesPage() {
 
         <aside
           aria-label="Work-zone inspector and controls"
-          className="zone-inspector flex w-full min-w-0 shrink-0 flex-col gap-4 border-t border-line-200 bg-drafting-0 p-5"
+          className="zone-inspector flex w-full min-w-0 shrink-0 flex-col gap-4 border-t border-line-200 bg-drafting-0 p-4 sm:p-5 lg:w-[348px] xl:w-[380px]"
         >
           {statusNotice && (
             <Alert
@@ -769,7 +785,7 @@ export function WorkZonesPage() {
 
               <p className="text-[12px] text-graphite-700">
                 {pendingNewGeometry
-                  ? `Captured ${pendingNewGeometry.type} geometry ready for PostGIS SRID 4326 validation.`
+                  ? `Captured ${pendingNewGeometry.type} geometry ready for boundary validation.`
                   : 'Click vertices on the map and double-click to finish polygon drawing.'}
               </p>
 
@@ -939,15 +955,38 @@ export function WorkZonesPage() {
           {showRegisterStaticForm && canManageZones && inspectedZoneMode === 'STATIC' && (
             <StaticZoneFormPanel
               projectId={project.id}
+              drawnGeoJsonText={staticDrawnGeoJson}
+              isDrawingOnMap={isDrawingStaticZone}
+              onToggleMapDraw={() => {
+                setActionError(null)
+                setIsDrawingStaticZone((prev) => {
+                  const next = !prev
+                  if (next) {
+                    setPendingNewGeometry(null)
+                    setStatusNotice(
+                      'Map draw active for new Static Zone. Click points to outline boundary.',
+                    )
+                  }
+                  return next
+                })
+              }}
               onRegistered={(created) => {
                 setShowRegisterStaticForm(false)
+                setIsDrawingStaticZone(false)
+                setStaticDrawnGeoJson(null)
+                setPendingNewGeometry(null)
                 setSelectedZoneId(created.id)
                 setFitRequestKey((k) => k + 1)
                 setStatusNotice(
                   `Registered immutable static zone '${created.zone_code} · ${created.name}'.`,
                 )
               }}
-              onCancel={() => setShowRegisterStaticForm(false)}
+              onCancel={() => {
+                setShowRegisterStaticForm(false)
+                setIsDrawingStaticZone(false)
+                setStaticDrawnGeoJson(null)
+                setPendingNewGeometry(null)
+              }}
             />
           )}
 
@@ -960,19 +999,15 @@ export function WorkZonesPage() {
             </div>
 
             {zones.length > 3 && (
-              <div className="relative mt-2">
-                <Input
-                  type="search"
-                  aria-label="Filter zone directory"
-                  value={zoneSearch}
-                  onChange={(e) => setZoneSearch(e.target.value)}
-                  placeholder="Search zone name..."
-                  className="w-full pl-8 text-[12.5px]"
-                />
-                <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-graphite-500">
-                  <Icon name="search" size={13} />
-                </span>
-              </div>
+              <SearchField
+                aria-label="Filter zone directory"
+                value={zoneSearch}
+                onChange={setZoneSearch}
+                placeholder="Search zone name..."
+                clearLabel="Clear zone search"
+                className="mt-2 w-full"
+                inputClassName="text-[12.5px]"
+              />
             )}
 
             {zones.length === 0 ? (
@@ -1001,9 +1036,9 @@ export function WorkZonesPage() {
                         <Badge className={`shrink-0 whitespace-nowrap break-normal border ${statusBadgeClasses(z.properties.status)}`}>
                           {z.properties.zone_mode === 'STATIC'
                             ? z.properties.status === 'ACTIVE'
-                              ? 'ACTIVE'
-                              : 'INACTIVE'
-                            : z.properties.status}
+                              ? 'Active'
+                              : 'Inactive'
+                            : zoneStatusVisual(z.properties.status).label}
                         </Badge>
                       </Button>
                     </li>
@@ -1018,7 +1053,7 @@ export function WorkZonesPage() {
             <div className="rounded-control border border-line-300 bg-survey-50 p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
+                  <p className="text-[12px] font-semibold text-graphite-600">
                     {selectedZone.properties.zone_mode === 'STATIC'
                       ? 'Selected Static Zone (Fixed Boundary)'
                       : 'Selected Work Zone'}
@@ -1030,9 +1065,9 @@ export function WorkZonesPage() {
                 <Badge className={`shrink-0 whitespace-nowrap break-normal border ${statusBadgeClasses(selectedZone.properties.status)}`}>
                   {selectedZone.properties.zone_mode === 'STATIC'
                     ? selectedZone.properties.status === 'ACTIVE'
-                      ? 'ACTIVE'
-                      : 'INACTIVE'
-                    : selectedZone.properties.status}
+                      ? 'Active'
+                      : 'Inactive'
+                    : zoneStatusVisual(selectedZone.properties.status).label}
                 </Badge>
               </div>
 
@@ -1046,15 +1081,9 @@ export function WorkZonesPage() {
               )}
 
               <dl className="mt-3 space-y-2 text-[12px]">
-                <div>
-                  <dt className="font-semibold text-graphite-700">Zone ID</dt>
-                  <dd className="break-all tabular-nums-mono text-graphite-900">
-                    {selectedZone.id}
-                  </dd>
-                </div>
                 {selectedZone.properties.zone_code && (
                   <div>
-                    <dt className="font-semibold text-graphite-700">Static Zone Code</dt>
+                    <dt className="font-semibold text-graphite-700">Zone code</dt>
                     <dd className="tabular-nums-mono text-graphite-900">
                       {selectedZone.properties.zone_code}
                     </dd>
@@ -1074,44 +1103,55 @@ export function WorkZonesPage() {
                     <dd className="text-graphite-900">{selectedZone.properties.locality_name}</dd>
                   </div>
                 )}
-                {selectedZone.properties.boundary_source && (
-                  <div>
-                    <dt className="font-semibold text-graphite-700">Boundary Source</dt>
-                    <dd className="tabular-nums-mono text-graphite-900">
-                      {selectedZone.properties.boundary_source}
-                    </dd>
-                  </div>
-                )}
-                {selectedStaticMeta && (
-                  <div>
-                    <dt className="font-semibold text-graphite-700">Canonical Geometry SHA-256</dt>
-                    <dd className="break-all tabular-nums-mono text-[11px] text-graphite-700">
-                      {selectedStaticMeta.geometry_sha256}
-                    </dd>
-                  </div>
-                )}
-                <div>
-                  <dt className="font-semibold text-graphite-700">PostGIS Geometry</dt>
-                  <dd className="tabular-nums-mono text-graphite-900">
-                    {selectedZone.geometry.type} · EPSG:4326
-                  </dd>
-                </div>
                 {selectedZone.properties.suspension_reason &&
                   selectedZone.properties.zone_mode !== 'STATIC' && (
                     <div>
-                      <dt className="font-semibold text-graphite-700">Suspension Reason</dt>
+                      <dt className="font-semibold text-graphite-700">Suspension reason</dt>
                       <dd className="text-graphite-900">
                         {selectedZone.properties.suspension_reason}
                       </dd>
                     </div>
                   )}
                 <div>
-                  <dt className="font-semibold text-graphite-700">Updated (IST)</dt>
-                  <dd className="tabular-nums-mono text-graphite-500">
+                  <dt className="font-semibold text-graphite-700">Last updated</dt>
+                  <dd className="text-graphite-600">
                     {formatAppDateTime(selectedZone.properties.updated_at)}
                   </dd>
                 </div>
               </dl>
+
+              <TechnicalDetails label="Technical zone details" className="mt-3">
+                <dl className="space-y-2">
+                  <div>
+                    <dt className="font-semibold text-graphite-600">Zone ID</dt>
+                    <dd className="break-all tabular-nums-mono text-[11px] text-graphite-800">
+                      {selectedZone.id}
+                    </dd>
+                  </div>
+                  {selectedZone.properties.boundary_source && (
+                    <div>
+                      <dt className="font-semibold text-graphite-600">Boundary source</dt>
+                      <dd className="tabular-nums-mono text-[11px] text-graphite-800">
+                        {selectedZone.properties.boundary_source}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedStaticMeta && (
+                    <div>
+                      <dt className="font-semibold text-graphite-600">Canonical geometry SHA-256</dt>
+                      <dd className="break-all tabular-nums-mono text-[11px] text-graphite-800">
+                        {selectedStaticMeta.geometry_sha256}
+                      </dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt className="font-semibold text-graphite-600">PostGIS geometry</dt>
+                    <dd className="tabular-nums-mono text-[11px] text-graphite-800">
+                      {selectedZone.geometry.type} · EPSG:4326
+                    </dd>
+                  </div>
+                </dl>
+              </TechnicalDetails>
 
               {selectedZone.properties.zone_mode === 'STATIC' ? (
                 <>
@@ -1228,12 +1268,12 @@ export function WorkZonesPage() {
       >
         {pendingTransition && (
           <div>
-            <h1
+            <h2
               id="wz-transition-dialog-title"
               className="text-[20px] leading-[28px] font-semibold text-graphite-900"
             >
               Transition Work Zone to {pendingTransition.targetStatus}?
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
               {pendingTransition.targetStatus === 'ACTIVE'
                 ? `Activating '${pendingTransition.zone.properties.name}' freezes its geometry and makes it available for project work scheduling.`
@@ -1306,15 +1346,15 @@ export function WorkZonesPage() {
       >
         {pendingUnsavedAction && (
           <div>
-            <h1
+            <h2
               id="wz-unsaved-dialog-title"
               className="text-[20px] leading-[28px] font-semibold text-graphite-900"
             >
               Discard Unsaved Boundary Changes?
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
-              You have unsaved work-zone geometry changes. Discarding restores the last
-              persisted PostGIS boundary.
+              You have unsaved work-zone boundary changes. Discarding restores the last saved
+              zone geometry.
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
               <Button

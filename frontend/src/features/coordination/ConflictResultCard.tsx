@@ -2,9 +2,14 @@ import { Link } from 'react-router-dom'
 import { Badge, Button } from '../../components/ui/Primitives'
 import type {
   ReservationConflictDetail,
+  WorkPackageRead,
   WorkPackageSubmissionResponse,
 } from '../../types/workPackage'
-import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
+import {
+  conflictReasonPlainLabel,
+  formatAppDateTime,
+  workPackageStatusVisual,
+} from './statusHelpers'
 import type { AvailabilityPreviewContext } from './WorkRequestFormPanel'
 
 export interface ConflictResultCardProps {
@@ -12,8 +17,9 @@ export interface ConflictResultCardProps {
   preview?: AvailabilityPreviewContext | null
   availableZoneIds: ReadonlySet<string>
   authorizedPackageIds: ReadonlySet<string>
-  onFocusZone: (zoneId: string) => void
+  onFocusZone?: (zoneId: string) => void
   onInspectPackage: (workPackageId: string) => void
+  onReserveRequestedPackage?: (workPackage: WorkPackageRead) => void
   onDismiss: () => void
   compatibilityAdminPath?: string | null
 }
@@ -25,6 +31,7 @@ export function ConflictResultCard({
   authorizedPackageIds,
   onFocusZone,
   onInspectPackage,
+  onReserveRequestedPackage,
   onDismiss,
   compatibilityAdminPath = null,
 }: ConflictResultCardProps) {
@@ -95,9 +102,7 @@ export function ConflictResultCard({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="font-semibold text-graphite-700">Work Package</dt>
-                <dd className="break-all tabular-nums-mono text-graphite-900">
-                  {wp.title} ({wp.id})
-                </dd>
+                <dd className="font-medium text-graphite-900">{wp.title}</dd>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="font-semibold text-graphite-700">Work Package Status</dt>
@@ -124,18 +129,23 @@ export function ConflictResultCard({
               {reservation && (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <dt className="font-semibold text-graphite-700">Reservation ID</dt>
-                    <dd className="break-all tabular-nums-mono text-[12px] text-graphite-900">
-                      {reservation.id}
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <dt className="font-semibold text-graphite-700">Reserved IST Window</dt>
                     <dd className="tabular-nums-mono text-[12px] text-graphite-900">
                       {formatAppDateTime(reservation.start_at)} – {formatAppDateTime(reservation.end_at)}
                     </dd>
                   </div>
                 </>
+              )}
+              {wp && (
+                <details className="pt-1 text-[11.5px] text-graphite-600">
+                  <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
+                    Technical reference IDs
+                  </summary>
+                  <div className="mt-1 space-y-0.5 tabular-nums-mono">
+                    <div>Work Package ID: {wp.id}</div>
+                    {reservation && <div>Reservation ID: {reservation.id}</div>}
+                  </div>
+                </details>
               )}
             </>
           ) : (
@@ -161,7 +171,7 @@ export function ConflictResultCard({
         </dl>
 
         <div className="mt-3 flex flex-wrap gap-2">
-          {availableZoneIds.has(reqZoneId) && (
+          {onFocusZone && availableZoneIds.has(reqZoneId) && (
             <Button
               type="button"
               onClick={() => onFocusZone(reqZoneId)}
@@ -195,10 +205,10 @@ export function ConflictResultCard({
     >
       <div className="-mx-4 -mt-4 mb-3 flex items-start justify-between gap-2 rounded-t-[5px] border-b border-hazard-crimson-700 bg-hazard-crimson-100 px-4 py-3">
         <div>
-          <p className="tabular-nums-mono text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
+          <p className="text-[11.5px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {isAdvisory
-              ? `ADVISORY PREVIEW · BLOCKED · ${reasonCode ?? 'CONFLICT'}`
-              : `BLOCKED · ${reasonCode ?? 'CONFLICT'}`}
+              ? `Preview conflict · ${conflictReasonPlainLabel(reasonCode)}`
+              : `Blocked · ${conflictReasonPlainLabel(reasonCode)}`}
           </p>
           <h2
             id="conflict-card-heading"
@@ -236,9 +246,7 @@ export function ConflictResultCard({
           <>
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="font-semibold text-graphite-700">Requested Package</dt>
-              <dd className="break-all tabular-nums-mono text-graphite-900">
-                {wp.title} ({wp.id})
-              </dd>
+              <dd className="font-medium text-graphite-900">{wp.title}</dd>
             </div>
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="font-semibold text-graphite-700">Work Package Status</dt>
@@ -252,21 +260,25 @@ export function ConflictResultCard({
             </div>
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="font-semibold text-graphite-700">Reservation Status</dt>
-              <dd className="tabular-nums-mono font-semibold text-hazard-crimson-700">
-                {submission?.reservation ? submission.reservation.status : 'NONE (BLOCKED)'}
+              <dd className="font-semibold text-hazard-crimson-700">
+                {submission?.reservation
+                  ? submission.reservation.status
+                  : 'Not reserved (blocked by conflict)'}
               </dd>
             </div>
           </>
         ) : (
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="font-semibold text-graphite-700">Preview Persistence</dt>
-            <dd className="tabular-nums-mono font-semibold text-graphite-900">NONE (ADVISORY)</dd>
+            <dd className="font-semibold text-graphite-900">
+              Advisory preview only (not saved)
+            </dd>
           </div>
         )}
         <div className="flex flex-wrap justify-between gap-2">
           <dt className="font-semibold text-graphite-700">Requested Activity</dt>
-          <dd className="tabular-nums-mono text-graphite-900">
-            {reqActCode} {reqActName ? `(${reqActName})` : ''}
+          <dd className="text-graphite-900">
+            {reqActName || reqActCode}
           </dd>
         </div>
         <div className="flex flex-wrap justify-between gap-2">
@@ -289,16 +301,13 @@ export function ConflictResultCard({
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
                 <div>
-                  <p className="tabular-nums-mono text-[12px] font-semibold text-hazard-crimson-700">
-                    {conflict.reason_code}
+                  <p className="text-[12px] font-semibold text-hazard-crimson-700">
+                    {conflictReasonPlainLabel(conflict.reason_code)}
                   </p>
                   <p className="text-[13px] font-semibold text-graphite-900">
                     {conflict.work_package_title}
                   </p>
                 </div>
-                <span className="break-all tabular-nums-mono text-[12px] text-graphite-700">
-                  RES {conflict.reservation_id}
-                </span>
               </div>
 
               <dl className="mt-2 space-y-1.5 text-[12px]">
@@ -309,12 +318,7 @@ export function ConflictResultCard({
                     <span className="font-medium">
                       {conflict.zone_code ? `[${conflict.zone_code}] ${conflict.work_zone_name}` : conflict.work_zone_name}
                     </span>{' '}
-                    (
-                    <span className="break-all tabular-nums-mono text-[12px]">
-                      {conflict.work_zone_id}
-                    </span>
-                    ) intersects requested zone <span className="font-medium">{reqZoneName}</span> (
-                    <span className="break-all tabular-nums-mono text-[12px]">{reqZoneId}</span>).
+                    intersects requested zone <span className="font-medium">{reqZoneName}</span>.
                   </dd>
                 </div>
                 <div>
@@ -327,38 +331,48 @@ export function ConflictResultCard({
                   <dt className="font-semibold text-graphite-700">3. Activity Compatibility</dt>
                   <dd className="text-graphite-900">
                     Pair:{' '}
-                    <span className="tabular-nums-mono font-medium">
-                      {reqActCode} ↔ {conflict.activity_code}
+                    <span className="font-medium">
+                      {reqActName || reqActCode} ↔ {conflict.activity_name}
                     </span>{' '}
                     · Rule:{' '}
-                    <span className="tabular-nums-mono font-semibold text-hazard-crimson-700">
-                      {conflict.compatibility_rule ?? 'UNCONFIGURED'}
+                    <span className="font-semibold text-hazard-crimson-700">
+                      {conflict.compatibility_rule === 'INCOMPATIBLE'
+                        ? 'Incompatible (cannot overlap)'
+                        : conflict.compatibility_rule ?? 'Not configured'}
                     </span>
                     <p className="mt-0.5 text-graphite-700">{conflict.message}</p>
                   </dd>
                 </div>
-                <div>
-                  <dt className="font-semibold text-graphite-700">Competing Work Package ID</dt>
-                  <dd className="break-all tabular-nums-mono text-[12px] text-graphite-700">
-                    {conflict.work_package_id}
-                  </dd>
-                </div>
               </dl>
 
+              <details className="mt-2 text-[11.5px] text-graphite-600">
+                <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
+                  Technical conflict details
+                </summary>
+                <div className="mt-1 space-y-0.5 tabular-nums-mono">
+                  <div>Conflict code: {conflict.reason_code}</div>
+                  <div>Reservation ID: {conflict.reservation_id}</div>
+                  <div>Competing Package ID: {conflict.work_package_id}</div>
+                  <div>Conflicting Zone ID: {conflict.work_zone_id}</div>
+                  <div>Requested Zone ID: {reqZoneId}</div>
+                </div>
+              </details>
+
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                {hasZoneGeo ? (
-                  <Button
-                    type="button"
-                    onClick={() => onFocusZone(conflict.work_zone_id)}
-                    variant="danger"
-                  >
-                    Focus Work Zone on Map
-                  </Button>
-                ) : (
-                  <Badge className="rounded-badge border border-line-300 bg-survey-50 px-2 py-1 text-[12px] text-graphite-700">
-                    Map geometry unavailable for this zone ID — refer to conflict details above.
-                  </Badge>
-                )}
+                {onFocusZone &&
+                  (hasZoneGeo ? (
+                    <Button
+                      type="button"
+                      onClick={() => onFocusZone(conflict.work_zone_id)}
+                      variant="danger"
+                    >
+                      Focus Work Zone on Map
+                    </Button>
+                  ) : (
+                    <Badge className="rounded-badge border border-line-300 bg-survey-50 px-2 py-1 text-[12px] text-graphite-700">
+                      Map geometry unavailable for this zone ID — refer to conflict details above.
+                    </Badge>
+                  ))}
                 {canOpenPkg && (
                   <Button
                     type="button"
@@ -374,22 +388,36 @@ export function ConflictResultCard({
         })}
       </div>
 
-      <p className="mt-3 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
-        {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED'
-          ? 'Suggested action: adjust the time window or work zone, or ask a Project Administrator to configure this activity pair rule.'
-          : 'Suggested action: adjust the requested IST time window or select a non-overlapping work zone.'}
-        {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED' && compatibilityAdminPath && (
-          <>
-            {' '}
-            <Link
-              to={compatibilityAdminPath}
-              className="font-semibold text-survey-blue-700 underline"
-            >
-              Configure compatibility rules
-            </Link>
-          </>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700">
+        <p>
+          {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED'
+            ? compatibilityAdminPath
+              ? 'Suggested action: adjust the time window or work zone, or configure this activity pair compatibility rule.'
+              : 'Suggested action: choose an already-configured time window or work zone, or ask your Project Administrator to configure the compatibility rule for this activity pair.'
+            : 'Suggested action: adjust the requested IST time window or select a non-overlapping work zone.'}
+          {reasonCode === 'ACTIVITY_RULE_UNCONFIGURED' && compatibilityAdminPath && (
+            <>
+              {' '}
+              <Link
+                to={compatibilityAdminPath}
+                className="font-semibold text-survey-blue-700 underline"
+              >
+                Configure compatibility rules
+              </Link>
+            </>
+          )}
+        </p>
+        {!isAdvisory && wp?.status === 'REQUESTED' && onReserveRequestedPackage && (
+          <Button
+            type="button"
+            variant="primary"
+            size="compact"
+            onClick={() => onReserveRequestedPackage(wp)}
+          >
+            Reserve alternative slot
+          </Button>
         )}
-      </p>
+      </div>
     </section>
   )
 }

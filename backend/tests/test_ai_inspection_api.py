@@ -541,4 +541,381 @@ def test_ai_screening_api_rbac_persistence_concurrency_and_human_decision_isolat
             for uid in created_user_ids:
                 s_del.execute(delete(User).where(User.id == uid))
             s_del.commit()
+def test_ai_02_submission_auto_screening_batch_summary_rescreen_and_provider_switch() -> None:
+    """Real PostgreSQL end-to-end AI-02 workflow: submit -> Gemini -> switch -> Cloudflare -> QI."""
+    from types import SimpleNamespace
+
+    import httpx
+    from google.genai.decisions import ChoiceAnswer, CreateDecisionResponse
+    from google.genai.interactions import Usage
+
+    from app.api.v1.dependencies import get_gemini_client, get_http_client
+
+    engine = create_engine(resolve_database_url(), pool_pre_ping=True, future=True)
+    session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    tag = uuid.uuid4().hex[:8]
+    created_user_ids: list[uuid.UUID] = []
+    created_contractor_ids: list[uuid.UUID] = []
+    created_project_ids: list[uuid.UUID] = []
+    storage = _InMemoryStorage()
+
+    gem_settings = Settings(
+        _env_file=None,
+        APP_ENV="test",
+        DATABASE_URL=resolve_database_url(),
+        JWT_SECRET_KEY="test-only-ephemeral-secret-not-for-production-use-32c",
+        ARGON2_TIME_COST=1,
+        ARGON2_MEMORY_COST=8192,
+        AI_INSPECTION_ENABLED=True,
+        VISION_ENABLED=False,
+        AI_PROVIDER="gemini",
+        GEMINI_API_KEY="AIzaSyAi02IntegrationDummyKey",
+        CLOUDFLARE_ACCOUNT_ID=None,
+        CLOUDFLARE_API_TOKEN=None,
+    )
+
+    try:
+        with session_factory() as s:
+            pa = User(
+                email=normalize_email(f"pa-ai02-{tag}@example.com"),
+                password_hash=hash_password(_TEST_PASSWORD, settings=gem_settings),
+                display_name="PA AI02",
+                is_active=True,
+            )
+            qi = User(
+                email=normalize_email(f"qi-ai02-{tag}@example.com"),
+                password_hash=hash_password(_TEST_PASSWORD, settings=gem_settings),
+                display_name="QI AI02",
+                is_active=True,
+            )
+            fe = User(
+                email=normalize_email(f"fe-ai02-{tag}@example.com"),
+                password_hash=hash_password(_TEST_PASSWORD, settings=gem_settings),
+                display_name="FE AI02",
+                is_active=True,
+            )
+            cs_other = User(
+                email=normalize_email(f"cso-ai02-{tag}@example.com"),
+                password_hash=hash_password(_TEST_PASSWORD, settings=gem_settings),
+                display_name="CS Other AI02",
+                is_active=True,
+            )
+            s.add_all([pa, qi, fe, cs_other])
+            s.flush()
+            created_user_ids.extend([pa.id, qi.id, fe.id, cs_other.id])
+
+            c_a = Contractor(name=f"AI02 Ctr A {tag}", status="ACTIVE")
+            c_b = Contractor(name=f"AI02 Ctr B {tag}", status="ACTIVE")
+            s.add_all([c_a, c_b])
+            s.flush()
+            created_contractor_ids.extend([c_a.id, c_b.id])
+
+            proj = Project(name=f"AI-02 Ops Project {tag}", status="ACTIVE", created_by=pa.id)
+            s.add(proj)
+            s.flush()
+            created_project_ids.append(proj.id)
+            s.add_all(
+                [
+                    ProjectContractor(project_id=proj.id, contractor_id=c_a.id, is_active=True),
+                    ProjectContractor(project_id=proj.id, contractor_id=c_b.id, is_active=True),
+                ]
+            )
+            roles = {r.code: r.id for r in s.scalars(select(Role)).all()}
+            s.add_all(
+                [
+                    UserProjectRole(
+                        user_id=pa.id,
+                        project_id=proj.id,
+                        role_id=roles[RoleCode.PROJECT_ADMINISTRATOR.value],
+                        is_active=True,
+                    ),
+                    UserProjectRole(
+                        user_id=qi.id,
+                        project_id=proj.id,
+                        role_id=roles[RoleCode.QUALITY_INSPECTOR.value],
+                        is_active=True,
+                    ),
+                    UserProjectRole(
+                        user_id=fe.id,
+                        project_id=proj.id,
+                        role_id=roles[RoleCode.FIELD_ENGINEER.value],
+                        contractor_id=c_a.id,
+                        is_active=True,
+                    ),
+                    UserProjectRole(
+                        user_id=cs_other.id,
+                        project_id=proj.id,
+                        role_id=roles[RoleCode.CONTRACTOR_SUPERVISOR.value],
+                        contractor_id=c_b.id,
+                        is_active=True,
+                    ),
+                ]
+            )
+
+            geo = WorkZoneRepository().validate_and_normalize_geometry(s, geojson_dict=_POLY_ZONE)
+            zone = WorkZone(
+                project_id=proj.id,
+                name="Zone AI02",
+                status="ACTIVE",
+                geometry=geo.wkb_element,
+                created_by=pa.id,
+            )
+            s.add(zone)
+            s.flush()
+
+            act = s.scalar(select(ActivityType).where(ActivityType.code == "ROAD_RESTORATION"))
+            assert act is not None
+            mandatory_reqs = list(
+                s.scalars(
+                    select(EvidenceRequirement).where(
+                        EvidenceRequirement.activity_type_id == act.id,
+                        EvidenceRequirement.project_id.is_(None),
+                        EvidenceRequirement.is_required.is_(True),
+                        EvidenceRequirement.is_active.is_(True),
+                    )
+                )
+            )
+            assert len(mandatory_reqs) >= 1
+
+            wp = WorkPackage(
+                project_id=proj.id,
+                work_zone_id=zone.id,
+                contractor_id=c_a.id,
+                activity_type_id=act.id,
+                assigned_engineer_id=fe.id,
+                title="Resurface Corridor AI02",
+                status="EVIDENCE_PENDING",
+                planned_start_at=datetime.now(UTC) + timedelta(days=1),
+                planned_end_at=datetime.now(UTC) + timedelta(days=2),
+                created_by=pa.id,
+            )
+            req_specs = [(r.id, r.code) for r in mandatory_reqs]
+            s.add(wp)
+            s.commit()
+
+            proj_id = proj.id
+            wp_id = wp.id
+            target_req_id = next(
+                (rid for rid, rcode in req_specs if rcode == "COMPLETED_SURFACE"),
+                req_specs[0][0],
+            )
+            fe_email, qi_email, cso_email = fe.email, qi.email, cs_other.email
+
+        gemini_calls = 0
+
+        async def _fake_gemini_create(**kwargs: object) -> CreateDecisionResponse:
+            nonlocal gemini_calls
+            gemini_calls += 1
+            qs = kwargs["questions"]
+            assert isinstance(qs, dict)
+            answers = {}
+            for qkey, qdef in qs.items():
+                opts = list(qdef["criteria"].keys())
+                chosen = "VISIBLE_ISSUE" if len(answers) == 0 else "VISIBLY_SATISFIED"
+                other_prob = round(0.12 / (len(opts) - 1), 4)
+                probs = {k: (0.88 if k == chosen else other_prob) for k in opts}
+                probs[chosen] = round(1.0 - sum(v for k, v in probs.items() if k != chosen), 4)
+                answers[qkey] = ChoiceAnswer(
+                    choice=chosen,
+                    confidence=probs[chosen],
+                    probabilities=probs,
+                )
+            return CreateDecisionResponse(
+                answers=answers,  # type: ignore[arg-type]
+                usage=Usage(total_input_tokens=512, total_output_tokens=0, total_tokens=512),
+            )
+
+        app_gem = create_app(settings=gem_settings)
+        app_gem.dependency_overrides[get_evidence_storage] = lambda: storage
+        app_gem.dependency_overrides[get_gemini_client] = lambda: SimpleNamespace(
+            aio=SimpleNamespace(decisions=SimpleNamespace(create=_fake_gemini_create))
+        )
+
+        jpeg = _make_jpeg()
+        uploaded_ev_ids: list[str] = []
+        with TestClient(app_gem) as client_gem:
+            fe_hdr = _login(client_gem, fe_email)
+            qi_hdr = _login(client_gem, qi_email)
+            cso_hdr = _login(client_gem, cso_email)
+
+            # 1. Field Engineer uploads valid photos for mandatory checklist requirements
+            for req_id, req_code in req_specs:
+                r_up = client_gem.post(
+                    f"/api/v1/projects/{proj_id}/work-packages/{wp_id}/evidence",
+                    headers=fe_hdr,
+                    data={"requirement_id": str(req_id)},
+                    files={"file": (f"{req_code.lower()}.jpg", jpeg, "image/jpeg")},
+                )
+                assert r_up.status_code == 201, r_up.text
+                if req_id == target_req_id:
+                    target_ev_id = r_up.json()["evidence"]["id"]
+                uploaded_ev_ids.append(r_up.json()["evidence"]["id"])
+
+            # 2. FE submits for inspection -> queues & executes Gemini background screening
+            r_sub = client_gem.post(
+                f"/api/v1/projects/{proj_id}/work-packages/{wp_id}/submit-for-inspection",
+                headers=fe_hdr,
+            )
+            assert r_sub.status_code == 200, r_sub.text
+            sub_body = r_sub.json()
+            assert sub_body["status"] == "UNDER_INSPECTION"
+            assert sub_body["ai_screening_queued"] is True
+            assert gemini_calls >= 1
+
+            # 3. Cross-contractor CS cannot view WP AI summary (403); QI & FE can view (200)
+            sum_url = f"/api/v1/projects/{proj_id}/work-packages/{wp_id}/ai-screening"
+            assert client_gem.get(sum_url, headers=cso_hdr).status_code == 403
+            r_sum_fe = client_gem.get(sum_url, headers=fe_hdr)
+            assert r_sum_fe.status_code == 200
+            r_sum_qi = client_gem.get(sum_url, headers=qi_hdr)
+            assert r_sum_qi.status_code == 200
+            sum_body = r_sum_qi.json()
+            assert sum_body["active_provider_id"] == "google_gemini"
+            assert sum_body["active_model_name"] == "gemini-decision-2"
+            assert sum_body["has_pending_runs"] is False
+            target_item = next(i for i in sum_body["items"] if i["evidence_id"] == target_ev_id)
+            assert target_item["latest_finding"]["status"] == "COMPLETED"
+            assert target_item["latest_finding"]["provider_id"] == "google_gemini"
+
+            # 4. Idempotent repeat trigger reuses seq=1 with 0 new calls
+            before_calls = gemini_calls
+            r_idem = client_gem.post(
+                f"/api/v1/projects/{proj_id}/evidence/{target_ev_id}/ai-screening",
+                headers=qi_hdr,
+                json={"skip_if_already_completed": True},
+            )
+            assert r_idem.status_code == 200
+            assert r_idem.json()["execution_reused"] is True
+            assert r_idem.json()["finding"]["evaluation_sequence"] == 1
+            assert gemini_calls == before_calls
+
+        # 5. Switch active provider to Cloudflare WITHOUT Gemini credentials or code edits
+        cf_requests = 0
+
+        def _cf_transport(request: httpx.Request) -> httpx.Response:
+            nonlocal cf_requests
+            cf_requests += 1
+            import json
+
+            body = json.loads(request.content.decode("utf-8"))
+            answers = {}
+            for qid, qdef in body["questions"].items():
+                opts = list(qdef["criteria"].keys())
+                answers[qid] = {
+                    "type": "choice",
+                    "choice": "VISIBLY_SATISFIED",
+                    "confidence": 0.62,
+                    "probabilities": {
+                        k: (0.85 if k == "VISIBLY_SATISFIED" else round(0.15 / (len(opts) - 1), 4))
+                        for k in opts
+                    },
+                }
+            return httpx.Response(
+                200,
+                json={
+                    "success": True,
+                    "result": {
+                        "answers": answers,
+                        "usage": {"input_tokens": 410, "output_tokens": 0, "total_tokens": 410},
+                    },
+                },
+            )
+
+        cf_settings = Settings(
+            _env_file=None,
+            APP_ENV="test",
+            DATABASE_URL=resolve_database_url(),
+            JWT_SECRET_KEY="test-only-ephemeral-secret-not-for-production-use-32c",
+            ARGON2_TIME_COST=1,
+            ARGON2_MEMORY_COST=8192,
+            AI_INSPECTION_ENABLED=True,
+            VISION_ENABLED=False,
+            AI_PROVIDER="cloudflare",
+            CLOUDFLARE_ACCOUNT_ID="cf-ai02-acct",
+            CLOUDFLARE_API_TOKEN="cf-ai02-token",
+            GEMINI_API_KEY=None,
+        )
+        app_cf = create_app(settings=cf_settings)
+        app_cf.dependency_overrides[get_evidence_storage] = lambda: storage
+        cf_async_client = httpx.AsyncClient(transport=httpx.MockTransport(_cf_transport))
+        app_cf.dependency_overrides[get_http_client] = lambda: cf_async_client
+
+        try:
+            with TestClient(app_cf) as client_cf:
+                qi_hdr_cf = _login(client_cf, qi_email)
+                # Explicit re-screen uses Cloudflare Clef -> monotonic seq=2 preserving seq=1
+                r_rescreen = client_cf.post(
+                    f"/api/v1/projects/{proj_id}/evidence/{target_ev_id}/ai-screening",
+                    headers=qi_hdr_cf,
+                )
+                assert r_rescreen.status_code == 200, r_rescreen.text
+                b_re = r_rescreen.json()
+                assert b_re["execution_reused"] is False
+                assert b_re["finding"]["evaluation_sequence"] == 2
+                assert b_re["finding"]["provider_id"] == "cloudflare_workers_ai"
+                assert b_re["finding"]["model_name"] == "@cf/cloudflare/clef-flash"
+                assert cf_requests == 1
+
+                # History preserves both Gemini #1 and Cloudflare #2
+                hist = client_cf.get(
+                    f"/api/v1/projects/{proj_id}/evidence/{target_ev_id}/ai-screening",
+                    headers=qi_hdr_cf,
+                ).json()
+                assert [f["provider_id"] for f in hist["findings"]] == [
+                    "google_gemini",
+                    "cloudflare_workers_ai",
+                ]
+
+                # QI records independent ACCEPTED decision (even when Gemini #1 flagged issue)
+                dec = client_cf.post(
+                    f"/api/v1/projects/{proj_id}/work-packages/{wp_id}/inspection-decision",
+                    headers=qi_hdr_cf,
+                    json={"decision": "ACCEPTED", "comments": "Verified independently by QI."},
+                )
+                assert dec.status_code == 200
+                assert dec.json()["status"] == "ACCEPTED"
+
+                # Inspection timeline records AI advisory runs + human inspection decision
+                tl = client_cf.get(
+                    f"/api/v1/projects/{proj_id}/work-packages/{wp_id}/inspection-timeline",
+                    headers=qi_hdr_cf,
+                )
+                assert tl.status_code == 200
+                stages = [e["stage_code"] for e in tl.json()["timeline"]]
+                assert "AI_SCREENING_COMPLETED" in stages
+                assert "FINAL_ACCEPTANCE" in stages
+        finally:
+            import asyncio
+
+            asyncio.run(cf_async_client.aclose())
+    finally:
+        for pid in created_project_ids:
+            delete_test_audit_events(project_id=pid, user_ids=created_user_ids)
+        if created_user_ids and not created_project_ids:
+            delete_test_audit_events(user_ids=created_user_ids)
+        with session_factory() as s_del:
+            for pid in created_project_ids:
+                wp_ids = list(
+                    s_del.scalars(select(WorkPackage.id).where(WorkPackage.project_id == pid))
+                )
+                if wp_ids:
+                    s_del.execute(
+                        delete(HumanDecision).where(HumanDecision.work_package_id.in_(wp_ids))
+                    )
+                    s_del.execute(delete(Evidence).where(Evidence.work_package_id.in_(wp_ids)))
+                    s_del.execute(
+                        delete(EvidenceSubmission).where(
+                            EvidenceSubmission.work_package_id.in_(wp_ids)
+                        )
+                    )
+                s_del.execute(delete(WorkPackage).where(WorkPackage.project_id == pid))
+                s_del.execute(delete(WorkZone).where(WorkZone.project_id == pid))
+                s_del.execute(delete(ProjectContractor).where(ProjectContractor.project_id == pid))
+                s_del.execute(delete(UserProjectRole).where(UserProjectRole.project_id == pid))
+                s_del.execute(delete(Project).where(Project.id == pid))
+            for cid in created_contractor_ids:
+                s_del.execute(delete(Contractor).where(Contractor.id == cid))
+            for uid in created_user_ids:
+                s_del.execute(delete(User).where(User.id == uid))
+            s_del.commit()
         engine.dispose()

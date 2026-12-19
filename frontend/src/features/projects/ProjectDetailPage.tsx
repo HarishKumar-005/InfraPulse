@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
-import { Icon, type IconName } from '../../components/ui/Icon'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
+import { Icon } from '../../components/ui/Icon'
 import {
   Alert,
   Badge,
@@ -13,12 +13,23 @@ import {
   Textarea,
 } from '../../components/ui/Primitives'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
+import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
 import { useToast } from '../../components/ui/ToastProvider'
 import { ProjectZoneModeControl } from '../../components/zones/ProjectZoneModeControl'
 import { ApiError } from '../../services/apiClient'
+import { activityApi } from '../../services/activityApi'
 import { projectApi } from '../../services/projectApi'
+import { workPackageApi } from '../../services/workPackageApi'
 import type { ProjectDetailResponse } from '../../types/project'
 import { formatAppDateTime } from '../../utils/dateTime'
+import { computeCompatibilityPairSummary } from '../activities/compatibilityUtils'
+import {
+  computeProjectOverviewMetrics,
+  formatZoneModeLabel,
+  pluralize,
+  roleLabelOrSystem,
+  workPackageStatusVisual,
+} from '../coordination/statusHelpers'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -188,11 +199,52 @@ export function ProjectDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false)
   const archiveDialogRef = useRef<HTMLDialogElement>(null)
+  const actionErrorRef = useRef<HTMLDivElement>(null)
 
   const projectQuery = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectApi.get(projectId),
     enabled: isValidProjectUuid,
+  })
+
+  const canReadWorkPackages = Boolean(
+    projectQuery.data?.my_permissions.includes('work_package:read'),
+  )
+
+  const canManageForQueries = Boolean(
+    projectQuery.data?.my_permissions.includes('project:manage'),
+  )
+
+  const workPackagesQuery = useQuery({
+    queryKey: ['work-packages', projectId, 'overview'],
+    queryFn: () => workPackageApi.listAllWorkPackages(projectId),
+    enabled: isValidProjectUuid && projectQuery.isSuccess && canReadWorkPackages,
+  })
+
+  const reservationsQuery = useQuery({
+    queryKey: ['reservations', projectId, 'CONFIRMED'],
+    queryFn: () => workPackageApi.listAllReservations(projectId, { status: 'CONFIRMED' }),
+    enabled:
+      isValidProjectUuid &&
+      projectQuery.isSuccess &&
+      canManageForQueries &&
+      projectQuery.data.status === 'ACTIVE' &&
+      (projectQuery.data.my_permissions.includes('work_package:read') ||
+        projectQuery.data.my_permissions.includes('reservation:read')),
+  })
+
+  const activitiesQuery = useQuery({
+    queryKey: ['project-activities', projectId],
+    queryFn: () => activityApi.listActivities(projectId),
+    enabled: isValidProjectUuid && projectQuery.isSuccess && canManageForQueries,
+    retry: false,
+  })
+
+  const compatibilityRulesQuery = useQuery({
+    queryKey: ['activity-compatibility', projectId],
+    queryFn: () => activityApi.listCompatibilityRules(projectId),
+    enabled: isValidProjectUuid && projectQuery.isSuccess && canManageForQueries,
+    retry: false,
   })
 
   useEffect(() => {
@@ -236,7 +288,10 @@ export function ProjectDetailPage() {
       setArchiveConfirmOpen(false)
       setStatusMessage(null)
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Archive blocked', description: msg })
+      window.setTimeout(() => {
+        actionErrorRef.current?.focus()
+        actionErrorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+      }, 0)
     },
   })
 
@@ -298,183 +353,275 @@ export function ProjectDetailPage() {
 
   const project = projectQuery.data
   const canManageProject = project.my_permissions.includes('project:manage')
-  const canManageMemberships = project.my_permissions.includes('membership:read')
-  const canReadContractors = project.my_permissions.includes('contractor:read')
-  const canReadWorkZones = project.my_permissions.includes('work_zone:read')
-  const canReadAudit = project.my_permissions.includes('audit:read')
   const canReadCoordination =
     project.my_permissions.includes('work_package:read') ||
     project.my_permissions.includes('reservation:read')
 
-  const tools: Array<{
-    to: string
-    label: string
-    description: string
-    icon: IconName
-    primary?: boolean
-  }> = [
-    ...(canReadCoordination
-      ? [
-          {
-            to: `/projects/${project.id}/coordination`,
-            label: 'Coordination workspace',
-            description: '3D conflicts, dependencies, evidence & inspection',
-            icon: 'sliders' as const,
-            primary: true,
-          },
-        ]
-      : []),
-    ...(canReadWorkZones
-      ? [
-          {
-            to: `/projects/${project.id}/work-zones`,
-            label: 'Work zones map',
-            description: 'PostGIS boundary polygons & lifecycle state',
-            icon: 'map' as const,
-          },
-          {
-            to: `/projects/${project.id}/spatial-analysis`,
-            label: 'Spatial analysis',
-            description: 'Intersection, proximity, boundary distance & buffer tools',
-            icon: 'search' as const,
-          },
-        ]
-      : []),
-    ...(canReadContractors
-      ? [
-          {
-            to: `/projects/${project.id}/contractors`,
-            label: 'Contractor roster',
-            description: 'Manage participating contractors & contacts',
-            icon: 'building' as const,
-          },
-        ]
-      : []),
-    ...(canManageMemberships
-      ? [
-          {
-            to: `/projects/${project.id}/members`,
-            label: 'Manage memberships',
-            description: 'Assign official roles & contractor bindings',
-            icon: 'users' as const,
-          },
-        ]
-      : []),
-    {
-      to: `/projects/${project.id}/activities`,
-      label: 'Activity compatibility',
-      description: 'Configure symmetric activity conflict rules',
-      icon: 'layers' as const,
-    },
-    {
-      to: `/projects/${project.id}/checklists`,
-      label: 'Activity checklists',
-      description: 'Required evidence photo templates & overrides',
-      icon: 'clipboardCheck' as const,
-    },
-    ...(canReadAudit
-      ? [
-          {
-            to: `/projects/${project.id}/audit`,
-            label: 'Audit trail',
-            description: 'Immutable append-only history ledger',
-            icon: 'history' as const,
-          },
-        ]
-      : []),
-    {
-      to: '/projects',
-      label: 'All projects',
-      description: 'Return to authorised project directory',
-      icon: 'projects' as const,
-    },
-  ]
+  const workPackages = workPackagesQuery.isSuccess ? workPackagesQuery.data.items : null
+  const metrics = workPackages ? computeProjectOverviewMetrics(workPackages) : null
+  const activePackageCount = metrics?.activeFieldWork ?? null
+  const blockedPackageCount = metrics?.blocked ?? null
+  const awaitingInspectionCount = metrics?.awaitingInspection ?? null
+  const reworkPackageCount = metrics?.reworkRequired ?? null
+  const acceptedPackageCount = metrics?.accepted ?? null
+  const activeDenominatorCount = metrics?.activeDenominator ?? 0
+  const cancelledPackageCount = metrics?.cancelled ?? 0
+  const completionPct = metrics?.completionPct ?? 0
+  const openPackageCount = metrics?.totalOpen ?? null
+  const blockingWorkPackages = workPackages
+    ? workPackages.filter((wp) => wp.status !== 'ACCEPTED' && wp.status !== 'CANCELLED')
+    : []
+  const blockingWpIds = new Set(blockingWorkPackages.map((wp) => wp.id))
+  const blockingReservations = (reservationsQuery.data?.items ?? []).filter(
+    (res) => res.status === 'CONFIRMED' && (!workPackages || blockingWpIds.has(res.work_package_id)),
+  )
+  const attentionPackages = workPackages
+    ? workPackages
+        .filter((wp) =>
+          ['BLOCKED', 'REWORK_REQUIRED', 'REQUESTED', 'UNDER_INSPECTION'].includes(wp.status),
+        )
+        .slice(0, 4)
+    : []
+  const ruleSummary =
+    canManageProject && activitiesQuery.data && compatibilityRulesQuery.data
+      ? computeCompatibilityPairSummary(
+          activitiesQuery.data.items,
+          compatibilityRulesQuery.data.items,
+        )
+      : null
+  const unconfiguredRulePairsCount = ruleSummary?.totalUnconfigured ?? 0
 
   return (
     <section
       aria-labelledby="project-detail-heading"
-      className="atlas-page flex flex-1 flex-col"
+      className="atlas-page flex flex-1 flex-col gap-5"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+      <ProjectSubNav project={project} activeSection="overview" />
+
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
         <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              { label: 'Work-Zone Map', to: '/' },
-              { label: 'Projects', to: '/projects' },
-              { label: project.name },
-            ]}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-              Project Overview
-            </span>
-            {project.status === 'ACTIVE' ? (
-              <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
-                ACTIVE
-              </Badge>
-            ) : (
-              <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
-                ARCHIVED
-              </Badge>
-            )}
-            <Badge className="border border-line-300 bg-drafting-0 tabular-nums-mono text-graphite-700">
-              {project.my_role_code}
-            </Badge>
-            <Badge className="border border-survey-blue-700/40 bg-survey-blue-100 tabular-nums-mono text-survey-blue-700">
-              ZONE MODE: {project.zone_mode ?? 'DYNAMIC'}
-            </Badge>
-          </div>
-          <h1 id="project-detail-heading" className="mt-1 text-graphite-900">
+          <h1 id="project-detail-heading" className="text-graphite-900">
             {project.name}
           </h1>
-          <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
-            PROJECT ID: {project.id}
+          <p className="mt-1 max-w-2xl text-[14px] leading-[22px] text-graphite-700">
+            {project.description || 'Operational coordination and field verification overview.'}
           </p>
         </div>
+        {canReadCoordination && (
+          <Link
+            to={`/projects/${project.id}/coordination`}
+            className="ui-button ui-button--primary shrink-0"
+          >
+            <Icon name="sliders" size={16} />
+            <span>Open Work &amp; Schedule</span>
+          </Link>
+        )}
       </header>
 
-      <nav className="project-tools" aria-label="Project tools">
-        <div>
-          {tools.map((tool) => (
-            <Link
-              key={tool.to}
-              to={tool.to}
-              className={`flex items-center justify-between gap-3 rounded-record border p-4 transition-colors ${
-                tool.primary
-                  ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0 hover:bg-[#1B4B61]'
-                  : 'border-line-300 bg-drafting-0 text-graphite-900 hover:bg-survey-50'
-              }`}
-            >
-              <div className="flex min-w-0 items-start gap-3">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-control ${
-                    tool.primary
-                      ? 'bg-[#1B4B61] text-drafting-0'
-                      : 'bg-survey-blue-100 text-survey-blue-700'
-                  }`}
-                >
-                  <Icon name={tool.icon} size={18} />
+      {canReadWorkPackages && workPackagesQuery.isSuccess && workPackages && (
+        <section aria-label="Operational summary" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <Link
+            to={`/projects/${project.id}/coordination`}
+            className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
+          >
+            <p className="text-[12px] font-semibold text-graphite-600">Work packages</p>
+            <p className="mt-1 text-[24px] font-semibold tabular-nums text-graphite-900">
+              {workPackages.length}
+            </p>
+            <p className="mt-0.5 text-[12px] text-graphite-600">
+              {activePackageCount} in active field work
+            </p>
+          </Link>
+          <Link
+            to={`/projects/${project.id}/coordination`}
+            className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
+          >
+            <p className="text-[12px] font-semibold text-graphite-600">Blocked</p>
+            <p className="mt-1 text-[24px] font-semibold tabular-nums text-graphite-900">
+              {blockedPackageCount}
+            </p>
+            <p className="mt-0.5 text-[12px] text-graphite-600">Waiting on prerequisite or slot</p>
+          </Link>
+          <Link
+            to={`/projects/${project.id}/coordination`}
+            className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
+          >
+            <p className="text-[12px] font-semibold text-graphite-600">Awaiting inspection</p>
+            <p className="mt-1 text-[24px] font-semibold tabular-nums text-graphite-900">
+              {awaitingInspectionCount}
+            </p>
+            <p className="mt-0.5 text-[12px] text-graphite-600">Submitted for Quality Inspector review</p>
+          </Link>
+          <Link
+            to={`/projects/${project.id}/coordination`}
+            className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
+          >
+            <p className="text-[12px] font-semibold text-graphite-600">Corrections required</p>
+            <p className="mt-1 text-[24px] font-semibold tabular-nums text-graphite-900">
+              {reworkPackageCount}
+            </p>
+            <p className="mt-0.5 text-[12px] text-graphite-600">Returned for rework</p>
+          </Link>
+          <Link
+            to={`/projects/${project.id}/coordination`}
+            className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
+          >
+            <p className="text-[12px] font-semibold text-graphite-600">Accepted work packages</p>
+            <p className="mt-1 text-[24px] font-semibold tabular-nums text-approval-pine-700">
+              {acceptedPackageCount}
+              {activeDenominatorCount > 0 && (
+                <span className="ml-1.5 text-[14px] font-medium text-graphite-600">
+                  / {activeDenominatorCount} ({completionPct}%)
                 </span>
-                <div className="min-w-0">
-                  <span className="block text-[14px] font-semibold">{tool.label}</span>
-                  <span
-                    className={`mt-0.5 block text-[12px] leading-[18px] ${
-                      tool.primary ? 'text-navigation-muted' : 'text-graphite-700'
-                    }`}
-                  >
-                    {tool.description}
-                  </span>
-                </div>
-              </div>
-              <Icon
-                name="arrow"
-                size={16}
-                className={`shrink-0 ${tool.primary ? 'text-drafting-0' : 'text-graphite-500'}`}
+              )}
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Project work acceptance progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={completionPct}
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-paper-100"
+            >
+              <div
+                className={`h-full transition-all ${
+                  activeDenominatorCount > 0 && completionPct === 100
+                    ? 'bg-approval-pine-700'
+                    : 'bg-survey-blue-700'
+                }`}
+                style={{ width: `${completionPct}%` }}
               />
+            </div>
+            <p className="mt-1.5 text-[12px] text-graphite-600">
+              {workPackages.length === 0
+                ? 'No work packages yet'
+                : activeDenominatorCount === 0
+                  ? `No active work packages (${pluralize(cancelledPackageCount, 'cancelled package')})`
+                  : `${acceptedPackageCount} of ${activeDenominatorCount} active accepted${
+                      cancelledPackageCount > 0
+                        ? ` · excludes ${cancelledPackageCount} cancelled`
+                        : ''
+                    }`}
+            </p>
+          </Link>
+        </section>
+      )}
+
+      {canManageProject &&
+        project.status === 'ACTIVE' &&
+        workPackagesQuery.isSuccess &&
+        workPackages?.length === 0 && (
+          <Card className="border border-survey-blue-700/40 bg-survey-blue-100/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold text-graphite-900">
+                  Initial Project Setup Sequence
+                </h2>
+                <p className="mt-0.5 text-[13px] text-graphite-700">
+                  Set up{' '}
+                  <span className="font-semibold text-graphite-900">
+                    Contractors → Team Members → Activity Rules → Evidence Checklists → Work Zones
+                  </span>{' '}
+                  before scheduling work.
+                </p>
+              </div>
+              <Link
+                to={
+                  project.active_contractor_count === 0
+                    ? `/projects/${project.id}/contractors`
+                    : (project.active_member_count ?? 0) <= 1
+                      ? `/projects/${project.id}/members`
+                      : `/projects/${project.id}/work-zones`
+                }
+                className="ui-button ui-button--primary ui-button--compact shrink-0"
+              >
+                {project.active_contractor_count === 0
+                  ? 'Register Contractors'
+                  : (project.active_member_count ?? 0) <= 1
+                    ? 'Assign Team Members'
+                    : 'Manage Work Zones'}
+              </Link>
+            </div>
+          </Card>
+        )}
+
+      {((canReadWorkPackages && workPackagesQuery.isSuccess && attentionPackages.length > 0) ||
+        (canManageProject && unconfiguredRulePairsCount > 0)) && (
+        <Card className="border border-line-300 bg-drafting-0 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-3">
+            <div>
+              <h2 className="text-graphite-900">Needs Attention</h2>
+              <p className="text-[13px] text-graphite-600">
+                Work packages or configuration items requiring action.
+              </p>
+            </div>
+            <Link
+              to={`/projects/${project.id}/coordination`}
+              className="text-[13px] font-semibold text-survey-blue-700 hover:underline"
+            >
+              View all in Work &amp; Schedule
             </Link>
-          ))}
-        </div>
-      </nav>
+          </div>
+          <ul className="divide-y divide-line-200">
+            {canManageProject && ruleSummary && ruleSummary.totalUnconfigured > 0 && (
+              <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-3 last:pb-0">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold text-graphite-900">
+                    {ruleSummary.totalUnconfigured} activity compatibility{' '}
+                    {ruleSummary.totalUnconfigured === 1 ? 'pair needs' : 'pairs need'} configuration
+                  </p>
+                  <p className="text-[12px] text-graphite-600">
+                    {ruleSummary.crossUnconfigured} cross-activity and {ruleSummary.selfUnconfigured}{' '}
+                    same-activity {ruleSummary.totalUnconfigured === 1 ? 'pair lacks' : 'pairs lack'}{' '}
+                    a rule (overlapping schedules fail closed until configured).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge className="border border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700">
+                    Unconfigured ({ruleSummary.totalUnconfigured})
+                  </Badge>
+                  <Link
+                    to={`/projects/${project.id}/activities`}
+                    className="ui-button ui-button--secondary ui-button--compact"
+                  >
+                    Configure rules
+                  </Link>
+                </div>
+              </li>
+            )}
+            {attentionPackages.map((wp) => {
+              const statusVisual = workPackageStatusVisual(wp.status)
+              return (
+                <li
+                  key={wp.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-3 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      to={`/projects/${project.id}/work-packages/${wp.id}`}
+                      className="text-[14px] font-semibold text-graphite-900 hover:text-survey-blue-700 hover:underline"
+                    >
+                      {wp.title}
+                    </Link>
+                    <p className="text-[12px] text-graphite-600">
+                      {wp.activity_name} · {wp.work_zone_name} · {wp.contractor_name}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge className={`border ${statusVisual.classes}`}>{statusVisual.label}</Badge>
+                    <Link
+                      to={`/projects/${project.id}/work-packages/${wp.id}`}
+                      className="ui-button ui-button--secondary ui-button--compact"
+                    >
+                      Open
+                    </Link>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+      )}
 
       {statusMessage && (
         <Alert
@@ -487,16 +634,40 @@ export function ProjectDetailPage() {
 
       {actionError && (
         <Alert
+          ref={actionErrorRef}
+          tabIndex={-1}
           role="alert"
-          className="border border-hazard-crimson-700 bg-hazard-crimson-100 px-3.5 py-2.5 text-[13px] text-hazard-crimson-700"
+          className="border border-hazard-crimson-700 bg-hazard-crimson-100 px-3.5 py-3 text-[13px] text-hazard-crimson-700"
         >
-          {actionError}
+          <p className="font-semibold">{actionError}</p>
+          {(blockingWorkPackages.length > 0 || blockingReservations.length > 0) && (
+            <div className="mt-2 space-y-1 text-[12.5px] text-graphite-900">
+              {blockingWorkPackages.length > 0 && (
+                <p>
+                  Open work packages blocking archive ({blockingWorkPackages.length}):{' '}
+                  {blockingWorkPackages
+                    .slice(0, 4)
+                    .map((wp) => `${wp.title} (${workPackageStatusVisual(wp.status).label})`)
+                    .join(', ')}
+                  {blockingWorkPackages.length > 4
+                    ? `, and ${blockingWorkPackages.length - 4} more`
+                    : ''}
+                  .
+                </p>
+              )}
+              {blockingReservations.length > 0 && (
+                <p>
+                  Confirmed reservations still active ({blockingReservations.length}).
+                </p>
+              )}
+            </div>
+          )}
         </Alert>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="border border-line-300 bg-drafting-0 p-6">
-          <h2 className="text-graphite-900">Programme Metadata &amp; Scope</h2>
+          <h2 className="text-graphite-900">Project Summary</h2>
 
           <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
             {project.description || 'No project description recorded.'}
@@ -504,50 +675,65 @@ export function ProjectDetailPage() {
 
           <dl className="mt-4 grid grid-cols-1 gap-3 rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] sm:grid-cols-2">
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Your Project Role</dt>
-              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">{project.my_role_code}</dd>
+              <dt className="text-[12px] font-semibold text-graphite-700">Your role</dt>
+              <dd className="mt-0.5 font-medium text-graphite-900">
+                {roleLabelOrSystem(project.my_role_code)}
+              </dd>
             </div>
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Active Contractors</dt>
-              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
+              <dt className="text-[12px] font-semibold text-graphite-700">Active contractors</dt>
+              <dd className="mt-0.5 tabular-nums text-graphite-900">
                 {project.active_contractor_count}
               </dd>
             </div>
             {project.active_member_count !== null && (
               <div>
-                <dt className="text-[12px] font-semibold text-graphite-700">Active Members</dt>
-                <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
+                <dt className="text-[12px] font-semibold text-graphite-700">Active team members</dt>
+                <dd className="mt-0.5 tabular-nums text-graphite-900">
                   {project.active_member_count}
                 </dd>
               </div>
             )}
-            {project.my_contractor_id && (
-              <div>
-                <dt className="text-[12px] font-semibold text-graphite-700">Bound Contractor ID</dt>
-                <dd className="mt-0.5 break-all tabular-nums-mono text-[12px] text-graphite-900">
-                  {project.my_contractor_id}
-                </dd>
-              </div>
-            )}
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Zone Management Mode</dt>
-              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
-                {project.zone_mode ?? 'DYNAMIC'}
+              <dt className="text-[12px] font-semibold text-graphite-700">Zone mode</dt>
+              <dd className="mt-0.5 font-medium text-graphite-900">
+                {formatZoneModeLabel(project.zone_mode ?? 'DYNAMIC')} zones
               </dd>
             </div>
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Created (IST)</dt>
-              <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
-                {formatAppDateTime(project.created_at)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Updated (IST)</dt>
-              <dd className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
+              <dt className="text-[12px] font-semibold text-graphite-700">Last updated</dt>
+              <dd className="mt-0.5 text-[13px] text-graphite-700">
                 {formatAppDateTime(project.updated_at)}
               </dd>
             </div>
           </dl>
+
+          <TechnicalDetails label="Technical project details" className="mt-4">
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div>
+                <dt className="text-[11px] font-semibold text-graphite-600">Project ID</dt>
+                <dd className="break-all tabular-nums-mono text-[12px] text-graphite-800">
+                  {project.id}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold text-graphite-600">Created</dt>
+                <dd className="tabular-nums-mono text-[12px] text-graphite-800">
+                  {formatAppDateTime(project.created_at)}
+                </dd>
+              </div>
+              {project.my_contractor_id && (
+                <div className="sm:col-span-2">
+                  <dt className="text-[11px] font-semibold text-graphite-600">
+                    Assigned contractor ID
+                  </dt>
+                  <dd className="break-all tabular-nums-mono text-[12px] text-graphite-800">
+                    {project.my_contractor_id}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </TechnicalDetails>
         </Card>
 
         {canManageProject && project.status === 'ACTIVE' && (
@@ -613,18 +799,68 @@ export function ProjectDetailPage() {
       >
         {archiveConfirmOpen && (
           <div>
-            <h1
+            <h2
               id="archive-project-dialog-title"
               className="text-[20px] leading-[28px] font-semibold text-graphite-900"
             >
               Archive Project?
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
               Archiving <strong>{project.name}</strong> transitions the project to read-only
               status while preserving all historical memberships, contractor associations, work
               records, and audit events. Archiving succeeds only when no open work packages or
               confirmed reservations remain.
             </p>
+            {(blockingWorkPackages.length > 0 ||
+              blockingReservations.length > 0 ||
+              (openPackageCount !== null && openPackageCount > 0)) && (
+              <Alert
+                role="status"
+                className="mt-3 rounded-control border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12.5px] text-graphite-900"
+              >
+                <p className="font-semibold text-fault-rust-700">
+                  Archival blockers currently active
+                </p>
+                <p className="mt-1">
+                  Resolve open work packages and release confirmed zone reservations before
+                  archiving:
+                </p>
+                {blockingWorkPackages.length > 0 && (
+                  <ul className="mt-2 space-y-1 border-t border-fault-rust-700/20 pt-2">
+                    {blockingWorkPackages.slice(0, 5).map((wp) => (
+                      <li key={wp.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <Link
+                          to={`/projects/${project.id}/work-packages/${wp.id}`}
+                          onClick={() => setArchiveConfirmOpen(false)}
+                          className="font-semibold text-survey-blue-700 hover:underline"
+                        >
+                          {wp.title}
+                        </Link>
+                        <span className="text-[11.5px] font-medium text-graphite-700">
+                          {workPackageStatusVisual(wp.status).label}
+                        </span>
+                      </li>
+                    ))}
+                    {blockingWorkPackages.length > 5 && (
+                      <li className="text-[11.5px] text-graphite-700">
+                        + {blockingWorkPackages.length - 5} more open work package
+                        {blockingWorkPackages.length - 5 === 1 ? '' : 's'}
+                      </li>
+                    )}
+                  </ul>
+                )}
+                {blockingReservations.length > 0 && (
+                  <p className="mt-2 border-t border-fault-rust-700/20 pt-1.5 text-[12px] text-graphite-800">
+                    Active confirmed reservations: {blockingReservations.length} (
+                    {blockingReservations
+                      .slice(0, 2)
+                      .map((r) => `${r.work_zone_name} · ${formatAppDateTime(r.start_at)}`)
+                      .join('; ')}
+                    {blockingReservations.length > 2 ? '; ...' : ''})
+                  </p>
+                )}
+              </Alert>
+            )}
             <div className="mt-5 flex flex-wrap justify-end gap-3">
               <Button
                 type="button"

@@ -211,7 +211,7 @@ export function SpatialAnalysisResultsPanel({
       {isLoading && (
         <div role="status" aria-live="polite" className="space-y-3">
           <p className="text-[13px] font-medium text-survey-blue-700">
-            Running authoritative PostGIS analysis...
+            Running authoritative spatial analysis...
           </p>
           <CardListSkeleton cards={2} />
         </div>
@@ -243,7 +243,7 @@ export function SpatialAnalysisResultsPanel({
           </p>
           <p className="mt-1">
             Configure parameters in the Analysis Tools panel and run the operation to inspect
-            PostGIS measurements and overlays.
+            spatial measurements and overlays.
           </p>
         </div>
       )}
@@ -446,8 +446,7 @@ export function SpatialAnalysisResultsPanel({
               {scopedDistance.returned_count === 1 ? '' : 's'}
             </p>
             <p className="mt-1 text-graphite-700">
-              Measured between polygon boundaries via PostGIS <code className="font-mono">ST_Distance</code>{' '}
-              (intersecting and touching zones report 0 m).
+              Measured between zone boundaries (intersecting and touching zones report 0 m).
             </p>
           </div>
 

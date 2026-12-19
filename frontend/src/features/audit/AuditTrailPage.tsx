@@ -1,16 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import { Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button, Card, Input, Select } from '../../components/ui/Primitives'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
+import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
 import { ApiError } from '../../services/apiClient'
 import { auditApi } from '../../services/auditApi'
 import { membershipApi } from '../../services/membershipApi'
 import { projectApi } from '../../services/projectApi'
 import { workPackageApi } from '../../services/workPackageApi'
-import { appDateBoundaryToUtcIso, formatAppDateTime } from '../coordination/statusHelpers'
+import {
+  appDateBoundaryToUtcIso,
+  auditActionLabel,
+  auditStatusLabel,
+  formatAppDateTime,
+  humanizeAuditSummary,
+  roleLabelOrSystem,
+} from '../coordination/statusHelpers'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -126,18 +134,23 @@ export function AuditTrailPage() {
   const actorOptions = useMemo(() => {
     const map = new Map<string, string>()
     for (const member of membershipsQuery.data?.items ?? []) {
-      map.set(member.user_id, `${member.user_display_name} (${member.role_code})`)
+      map.set(
+        member.user_id,
+        `${member.user_display_name} (${roleLabelOrSystem(member.role_code)})`,
+      )
     }
     for (const ev of auditQuery.data?.items ?? []) {
       if (ev.actor_user_id && !map.has(ev.actor_user_id)) {
         const label = ev.actor_display_name
-          ? `${ev.actor_display_name}${ev.actor_role_code ? ` (${ev.actor_role_code})` : ''}`
-          : ev.actor_user_id
+          ? `${ev.actor_display_name}${
+              ev.actor_role_code ? ` (${roleLabelOrSystem(ev.actor_role_code)})` : ''
+            }`
+          : 'Registered user'
         map.set(ev.actor_user_id, label)
       }
     }
     if (actorFilter && !map.has(actorFilter)) {
-      map.set(actorFilter, actorFilter)
+      map.set(actorFilter, 'Selected actor')
     }
     return Array.from(map.entries()).map(([id, label]) => ({ id, label }))
   }, [membershipsQuery.data, auditQuery.data, actorFilter])
@@ -217,11 +230,9 @@ export function AuditTrailPage() {
             Audit Trail Restricted (403)
           </h1>
           <p className="mt-2 text-[14px] text-graphite-700">
-            Project Audit Trail access requires{' '}
-            <span className="tabular-nums-mono font-semibold">audit:read</span> permission (
-            <span className="tabular-nums-mono font-semibold">PROJECT_ADMINISTRATOR</span> or{' '}
-            <span className="tabular-nums-mono font-semibold">QUALITY_INSPECTOR</span>). Your active
-            role is <span className="tabular-nums-mono font-semibold">{project.my_role_code}</span>.
+            Project Audit Trail access is restricted to Project Administrators and Quality
+            Inspectors. Your active role is{' '}
+            <span className="font-semibold">{roleLabelOrSystem(project.my_role_code)}</span>.
           </p>
           <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary mt-4">
             Back to project
@@ -247,45 +258,24 @@ export function AuditTrailPage() {
   return (
     <section
       aria-labelledby="audit-trail-heading"
-      className="atlas-page flex min-h-0 flex-1 flex-col"
+      className="atlas-page flex min-h-0 flex-1 flex-col gap-5"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-record border border-line-300 bg-drafting-0 p-5">
+      <ProjectSubNav project={project} activeSection="audit" />
+
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
         <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              { label: 'Projects', to: '/projects' },
-              { label: project.name, to: `/projects/${project.id}` },
-              { label: 'Audit Trail' },
-            ]}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="border border-graphite-900/30 bg-survey-50 tabular-nums-mono text-graphite-900">
-              AUDIT HISTORY — APPEND ONLY
-            </Badge>
-            <Badge className="border border-line-200 bg-paper-100 tabular-nums-mono text-graphite-700">
-              ROLE: {project.my_role_code}
-            </Badge>
-          </div>
-          <h1 id="audit-trail-heading" className="mt-2 text-graphite-900">
-            Audit Trail — {project.name}
+          <h1 id="audit-trail-heading" className="text-graphite-900">
+            Audit Log
           </h1>
           <p className="mt-1 text-[13px] text-graphite-700">
-            Immutable operational history across reservations, dependencies, evidence uploads, rework
-            cycles, and human inspection decisions.
+            Append-only history of scheduling, evidence, and inspection actions for{' '}
+            {project.name}.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={`/projects/${project.id}/coordination`}
-            className="ui-button ui-button--primary"
-          >
-            Coordination workspace
-          </Link>
-          <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
-            Back to project
-          </Link>
-        </div>
+        <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
+          Project Overview
+        </Link>
       </header>
 
       <Card
@@ -330,7 +320,7 @@ export function AuditTrailPage() {
             <option value="">All actions</option>
             {availableActions.map((act) => (
               <option key={act} value={act}>
-                {act}
+                {auditActionLabel(act)}
               </option>
             ))}
           </Select>
@@ -494,78 +484,44 @@ export function AuditTrailPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge className={`border tabular-nums-mono ${actionBadgeClasses(ev.action)}`}>
-                          {ev.action}
+                        <Badge className={`border ${actionBadgeClasses(ev.action)}`}>
+                          {auditActionLabel(ev.action)}
                         </Badge>
                         {(ev.previous_status || ev.new_status) && (
-                          <Badge className="border border-line-200 bg-survey-50 tabular-nums-mono text-graphite-900">
-                            {ev.previous_status ? `${ev.previous_status} → ` : ''}
-                            {ev.new_status ?? ''}
+                          <Badge className="border border-line-200 bg-survey-50 text-graphite-800">
+                            {ev.previous_status ? `${auditStatusLabel(ev.previous_status)} → ` : ''}
+                            {ev.new_status ? auditStatusLabel(ev.new_status) : ''}
                           </Badge>
                         )}
                       </div>
-                      <span className="tabular-nums-mono text-[12px] text-graphite-500">
+                      <span className="tabular-nums text-[12px] text-graphite-600">
                         {formatAppDateTime(ev.occurred_at)}
                       </span>
                     </div>
 
                     <p className="mt-2.5 text-[14px] font-semibold text-graphite-900">
-                      {ev.summary}
+                      {humanizeAuditSummary(ev.summary)}
                     </p>
 
-                    <div className="mt-2.5 grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px] text-graphite-700">
                       <div>
-                        <span className="font-semibold text-graphite-700">Actor: </span>
-                        <span className="text-graphite-900">
-                          {ev.actor_display_name ?? 'System / Unavailable'}
-                        </span>
+                        <span className="font-semibold text-graphite-800">Recorded by: </span>
+                        <span>{ev.actor_display_name ?? 'System'}</span>
                         {ev.actor_role_code && (
-                          <span className="ml-1 tabular-nums-mono text-[12px] text-graphite-700">
-                            ({ev.actor_role_code})
+                          <span className="ml-1 text-graphite-600">
+                            ({roleLabelOrSystem(ev.actor_role_code)})
                           </span>
                         )}
-                        {ev.actor_user_id && (
-                          <span className="ml-1 break-all tabular-nums-mono text-[11.5px] text-graphite-500">
-                            · {ev.actor_user_id}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="font-semibold text-graphite-700">Target: </span>
-                        <span className="tabular-nums-mono text-[12px] text-graphite-900">
-                          {ev.entity_type}
-                          {ev.entity_id ? ` · ${ev.entity_id}` : ''}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-graphite-700">Request ID: </span>
-                        <span className="tabular-nums-mono text-[12px] text-graphite-700">
-                          {ev.request_id ?? 'Unavailable'}
-                        </span>
                       </div>
                       {ev.work_package_id && (
                         <div>
-                          <span className="font-semibold text-graphite-700">Work Package: </span>
-                          <span className="text-graphite-900">
-                            {wpTitle ? `${wpTitle} · ` : ''}
-                            <span className="tabular-nums-mono text-[12px]">{ev.work_package_id}</span>
-                          </span>
-                        </div>
-                      )}
-                      {ev.submission_id && (
-                        <div>
-                          <span className="font-semibold text-graphite-700">Submission ID: </span>
-                          <span className="break-all tabular-nums-mono text-[12px] text-graphite-900">
-                            {ev.submission_id}
-                          </span>
-                        </div>
-                      )}
-                      {ev.human_decision_id && (
-                        <div>
-                          <span className="font-semibold text-graphite-700">Decision ID: </span>
-                          <span className="break-all tabular-nums-mono text-[12px] text-graphite-900">
-                            {ev.human_decision_id}
-                          </span>
+                          <span className="font-semibold text-graphite-800">Work package: </span>
+                          <Link
+                            to={`/projects/${projectId}/work-packages/${ev.work_package_id}`}
+                            className="font-semibold text-survey-blue-700 hover:underline"
+                          >
+                            {wpTitle ?? 'Open work package'}
+                          </Link>
                         </div>
                       )}
                     </div>
@@ -577,20 +533,102 @@ export function AuditTrailPage() {
                       </p>
                     )}
 
-                    {Object.keys(ev.details).length > 0 && (
-                      <details className="mt-2 text-[12px] text-graphite-700">
-                        <summary className="inline-flex cursor-pointer items-center font-semibold text-survey-blue-700">
-                          Sanitized event metadata
-                        </summary>
-                        <pre className="mt-1.5 overflow-x-auto rounded-control border border-line-200 bg-paper-100 p-3 tabular-nums-mono text-[12px] text-graphite-900">
-                          {JSON.stringify(ev.details, null, 2)}
-                        </pre>
-                      </details>
-                    )}
+                    <TechnicalDetails label="Technical audit details" className="mt-3">
+                      <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                        <div>
+                          <dt className="text-[11px] font-semibold text-graphite-600">Action code</dt>
+                          <dd className="tabular-nums-mono text-[11.5px] text-graphite-900">
+                            {ev.action}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] font-semibold text-graphite-600">Target entity</dt>
+                          <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-900">
+                            {ev.entity_type}
+                            {ev.entity_id ? ` · ${ev.entity_id}` : ''}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] font-semibold text-graphite-600">Request ID</dt>
+                          <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                            {ev.request_id ?? 'Unavailable'}
+                          </dd>
+                        </div>
+                        {ev.actor_user_id && (
+                          <div>
+                            <dt className="text-[11px] font-semibold text-graphite-600">Actor ID</dt>
+                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                              {ev.actor_user_id}
+                            </dd>
+                          </div>
+                        )}
+                        {ev.work_package_id && (
+                          <div>
+                            <dt className="text-[11px] font-semibold text-graphite-600">Work Package ID</dt>
+                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                              {ev.work_package_id}
+                            </dd>
+                          </div>
+                        )}
+                        {ev.submission_id && (
+                          <div>
+                            <dt className="text-[11px] font-semibold text-graphite-600">Submission ID</dt>
+                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                              {ev.submission_id}
+                            </dd>
+                          </div>
+                        )}
+                        {ev.human_decision_id && (
+                          <div>
+                            <dt className="text-[11px] font-semibold text-graphite-600">Decision ID</dt>
+                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                              {ev.human_decision_id}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      {Object.keys(ev.details).length > 0 && (
+                        <div className="mt-3">
+                          <p className="text-[11px] font-semibold text-graphite-600">
+                            Event metadata payload
+                          </p>
+                          <pre className="mt-1 overflow-x-auto rounded-control border border-line-200 bg-drafting-0 p-2.5 tabular-nums-mono text-[11.5px] text-graphite-900">
+                            {JSON.stringify(ev.details, null, 2)}
+                          </pre>
+                        </div>
+                      )}
+                    </TechnicalDetails>
                   </li>
                 )
               })}
             </ol>
+          )}
+
+          {total > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-300 bg-drafting-0 px-4 py-2.5 text-[12.5px] text-graphite-700">
+              <span className="tabular-nums-mono">
+                Showing {rangeStart}–{rangeEnd} of {total} audit event(s)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  disabled={!hasPrev}
+                  onClick={() => setOffset((prev) => Math.max(0, prev - DEFAULT_PAGE_SIZE))}
+                  variant="secondary"
+                >
+                  Previous
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!hasNext}
+                  onClick={() => setOffset((prev) => prev + DEFAULT_PAGE_SIZE)}
+                  variant="secondary"
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
           )}
         </>
       )}

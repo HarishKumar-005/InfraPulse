@@ -89,7 +89,7 @@ async function renderAuthenticatedApp(user: UserPublic, initialPath: string) {
   )
 
   const userEv = userEvent.setup()
-  await userEv.type(screen.getByLabelText(/^Email/i), user.email)
+  await userEv.type(await screen.findByLabelText(/^Email/i), user.email)
   await userEv.type(screen.getByLabelText(/^Password/i), 'Password123456')
   await userEv.click(screen.getByRole('button', { name: /sign in/i }))
   return { ...view, userEv }
@@ -143,7 +143,8 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
       </QueryClientProvider>,
     )
     const userEv2 = userEvent.setup()
-    await userEv2.type(screen.getAllByLabelText(/^Email/i)[0], REGULAR_PA_USER.email)
+    const emailInputs2 = await screen.findAllByLabelText(/^Email/i)
+    await userEv2.type(emailInputs2[0], REGULAR_PA_USER.email)
     await userEv2.type(screen.getAllByLabelText(/^Password/i)[0], 'Password123456')
     await userEv2.click(screen.getAllByRole('button', { name: /sign in/i })[0])
 
@@ -155,6 +156,13 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
 
   it('creates project with invitation fallback link, protects last Platform Admin, and displays audit', async () => {
     const detail = makeDetail()
+    vi.spyOn(projectApi, 'listAll').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+      isTruncated: false,
+    })
     vi.spyOn(platformApi, 'listUsers').mockResolvedValue({
       items: [
         {
@@ -242,10 +250,19 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
       expect(screen.getByRole('heading', { name: 'Platform Administration' })).toBeInTheDocument()
     })
     expect(screen.getByRole('link', { name: 'Platform Admin' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Work-Zone Map' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Projects' })).not.toBeInTheDocument()
 
-    // Open Create Project modal and submit invitation onboarding
+    // Open Create Project modal: Initial Project Administrator must NOT auto-select first user (UX-004)
     await userEv.click(screen.getByRole('button', { name: /\+ Create Project/i }))
     await userEv.type(screen.getByLabelText(/Project Name/i), 'OMR Metro Corridor')
+    const initialAdminSelect = screen.getByLabelText(/^Initial Project Administrator/i)
+    expect(initialAdminSelect).toHaveValue('')
+    await userEv.click(screen.getByRole('button', { name: 'Create Project' }))
+    expect(
+      await screen.findByText(/Select an active installation user for initial Project Administrator\./i),
+    ).toBeInTheDocument()
+
     await userEv.click(
       screen.getByLabelText(/Send single-use Project Administrator onboarding invitation/i),
     )
@@ -269,7 +286,7 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
     await userEv.click(screen.getByRole('tab', { name: 'System Audit Trail' }))
     await waitFor(() => {
       expect(
-        screen.getByRole('cell', { name: 'PLATFORM_ADMIN_BOOTSTRAPPED' }),
+        screen.getByRole('cell', { name: /Platform administrator bootstrapped/i }),
       ).toBeInTheDocument()
     })
   })
@@ -368,5 +385,223 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
         ),
       ).toBeInTheDocument()
     })
+  })
+
+  it('supports optional creator self-assignment during project creation, disables conflicting fields, and offers direct workspace navigation', async () => {
+    const selfAssignedDetail = {
+      project: {
+        id: PROJECT_ID,
+        name: 'East West Trunk Corridor',
+        description: 'Self-administered corridor',
+        status: 'ACTIVE' as const,
+        created_by: PLATFORM_ADMIN_USER.id,
+        active_admin_count: 1,
+        active_contractor_count: 0,
+        active_member_count: 1,
+        pending_invitation_count: 0,
+        created_at: '2026-12-17T10:00:00Z',
+        updated_at: '2026-12-17T10:00:00Z',
+      },
+      project_admins: [
+        {
+          membership_id: '55555555-5555-4555-8555-555555555555',
+          user_id: PLATFORM_ADMIN_USER.id,
+          user_email: PLATFORM_ADMIN_USER.email,
+          user_display_name: PLATFORM_ADMIN_USER.display_name,
+          is_active: true,
+          assigned_at: '2026-12-17T10:00:00Z',
+        },
+      ],
+      invitations: [],
+      active_work_package_count: 0,
+      confirmed_reservation_count: 0,
+    }
+
+    vi.spyOn(projectApi, 'listAll').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+      isTruncated: false,
+    })
+    vi.spyOn(platformApi, 'listUsers').mockResolvedValue({
+      items: [
+        {
+          id: REGULAR_PA_USER.id,
+          email: REGULAR_PA_USER.email,
+          display_name: REGULAR_PA_USER.display_name,
+          is_active: true,
+          is_platform_admin: false,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+      ],
+      total: 1,
+    })
+    vi.spyOn(platformApi, 'listProjects').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 100,
+      offset: 0,
+    })
+    vi.spyOn(platformApi, 'getProject').mockResolvedValue(selfAssignedDetail)
+    const createSpy = vi.spyOn(platformApi, 'createProject').mockResolvedValue({
+      project: selfAssignedDetail,
+      assignment_mode: 'DIRECT_MEMBERSHIP',
+      creator_assigned_as_project_admin: true,
+      invitation_delivery_status: 'NOT_APPLICABLE',
+      invitation_delivery_error: null,
+      one_time_invitation_url: null,
+    })
+
+    const { userEv } = await renderAuthenticatedApp(PLATFORM_ADMIN_USER, '/platform-admin')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Platform Administration' })).toBeInTheDocument()
+    })
+
+    await userEv.click(screen.getByRole('button', { name: /\+ Create Project/i }))
+    await userEv.type(screen.getByLabelText(/Project Name/i), 'East West Trunk Corridor')
+
+    const selfAssignCheckbox = screen.getByLabelText(
+      /Also assign me as the initial Project Administrator/i,
+    )
+    expect(selfAssignCheckbox).not.toBeChecked()
+
+    await userEv.click(selfAssignCheckbox)
+    expect(selfAssignCheckbox).toBeChecked()
+    expect(screen.getByLabelText(/^Initial Project Administrator/i)).toBeDisabled()
+    expect(
+      screen.getByLabelText(/Send single-use Project Administrator onboarding invitation/i),
+    ).toBeDisabled()
+
+    await userEv.click(screen.getByRole('button', { name: 'Create Project' }))
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalled()
+    })
+    expect(createSpy.mock.calls[0][0]).toEqual({
+      name: 'East West Trunk Corridor',
+      description: null,
+      assign_creator_as_project_admin: true,
+      send_invitation: false,
+    })
+    expect(
+      await screen.findByText(/Project created successfully\. You are now its Project Administrator\./i),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open Project Workspace' })).toHaveAttribute(
+      'href',
+      `/projects/${PROJECT_ID}`,
+    )
+  })
+
+  it('preserves form inputs on create-project API error, handles delegated direct assignment cleanly, and keeps Projects page free of Create Project for regular Project Admins', async () => {
+    const delegatedDetail = {
+      project: {
+        id: PROJECT_ID,
+        name: 'Central Bypass Works',
+        description: 'Delegated corridor',
+        status: 'ACTIVE' as const,
+        created_by: PLATFORM_ADMIN_USER.id,
+        active_admin_count: 1,
+        active_contractor_count: 0,
+        active_member_count: 1,
+        pending_invitation_count: 0,
+        created_at: '2026-12-17T10:00:00Z',
+        updated_at: '2026-12-17T10:00:00Z',
+      },
+      project_admins: [
+        {
+          membership_id: '66666666-6666-4666-8666-666666666666',
+          user_id: REGULAR_PA_USER.id,
+          user_email: REGULAR_PA_USER.email,
+          user_display_name: REGULAR_PA_USER.display_name,
+          is_active: true,
+          assigned_at: '2026-12-17T10:00:00Z',
+        },
+      ],
+      invitations: [],
+      active_work_package_count: 0,
+      confirmed_reservation_count: 0,
+    }
+
+    vi.spyOn(projectApi, 'listAll').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+      isTruncated: false,
+    })
+    vi.spyOn(platformApi, 'listUsers').mockResolvedValue({
+      items: [
+        {
+          id: REGULAR_PA_USER.id,
+          email: REGULAR_PA_USER.email,
+          display_name: REGULAR_PA_USER.display_name,
+          is_active: true,
+          is_platform_admin: false,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+      ],
+      total: 1,
+    })
+    vi.spyOn(platformApi, 'listProjects').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 100,
+      offset: 0,
+    })
+    vi.spyOn(platformApi, 'getProject').mockResolvedValue(delegatedDetail)
+    const createSpy = vi
+      .spyOn(platformApi, 'createProject')
+      .mockRejectedValueOnce(new ApiError(403, 'PERMISSION_DENIED', 'Missing platform permission to create projects.'))
+      .mockResolvedValueOnce({
+        project: delegatedDetail,
+        assignment_mode: 'DIRECT_MEMBERSHIP',
+        creator_assigned_as_project_admin: false,
+        invitation_delivery_status: 'NOT_APPLICABLE',
+        invitation_delivery_error: null,
+        one_time_invitation_url: null,
+      })
+
+    const { userEv, unmount } = await renderAuthenticatedApp(PLATFORM_ADMIN_USER, '/platform-admin')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Platform Administration' })).toBeInTheDocument()
+    })
+
+    await userEv.click(screen.getByRole('button', { name: /\+ Create Project/i }))
+    await userEv.type(screen.getByLabelText(/Project Name/i), 'Central Bypass Works')
+    await userEv.selectOptions(screen.getByLabelText(/^Initial Project Administrator/i), REGULAR_PA_USER.id)
+    await userEv.click(screen.getByRole('button', { name: 'Create Project' }))
+
+    expect(await screen.findByText('Missing platform permission to create projects.')).toBeInTheDocument()
+    // Form state remains preserved after failed creation
+    expect(screen.getByLabelText(/Project Name/i)).toHaveValue('Central Bypass Works')
+
+    await userEv.click(screen.getByRole('button', { name: 'Create Project' }))
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(2)
+    })
+    expect(createSpy.mock.calls[1][0]).toEqual({
+      name: 'Central Bypass Works',
+      description: null,
+      initial_admin_user_id: REGULAR_PA_USER.id,
+      send_invitation: false,
+      assign_creator_as_project_admin: false,
+    })
+    expect(
+      await screen.findByText(
+        new RegExp(`Project "Central Bypass Works" created successfully\\. ${REGULAR_PA_USER.email}`, 'i'),
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open Project Workspace' })).not.toBeInTheDocument()
+    unmount()
+
+    // Regular Project Administrator on /projects sees role-scope clarification and never Create Project
+    vi.spyOn(projectApi, 'list').mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 })
+    await renderAuthenticatedApp(REGULAR_PA_USER, '/projects')
+    expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/project creation is controlled by Platform Administration\./i),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Create Project/i })).not.toBeInTheDocument()
   })
 })

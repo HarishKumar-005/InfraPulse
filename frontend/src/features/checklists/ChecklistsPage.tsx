@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import {
   Alert,
   Badge,
@@ -12,6 +13,7 @@ import {
   Table,
   Textarea,
 } from '../../components/ui/Primitives'
+import { roleLabelOrSystem } from '../coordination/statusHelpers'
 import { activityApi } from '../../services/activityApi'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
@@ -21,10 +23,11 @@ import type {
   ProjectEvidenceRequirementCreateRequest,
   ProjectEvidenceRequirementUpdateRequest,
 } from '../../types/workPackage'
-import { formatAppDateTime } from '../../utils/dateTime'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+type ChecklistFilter = 'ALL' | 'INHERITED' | 'PROJECT'
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/
 
@@ -82,6 +85,7 @@ export function ChecklistsPage() {
   // Deactivate confirmation dialog state
   const [pendingDeactivate, setPendingDeactivate] =
     useState<EvidenceRequirementAdminRead | null>(null)
+  const [checklistFilter, setChecklistFilter] = useState<ChecklistFilter>('ALL')
   const deactivateDialogRef = useRef<HTMLDialogElement>(null)
 
   const projectQuery = useQuery({
@@ -404,49 +408,22 @@ export function ChecklistsPage() {
   return (
     <section
       aria-labelledby="checklists-page-heading"
-      className="flex flex-col gap-5 p-4 lg:p-6"
+      className="atlas-page flex flex-col gap-5"
     >
+      {project && <ProjectSubNav project={project} activeSection="team" />}
+
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-[13px] text-graphite-700">
-            <Link
-              to={`/projects/${projectId}`}
-              className="font-semibold text-survey-blue-700 hover:underline"
-            >
-              ← Back to project
-            </Link>
-            <span>/</span>
-            <Link
-              to={`/projects/${projectId}/coordination`}
-              className="font-semibold text-survey-blue-700 hover:underline"
-            >
-              Coordination &amp; Evidence
-            </Link>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
-            <h1
-              id="checklists-page-heading"
-              className="text-[22px] font-semibold tracking-tight text-graphite-900"
-            >
-              Activity Evidence Checklists
-            </h1>
-            {project && (
-              <Badge
-                className={[
-                  'rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold',
-                  project.status === 'ACTIVE'
-                    ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                    : 'border-line-300 bg-survey-50 text-graphite-700',
-                ].join(' ')}
-              >
-                {project.status}
-              </Badge>
-            )}
-          </div>
+          <h1
+            id="checklists-page-heading"
+            className="text-[22px] font-semibold tracking-tight text-graphite-900"
+          >
+            Activity Evidence Checklists
+          </h1>
           <p className="mt-1 max-w-3xl text-[14px] text-graphite-700">
             {project
-              ? `${project.name} — Review inherited global inspection baselines and manage project-specific photo requirements.`
-              : 'Configure activity evidence requirements and inspect inherited global baselines.'}
+              ? `${project.name} — Required inspection photographs by activity, combining global standards and project overrides.`
+              : 'Configure activity evidence requirements and inspect inherited global standards.'}
           </p>
         </div>
 
@@ -467,12 +444,9 @@ export function ChecklistsPage() {
           role="note"
           className="rounded-control border border-line-300 bg-survey-50 p-3 text-[13px] text-graphite-800"
         >
-          Read-only view for role{' '}
-          <span className="tabular-nums-mono font-semibold">
-            {project.my_role_code}
-          </span>
-          . Only Project Administrators can add, override, edit, or deactivate
-          project checklist requirements.
+          Read-only view for {roleLabelOrSystem(project.my_role_code)}. Only Project
+          Administrators can add, override, edit, or deactivate project
+          checklist requirements.
         </Alert>
       )}
 
@@ -577,421 +551,298 @@ export function ChecklistsPage() {
         </Alert>
       )}
 
-      {config && (
-        <>
-          {/* Section 1: Effective Checklist Preview */}
-          <Card className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-3">
+      {config && (() => {
+        const allUnifiedRows: Array<{
+          key: string
+          item: EvidenceRequirementAdminRead
+          kind: 'INHERITED' | 'OVERRIDE' | 'CUSTOM'
+        }> = [
+          ...config.inherited_global_items
+            .filter((item) => !item.is_overridden_by_project)
+            .map((item) => ({
+              key: `global-${item.id}`,
+              item,
+              kind: 'INHERITED' as const,
+            })),
+          ...config.project_items.map((item) => ({
+            key: `project-${item.id}`,
+            item,
+            kind: item.overrides_global ? ('OVERRIDE' as const) : ('CUSTOM' as const),
+          })),
+        ].sort(
+          (a, b) =>
+            a.item.display_order - b.item.display_order ||
+            a.item.label.localeCompare(b.item.label),
+        )
+
+        const visibleRows =
+          checklistFilter === 'INHERITED'
+            ? config.inherited_global_items.map((item) => ({
+                key: `inherited-${item.id}`,
+                item,
+                kind: 'INHERITED' as const,
+              }))
+            : checklistFilter === 'PROJECT'
+              ? config.project_items.map((item) => ({
+                  key: `project-${item.id}`,
+                  item,
+                  kind: item.overrides_global ? ('OVERRIDE' as const) : ('CUSTOM' as const),
+                }))
+              : allUnifiedRows
+
+        return (
+          <Card className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-200 pb-4">
               <div>
                 <h2
                   id="effective-checklist-heading"
                   className="text-[16px] font-semibold text-graphite-900"
                 >
-                  Effective Checklist for {config.activity_name}
+                  Checklist Requirements for {config.activity_name}
                 </h2>
                 <p className="mt-0.5 text-[13px] text-graphite-700">
-                  Live checklist evaluated for active{' '}
-                  <span className="tabular-nums-mono font-semibold">DRAFT</span>{' '}
-                  work packages and reopened rework cycles. Already-submitted or
-                  accepted packages stay pinned to their frozen submission
-                  snapshot.
+                  Global standards apply across all projects unless overridden here. Already
+                  submitted packages retain their original checklist snapshot.
                 </p>
               </div>
-              <Badge className="rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold text-survey-blue-700">
-                {config.effective_items.length} active item
-                {config.effective_items.length === 1 ? '' : 's'}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge className="rounded-badge border border-survey-blue-700 bg-survey-blue-100 px-2.5 py-0.5 tabular-nums text-[12px] font-semibold text-survey-blue-700">
+                  {config.effective_items.length} active
+                </Badge>
+              </div>
             </div>
 
-            {config.effective_items.length === 0 ? (
+            <div
+              role="group"
+              aria-label="Filter checklist requirements"
+              className="mt-4 flex flex-wrap gap-2"
+            >
+              <button
+                type="button"
+                aria-pressed={checklistFilter === 'ALL'}
+                onClick={() => setChecklistFilter('ALL')}
+                className={`min-h-[36px] rounded-control border px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  checklistFilter === 'ALL'
+                    ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
+                    : 'border-line-300 bg-drafting-0 text-graphite-700 hover:bg-survey-50'
+                }`}
+              >
+                All requirements ({allUnifiedRows.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={checklistFilter === 'INHERITED'}
+                onClick={() => setChecklistFilter('INHERITED')}
+                className={`min-h-[36px] rounded-control border px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  checklistFilter === 'INHERITED'
+                    ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
+                    : 'border-line-300 bg-drafting-0 text-graphite-700 hover:bg-survey-50'
+                }`}
+              >
+                Inherited standards ({config.inherited_global_items.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={checklistFilter === 'PROJECT'}
+                onClick={() => setChecklistFilter('PROJECT')}
+                className={`min-h-[36px] rounded-control border px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  checklistFilter === 'PROJECT'
+                    ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
+                    : 'border-line-300 bg-drafting-0 text-graphite-700 hover:bg-survey-50'
+                }`}
+              >
+                Project overrides &amp; custom ({config.project_items.length})
+              </button>
+            </div>
+
+            {config.effective_items.length === 0 && (
               <Alert
                 role="alert"
-                className="mt-3 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
+                className="mt-4 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-[13px] text-hazard-crimson-700"
               >
-                No active requirements exist for {config.activity_code}. Work
-                package submission fails closed (
-                <span className="tabular-nums-mono font-semibold">
-                  CHECKLIST_NOT_CONFIGURED
-                </span>
-                ) until at least one mandatory requirement is active.
+                No active requirements exist for {config.activity_name}. Work package submission is
+                blocked until at least one active requirement exists.
               </Alert>
+            )}
+
+            {visibleRows.length === 0 ? (
+              <p className="mt-4 rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-600">
+                No checklist requirements match this filter.
+              </p>
             ) : (
               <div
                 tabIndex={0}
                 role="region"
                 aria-labelledby="effective-checklist-heading"
-                className="mt-3 overflow-x-auto"
+                className="responsive-table-wrapper mt-4 rounded-control border border-line-200"
               >
-                <Table className="w-full border-collapse text-left text-[13px]">
+                <Table className="responsive-data-table w-full border-collapse text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-line-300 bg-survey-50 text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
-                      <th scope="col" className="px-3 py-2">
+                    <tr className="border-b border-line-300 bg-survey-50 text-[12px] font-semibold text-graphite-700">
+                      <th scope="col" className="whitespace-nowrap px-3 py-2.5">
                         Order
                       </th>
-                      <th scope="col" className="px-3 py-2">
-                        Code &amp; Label
+                      <th scope="col" className="px-3 py-2.5">
+                        Requirement &amp; Guidance
                       </th>
-                      <th scope="col" className="px-3 py-2">
-                        Origin
-                      </th>
-                      <th scope="col" className="px-3 py-2">
+                      <th scope="col" className="px-3 py-2.5">
                         Rule
                       </th>
-                      <th scope="col" className="px-3 py-2">
-                        Description &amp; Photo Guidance
+                      <th scope="col" className="px-3 py-2.5">
+                        Source &amp; Status
                       </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {config.effective_items.map((item) => (
-                      <tr
-                        key={item.id}
-                        className="border-b border-line-200 align-top last:border-b-0"
-                      >
-                        <td className="px-3 py-2.5 tabular-nums-mono font-semibold text-graphite-700">
-                          {item.display_order}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-semibold text-graphite-900">
-                            {item.label}
-                          </div>
-                          <div className="tabular-nums-mono text-[12px] text-graphite-500">
-                            {item.code}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge
-                            className={[
-                              'inline-block whitespace-nowrap border tabular-nums-mono text-[11px]',
-                              item.overrides_global
-                                ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
-                                : item.scope === 'PROJECT'
-                                  ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                                  : 'border-line-300 bg-survey-50 text-graphite-700',
-                            ].join(' ')}
-                          >
-                            {item.overrides_global
-                              ? 'PROJECT OVERRIDE'
-                              : item.scope === 'PROJECT'
-                                ? 'PROJECT CUSTOM'
-                                : 'GLOBAL BASELINE'}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge className="inline-block whitespace-nowrap border border-line-200 bg-drafting-0 tabular-nums-mono text-[11px] text-graphite-700">
-                            {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-2.5 text-[12px] text-graphite-700">
-                          {item.description && <p>{item.description}</p>}
-                          {item.photo_guidance && (
-                            <p className="mt-1 text-graphite-900">
-                              <span className="font-semibold">Guidance:</span>{' '}
-                              {item.photo_guidance}
-                            </p>
-                          )}
-                          {!item.description && !item.photo_guidance && (
-                            <span className="text-graphite-500">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
-            )}
-          </Card>
-
-          {/* Section 2: Inherited Global Baseline (Read-Only) */}
-          <Card className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4">
-            <div className="border-b border-line-200 pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2
-                  id="global-baseline-heading"
-                  className="text-[16px] font-semibold text-graphite-900"
-                >
-                  Inherited Global Baseline (Read-Only)
-                </h2>
-                <Badge className="whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
-                  IMMUTABLE CROSS-PROJECT STANDARD
-                </Badge>
-              </div>
-              <p className="mt-1 text-[13px] text-graphite-700">
-                Global baseline requirements are shared across all InfraPulse
-                projects and cannot be edited directly. Create a project-scoped
-                override if this project needs customized instructions, rule
-                strictness, or suppression.
-              </p>
-            </div>
-
-            {config.inherited_global_items.length === 0 ? (
-              <p className="mt-3 text-[13px] text-graphite-500">
-                No global baseline requirements are defined for{' '}
-                <span className="tabular-nums-mono font-semibold">
-                  {config.activity_code}
-                </span>
-                .
-              </p>
-            ) : (
-              <div
-                tabIndex={0}
-                role="region"
-                aria-labelledby="global-baseline-heading"
-                className="mt-3 overflow-x-auto"
-              >
-                <Table className="w-full border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-line-300 bg-survey-50 text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
-                      <th scope="col" className="px-3 py-2">
-                        Order
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Code &amp; Label
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Rule
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Project Inheritance Status
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {config.inherited_global_items.map((item) => (
-                      <tr
-                        key={item.id}
-                        className="border-b border-line-200 align-top last:border-b-0"
-                      >
-                        <td className="px-3 py-2.5 tabular-nums-mono font-semibold text-graphite-700">
-                          {item.display_order}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-semibold text-graphite-900">
-                            {item.label}
-                          </div>
-                          <div className="tabular-nums-mono text-[12px] text-graphite-500">
-                            {item.code}
-                          </div>
-                          {item.photo_guidance && (
-                            <p className="mt-1 text-[12px] text-graphite-700">
-                              {item.photo_guidance}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge className="inline-block whitespace-nowrap border border-line-200 bg-survey-50 tabular-nums-mono text-[11px] text-graphite-700">
-                            {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {item.is_overridden_by_project ? (
-                            <Badge className="inline-block whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 tabular-nums-mono text-[11px] text-fault-rust-700">
-                              {item.project_override_active
-                                ? 'OVERRIDDEN IN PROJECT'
-                                : 'SUPPRESSED BY PROJECT'}
-                            </Badge>
-                          ) : (
-                            <Badge className="inline-block whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 tabular-nums-mono text-[11px] text-survey-blue-700">
-                              INHERITED ACTIVE
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {canMutate && !item.is_overridden_by_project ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => openOverrideModal(item)}
-                              className="min-h-10 rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50"
-                            >
-                              Override for project
-                            </Button>
-                          ) : (
-                            <span className="text-[12px] text-graphite-500">
-                              {item.is_overridden_by_project
-                                ? 'Managed below'
-                                : 'Read-only'}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
-            )}
-          </Card>
-
-          {/* Section 3: Project-Specific Requirements & Overrides */}
-          <Card className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-3">
-              <div>
-                <h2
-                  id="project-requirements-heading"
-                  className="text-[16px] font-semibold text-graphite-900"
-                >
-                  Project-Specific Requirements &amp; Overrides
-                </h2>
-                <p className="mt-0.5 text-[13px] text-graphite-700">
-                  Changes below apply solely to{' '}
-                  <span className="font-semibold text-graphite-900">
-                    {project?.name ?? 'this project'}
-                  </span>{' '}
-                  and are recorded atomically in the project audit trail.
-                </p>
-              </div>
-              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold text-graphite-700">
-                {config.project_items.length} project row
-                {config.project_items.length === 1 ? '' : 's'}
-              </Badge>
-            </div>
-
-            {config.project_items.length === 0 ? (
-              <p className="mt-3 text-[13px] text-graphite-500">
-                No project-specific checklist additions or overrides have been
-                created for this activity yet.
-              </p>
-            ) : (
-              <div
-                tabIndex={0}
-                role="region"
-                aria-labelledby="project-requirements-heading"
-                className="mt-3 overflow-x-auto"
-              >
-                <Table className="w-full border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-line-300 bg-survey-50 text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
-                      <th scope="col" className="px-3 py-2">
-                        Order
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Code &amp; Label
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Kind / Status
-                      </th>
-                      <th scope="col" className="px-3 py-2">
-                        Updated
-                      </th>
-                      <th scope="col" className="px-3 py-2">
+                      <th scope="col" className="px-3 py-2.5 text-right">
                         Actions
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {config.project_items.map((item) => (
-                      <tr
-                        key={item.id}
-                        className="border-b border-line-200 align-top last:border-b-0"
-                      >
-                        <td className="px-3 py-2.5 tabular-nums-mono font-semibold text-graphite-700">
-                          {item.display_order}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-semibold text-graphite-900">
-                            {item.label}
-                          </div>
-                          <div className="tabular-nums-mono text-[12px] text-graphite-500">
-                            {item.code} ·{' '}
-                            {item.is_required ? 'MANDATORY' : 'OPTIONAL'}
-                          </div>
-                          {item.description && (
-                            <p className="mt-1 text-[12px] text-graphite-700">
-                              {item.description}
-                            </p>
-                          )}
-                          {item.photo_guidance && (
-                            <p className="mt-1 text-[12px] text-graphite-900">
-                              <span className="font-semibold">Guidance:</span>{' '}
-                              {item.photo_guidance}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="flex flex-wrap gap-1.5">
-                            <Badge
-                              className={[
-                                'whitespace-nowrap border tabular-nums-mono text-[11px]',
-                                item.overrides_global
-                                  ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
-                                  : 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700',
-                              ].join(' ')}
-                            >
-                              {item.overrides_global
-                                ? 'PROJECT OVERRIDE'
-                                : 'PROJECT CUSTOM'}
+                    {visibleRows.map(({ key, item, kind }) => {
+                      const isInherited = kind === 'INHERITED'
+                      const isProjectOwned = !isInherited
+                      return (
+                        <tr
+                          key={key}
+                          className="border-b border-line-200 align-top last:border-b-0"
+                        >
+                          <th
+                            scope="row"
+                            data-label="Order"
+                            className="px-3 py-3 tabular-nums font-semibold text-graphite-700"
+                          >
+                            {item.display_order}
+                          </th>
+                          <td data-label="Requirement & Guidance" className="px-3 py-3">
+                            <div className="font-semibold text-graphite-900">
+                              {item.label}
+                            </div>
+                            <div className="mt-0.5 tabular-nums-mono text-[11.5px] text-graphite-500">
+                              {item.code}
+                            </div>
+                            {item.description && (
+                              <p className="mt-1 text-[12.5px] text-graphite-700">
+                                {item.description}
+                              </p>
+                            )}
+                            {item.photo_guidance && (
+                              <p className="mt-1 text-[12.5px] text-graphite-800">
+                                <span className="font-semibold">Photo guidance:</span>{' '}
+                                {item.photo_guidance}
+                              </p>
+                            )}
+                          </td>
+                          <td data-label="Rule" className="px-3 py-3">
+                            <Badge className="inline-block whitespace-nowrap border border-line-200 bg-drafting-0 text-[11.5px] text-graphite-700">
+                              {item.is_required ? 'Mandatory' : 'Optional'}
                             </Badge>
-                            <Badge
-                              className={[
-                                'whitespace-nowrap border tabular-nums-mono text-[11px]',
-                                item.is_active
-                                  ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                                  : 'border-line-300 bg-survey-50 text-graphite-500',
-                              ].join(' ')}
-                            >
-                              {item.is_active ? 'ACTIVE' : 'INACTIVE'}
-                            </Badge>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 tabular-nums-mono text-[12px] text-graphite-500">
-                          {formatAppDateTime(item.updated_at)}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {canMutate ? (
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => openEditModal(item)}
-                                className="min-h-10 rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50"
+                          </td>
+                          <td data-label="Source & Status" className="px-3 py-3">
+                            <div className="flex flex-wrap gap-1.5">
+                              <Badge
+                                className={[
+                                  'whitespace-nowrap border text-[11.5px]',
+                                  kind === 'OVERRIDE'
+                                    ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
+                                    : kind === 'CUSTOM'
+                                      ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+                                      : 'border-line-300 bg-survey-50 text-graphite-700',
+                                ].join(' ')}
                               >
-                                Edit
-                              </Button>
-                              {item.is_active ? (
-                                <Button
-                                  type="button"
-                                  variant="danger-outline"
-                                  onClick={() => setPendingDeactivate(item)}
-                                  disabled={deactivateMutation.isPending}
-                                  className="min-h-10 rounded-control border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100"
+                                {kind === 'OVERRIDE'
+                                  ? 'Project override'
+                                  : kind === 'CUSTOM'
+                                    ? 'Project custom'
+                                    : 'Inherited standard'}
+                              </Badge>
+                              {isInherited && item.is_overridden_by_project ? (
+                                <Badge className="whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 text-[11.5px] text-fault-rust-700">
+                                  {item.project_override_active ? 'Overridden' : 'Suppressed'}
+                                </Badge>
+                              ) : isProjectOwned ? (
+                                <Badge
+                                  className={[
+                                    'whitespace-nowrap border text-[11.5px]',
+                                    item.is_active
+                                      ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+                                      : 'border-line-300 bg-survey-50 text-graphite-500',
+                                  ].join(' ')}
                                 >
-                                  Deactivate
-                                </Button>
+                                  {item.is_active ? 'Active' : 'Inactive'}
+                                </Badge>
                               ) : (
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  onClick={() =>
-                                    updateMutation.mutate({
-                                      requirementId: item.id,
-                                      payload: { is_active: true },
-                                    })
-                                  }
-                                  disabled={updateMutation.isPending}
-                                  className="min-h-10 rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[12px] font-semibold text-survey-blue-700"
-                                >
-                                  Reactivate
-                                </Button>
+                                <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-[11.5px] text-survey-blue-700">
+                                  Active
+                                </Badge>
                               )}
                             </div>
-                          ) : (
-                            <span className="text-[12px] text-graphite-500">
-                              Read-only
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td data-label="Actions" className="px-3 py-3 text-right">
+                            {isInherited ? (
+                              canMutate && !item.is_overridden_by_project ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => openOverrideModal(item)}
+                                  className="min-h-10 rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50"
+                                >
+                                  Override for project
+                                </Button>
+                              ) : (
+                                <span className="text-[12px] text-graphite-500">
+                                  {item.is_overridden_by_project ? 'Overridden in project' : 'Read-only'}
+                                </span>
+                              )
+                            ) : canMutate ? (
+                              <div className="inline-flex flex-wrap justify-end gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => openEditModal(item)}
+                                  className="min-h-10 rounded-control border border-line-300 bg-drafting-0 px-3 text-[12px] font-semibold text-graphite-900 hover:bg-survey-50"
+                                >
+                                  Edit
+                                </Button>
+                                {item.is_active ? (
+                                  <Button
+                                    type="button"
+                                    variant="danger-outline"
+                                    onClick={() => setPendingDeactivate(item)}
+                                    disabled={deactivateMutation.isPending}
+                                    className="min-h-10 rounded-control border border-hazard-crimson-700 bg-drafting-0 px-3 text-[12px] font-semibold text-hazard-crimson-700 hover:bg-hazard-crimson-100"
+                                  >
+                                    Deactivate
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() =>
+                                      updateMutation.mutate({
+                                        requirementId: item.id,
+                                        payload: { is_active: true },
+                                      })
+                                    }
+                                    disabled={updateMutation.isPending}
+                                    className="min-h-10 rounded-control border border-survey-blue-700 bg-survey-blue-100 px-3 text-[12px] font-semibold text-survey-blue-700"
+                                  >
+                                    Reactivate
+                                  </Button>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[12px] text-graphite-500">Read-only</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </Table>
               </div>
             )}
           </Card>
-        </>
-      )}
+        )
+      })()}
 
       {/* Add / Override / Edit Dialog */}
       <Dialog

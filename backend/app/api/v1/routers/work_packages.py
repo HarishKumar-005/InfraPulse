@@ -29,6 +29,7 @@ from app.schemas.work_package import (
     WorkPackageCreateRequest,
     WorkPackageListResponse,
     WorkPackageRead,
+    WorkPackageReserveSlotRequest,
     WorkPackageStatus,
     WorkPackageSubmissionResponse,
     WorkPackageTransitionResponse,
@@ -191,6 +192,32 @@ def get_work_package(
         db,
         auth=auth,
         work_package_id=work_package_id,
+    )
+
+
+@router.post(
+    "/work-packages/{work_package_id}/reservation",
+    response_model=WorkPackageSubmissionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Reserve a non-conflicting schedule slot for an existing REQUESTED work package",
+)
+def reserve_existing_work_package_slot(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    payload: WorkPackageReserveSlotRequest,
+    auth: Annotated[
+        ProjectAuthContext,
+        Depends(require_project_roles(RoleCode.CONTRACTOR_SUPERVISOR)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[WorkRequestService, Depends(get_work_request_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> WorkPackageSubmissionResponse:
+    return service.reserve_existing_work_package(
+        db,
+        auth=auth,
+        work_package_id=work_package_id,
+        payload=payload,
+        request_id=request_id,
     )
 
 

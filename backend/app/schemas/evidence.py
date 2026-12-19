@@ -379,6 +379,7 @@ class WorkPackageInspectionSubmissionResponse(BaseModel):
     submission_id: uuid.UUID | None = None
     submission_number: int | None = None
     completeness_percent: int
+    ai_screening_queued: bool = False
 
 
 class ReopenForReworkRequest(BaseModel):

@@ -24,7 +24,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
             {item.to && !isLast ? (
               <Link
                 to={item.to}
-                className="font-medium text-survey-blue-700 hover:underline"
+                className="inline-flex min-h-6 items-center py-0.5 font-medium text-survey-blue-700 hover:underline"
               >
                 {item.label}
               </Link>

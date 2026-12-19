@@ -147,6 +147,7 @@ class PlatformProjectCreateRequest(BaseModel):
     initial_admin_user_id: uuid.UUID | None = None
     initial_admin_email: EmailStr | None = None
     send_invitation: bool = False
+    assign_creator_as_project_admin: bool = False
 
     @field_validator("name")
     @classmethod
@@ -171,6 +172,17 @@ class PlatformProjectCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_initial_admin_target(self) -> PlatformProjectCreateRequest:
+        if self.assign_creator_as_project_admin:
+            if (
+                self.send_invitation
+                or self.initial_admin_user_id is not None
+                or self.initial_admin_email is not None
+            ):
+                raise ValueError(
+                    "Self-assignment cannot be combined with initial_admin_user_id, "
+                    "initial_admin_email, or send_invitation."
+                )
+            return self
         if self.send_invitation:
             if self.initial_admin_email is None or self.initial_admin_user_id is not None:
                 raise ValueError(
@@ -210,6 +222,7 @@ class PlatformProjectCreateResponse(BaseModel):
 
     project: PlatformProjectDetailResponse
     assignment_mode: Literal["DIRECT_MEMBERSHIP", "INVITATION_ISSUED"]
+    creator_assigned_as_project_admin: bool = False
     invitation_delivery_status: EmailDeliveryStatus = "NOT_APPLICABLE"
     invitation_delivery_error: str | None = None
     one_time_invitation_url: str | None = None

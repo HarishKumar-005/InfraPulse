@@ -277,9 +277,13 @@ describe('ChecklistsPage', () => {
       await screen.findByRole('heading', { name: /activity evidence checklists/i }),
     ).toBeInTheDocument()
     expect(
-      await screen.findByRole('heading', { name: /inherited global baseline/i }),
+      await screen.findByRole('heading', { name: /checklist requirements for road cutting/i }),
     ).toBeInTheDocument()
-    expect(screen.getAllByText('TRENCH_MARKOUT').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('TRENCH_MARKOUT').length).toBeGreaterThanOrEqual(1)
+
+    await user.click(screen.getByRole('button', { name: /inherited standards/i }))
+    expect(screen.getByText('TRENCH_MARKOUT')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /all requirements/i }))
 
     // Add custom requirement -> first attempt surfaces server error cleanly
     await user.click(screen.getByRole('button', { name: /add project requirement/i }))
@@ -313,9 +317,9 @@ describe('ChecklistsPage', () => {
       await screen.findByText(/Saved project override for "TRENCH_MARKOUT"\./i),
     ).toBeInTheDocument()
 
-    // Deactivate first project item via confirmation dialog
-    const deactivateButtons = screen.getAllByRole('button', { name: /^Deactivate$/i })
-    await user.click(deactivateButtons[0])
+    // Deactivate TRAFFIC_SIGNAGE row via confirmation dialog
+    const trafficRow = screen.getByText('TRAFFIC_SIGNAGE').closest('tr')!
+    await user.click(within(trafficRow).getByRole('button', { name: /^Deactivate$/i }))
     const confirmDlg = await screen.findByRole('dialog')
     await user.click(within(confirmDlg).getByRole('button', { name: /deactivate requirement/i }))
     await waitFor(() => expect(deactivateSpy).toHaveBeenCalledTimes(1))
@@ -345,7 +349,7 @@ describe('ChecklistsPage', () => {
     expect(
       await screen.findByText(/Only Project Administrators can add, override, edit, or deactivate/i),
     ).toBeInTheDocument()
-    expect(screen.getByText('CONTRACTOR_SUPERVISOR')).toBeInTheDocument()
+    expect(screen.getAllByText(/Contractor Supervisor/i).length).toBeGreaterThanOrEqual(1)
     expect(
       screen.queryByRole('button', { name: /add project requirement/i }),
     ).not.toBeInTheDocument()

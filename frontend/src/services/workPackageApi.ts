@@ -1,10 +1,12 @@
 import { apiRequest, apiRequestBlob } from './apiClient'
+import { fetchAllPaginated, type PaginatedCollection } from '../utils/pagination'
 import type { WorkPackageStatus } from '../types/domain'
 import type { PhotoLocationMetadata } from '../types/evidenceCapture'
 import type {
   ActivityEvidenceChecklistConfigResponse,
   AIScreeningExecutionResponse,
   AIScreeningHistoryResponse,
+  WorkPackageAIScreeningResponse,
   AssignableEngineersListResponse,
   EvidenceGeofenceEvaluationResponse,
   EvidenceRequirementMutationResponse,
@@ -18,10 +20,12 @@ import type {
   ReservationCheckRequest,
   ReservationCheckResponse,
   ReservationListResponse,
+  ReservationRead,
   ReservationStatus,
   WorkPackageAssignEngineerRequest,
   WorkPackageAssignEngineerResponse,
   WorkPackageCreateRequest,
+  WorkPackageReserveSlotRequest,
   WorkPackageEvidenceChecklistResponse,
   WorkPackageInspectionDecisionHistoryResponse,
   WorkPackageInspectionDecisionResponse,
@@ -89,6 +93,20 @@ export const workPackageApi = {
     )
   },
 
+  reserveExistingSlot(
+    projectId: string,
+    workPackageId: string,
+    payload: WorkPackageReserveSlotRequest,
+  ): Promise<WorkPackageSubmissionResponse> {
+    return apiRequest<WorkPackageSubmissionResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/reservation`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
   listWorkPackages(
     projectId: string,
     params: ListWorkPackagesParams = {},
@@ -107,6 +125,19 @@ export const workPackageApi = {
     return apiRequest<WorkPackageListResponse>(
       `/projects/${encodeURIComponent(projectId)}/work-packages${qs ? `?${qs}` : ''}`,
       { method: 'GET' },
+    )
+  },
+
+  listAllWorkPackages(
+    projectId: string,
+    params: Omit<ListWorkPackagesParams, 'limit' | 'offset'> = {},
+  ): Promise<PaginatedCollection<WorkPackageRead>> {
+    return fetchAllPaginated(({ limit, offset }) =>
+      workPackageApi.listWorkPackages(projectId, {
+        ...params,
+        limit,
+        ...(offset !== undefined ? { offset } : {}),
+      }),
     )
   },
 
@@ -221,6 +252,16 @@ export const workPackageApi = {
     )
   },
 
+  getWorkPackageAIScreeningSummary(
+    projectId: string,
+    workPackageId: string,
+  ): Promise<WorkPackageAIScreeningResponse> {
+    return apiRequest<WorkPackageAIScreeningResponse>(
+      `/projects/${encodeURIComponent(projectId)}/work-packages/${encodeURIComponent(workPackageId)}/ai-screening`,
+      { method: 'GET' },
+    )
+  },
+
   getEvidenceAIScreeningHistory(
     projectId: string,
     evidenceId: string,
@@ -234,10 +275,17 @@ export const workPackageApi = {
   triggerEvidenceAIScreening(
     projectId: string,
     evidenceId: string,
+    options?: { skip_if_already_completed?: boolean; idempotency_key?: string },
   ): Promise<AIScreeningExecutionResponse> {
     return apiRequest<AIScreeningExecutionResponse>(
       `/projects/${encodeURIComponent(projectId)}/evidence/${encodeURIComponent(evidenceId)}/ai-screening`,
-      { method: 'POST' },
+      options
+        ? {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(options),
+          }
+        : { method: 'POST' },
     )
   },
 
@@ -330,6 +378,19 @@ export const workPackageApi = {
     return apiRequest<ReservationListResponse>(
       `/projects/${encodeURIComponent(projectId)}/reservations${qs ? `?${qs}` : ''}`,
       { method: 'GET' },
+    )
+  },
+
+  listAllReservations(
+    projectId: string,
+    params: Omit<ListReservationsParams, 'limit' | 'offset'> = {},
+  ): Promise<PaginatedCollection<ReservationRead>> {
+    return fetchAllPaginated(({ limit, offset }) =>
+      workPackageApi.listReservations(projectId, {
+        ...params,
+        limit,
+        ...(offset !== undefined ? { offset } : {}),
+      }),
     )
   },
 

@@ -128,7 +128,7 @@ describe('InfraPulse Frontend Authentication Flow', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { name: /work-zone coordination canvas/i }),
+      await screen.findByRole('heading', { name: /no active project assignments yet/i }),
     ).toBeInTheDocument()
     expect(localStorage.length).toBe(0)
     expect(sessionStorage.length).toBe(0)
@@ -173,6 +173,9 @@ describe('InfraPulse Frontend Authentication Flow', () => {
 
   it('clears authenticated state on explicit sign out and redirects to login', async () => {
     const user = userEvent.setup()
+    vi.spyOn(authApi, 'refresh').mockRejectedValue(
+      new ApiError(401, 'AUTH_REFRESH_MISSING', 'Session refresh cookie is missing.'),
+    )
     vi.spyOn(authApi, 'login').mockResolvedValue({
       access_token: 'in-memory-jwt-token',
       token_type: 'bearer',
@@ -190,14 +193,14 @@ describe('InfraPulse Frontend Authentication Flow', () => {
     })
 
     renderWithAuth('/')
-    expect(screen.getByRole('heading', { name: /sign in to infrapulse/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /sign in to infrapulse/i })).toBeInTheDocument()
 
     await user.type(screen.getByLabelText(/email address/i), 'operator@infrapulse.example.com')
     await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
     expect(
-      await screen.findByRole('heading', { name: /work-zone coordination canvas/i }),
+      await screen.findByRole('heading', { name: /no active project assignments yet/i }),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /sign out/i }))
@@ -205,5 +208,111 @@ describe('InfraPulse Frontend Authentication Flow', () => {
       expect(logoutSpy).toHaveBeenCalledTimes(1)
       expect(screen.getByRole('heading', { name: /sign in to infrapulse/i })).toBeInTheDocument()
     })
+  })
+
+  it('restores authenticated session via refresh cookie on protected route reload without flashing login', async () => {
+    let resolveRefresh!: (value: {
+      access_token: string
+      token_type: 'bearer'
+      expires_in: number
+      user: UserPublic
+    }) => void
+    const refreshSpy = vi.spyOn(authApi, 'refresh').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve
+        }),
+    )
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+    })
+
+    renderWithAuth('/projects')
+
+    // Shows loading skeleton while session restoration is in progress (never flashes /login)
+    expect(screen.getByRole('status', { name: /restoring session/i })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /sign in to infrapulse/i })).not.toBeInTheDocument()
+
+    resolveRefresh({
+      access_token: 'restored-jwt-token',
+      token_type: 'bearer',
+      expires_in: 1800,
+      user: SAMPLE_USER,
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: /authorised projects/i }),
+    ).toBeInTheDocument()
+    expect(refreshSpy).toHaveBeenCalledTimes(1)
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('preserves deep link across unauthenticated redirect and coalesces concurrent 401 refresh retries', async () => {
+    const user = userEvent.setup()
+    let failInitialRefresh = true
+    const refreshSpy = vi.spyOn(authApi, 'refresh').mockImplementation(async () => {
+      if (failInitialRefresh) {
+        throw new ApiError(401, 'AUTH_REFRESH_MISSING', 'Missing session')
+      }
+      return {
+        access_token: 'rotated-jwt-token',
+        token_type: 'bearer',
+        expires_in: 1800,
+        user: SAMPLE_USER,
+      }
+    })
+    vi.spyOn(authApi, 'login').mockResolvedValue({
+      access_token: 'initial-jwt-token',
+      token_type: 'bearer',
+      expires_in: 1800,
+      user: SAMPLE_USER,
+    })
+    vi.spyOn(projectApi, 'list').mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+    })
+
+    renderWithAuth('/projects?filter=active')
+    expect(await screen.findByRole('heading', { name: /sign in to infrapulse/i })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText(/email address/i), 'operator@infrapulse.example.com')
+    await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+
+    expect(
+      await screen.findByRole('heading', { name: /authorised projects/i }),
+    ).toBeInTheDocument()
+
+    // Simulate expired access token hitting 401 across two concurrent API calls
+    failInitialRefresh = false
+    const callsBefore = refreshSpy.mock.calls.length
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const headers = new Headers(init?.headers)
+      if (headers.get('Authorization') === 'Bearer initial-jwt-token') {
+        return new Response(JSON.stringify({ error: { code: 'TOKEN_EXPIRED', message: 'Expired' } }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+
+    const { apiRequest } = await import('../../services/apiClient')
+    const [r1, r2] = await Promise.all([
+      apiRequest<{ ok: boolean }>('/projects'),
+      apiRequest<{ ok: boolean }>('/auth/me'),
+    ])
+    expect(r1.ok).toBe(true)
+    expect(r2.ok).toBe(true)
+    expect(refreshSpy.mock.calls.length - callsBefore).toBe(1)
+    expect(fetchSpy).toHaveBeenCalled()
   })
 })

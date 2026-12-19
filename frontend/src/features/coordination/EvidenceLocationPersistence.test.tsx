@@ -204,7 +204,7 @@ describe('Geo-02 EvidenceChecklistPanel Location Persistence', () => {
 
     // Persisted notice & checklist item readout appear after backend confirms
     expect(
-      await screen.findByText(/Location metadata saved \(ACQUIRED, CAPTURE_TIME_DEVICE_FIX\)/i),
+      await screen.findByText(/Location: Location recorded \(Capture-time device fix \(in-app camera\)\)/i),
     ).toBeInTheDocument()
     expect(screen.getByText(/13\.082711, 80\.270722 \(±9\.5 m\)/i)).toBeInTheDocument()
   })
@@ -340,7 +340,7 @@ describe('Geo-02 EvidenceChecklistPanel Location Persistence', () => {
         }}
       />,
     )
-    expect(screen.getByText(/Geofence: NOT_CHECKED/i)).toBeInTheDocument()
+    expect(screen.getByText(/Not checked/i)).toBeInTheDocument()
   })
 
   it('wires reEvaluateEvidenceGeofence inside HumanInspectionPanel for QUALITY_INSPECTOR on stale checks', async () => {
@@ -531,13 +531,18 @@ describe('Geo-02 EvidenceChecklistPanel Location Persistence', () => {
     )
 
     const reEvalBtns = await screen.findAllByRole('button', { name: 'Re-evaluate' })
-    expect(screen.getAllByText(/OUTSIDE_ZONE/)).not.toHaveLength(0)
+    expect(screen.getAllByText(/Outside assigned zone/i)).not.toHaveLength(0)
     await user.click(reEvalBtns[0])
     await waitFor(() => expect(reEvalSpy).toHaveBeenCalledWith(PROJECT_ID, 'ev-stale-1'))
+    await user.click(screen.getByRole('button', { name: 'Zone Map' }))
     expect(zoneGetSpy).toHaveBeenCalledWith(PROJECT_ID, WP_FIXTURE.work_zone_id)
     expect(screen.getByLabelText('Inspector evidence location map')).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.getAllByText(/WITHIN_ZONE/)).not.toHaveLength(0)
+      expect(screen.getByRole('button', { name: 'Evidence Photo' })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Evidence Photo' }))
+    await waitFor(() => {
+      expect(screen.getAllByText(/Inside assigned zone/i)).not.toHaveLength(0)
       expect(screen.queryByText(/STALE ZONE EVALUATION/i)).not.toBeInTheDocument()
     })
   })

@@ -5,6 +5,7 @@ from app.models.activity_compatibility import ActivityCompatibility
 from app.models.activity_type import ActivityType
 from app.models.ai_finding import AIFinding
 from app.models.audit_event import AuditEvent
+from app.models.auth_refresh_session import AuthRefreshSession
 from app.models.contractor import Contractor
 from app.models.evidence import Evidence
 from app.models.evidence_geofence_check import EvidenceGeofenceCheck
@@ -31,6 +32,7 @@ __all__ = [
     "ActivityCompatibility",
     "ActivityType",
     "AuditEvent",
+    "AuthRefreshSession",
     "Contractor",
     "Evidence",
     "EvidenceGeofenceCheck",

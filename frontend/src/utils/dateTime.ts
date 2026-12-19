@@ -134,6 +134,19 @@ export function formatExplicitUtc(isoValue: string): string {
   return `${parsed.toISOString().slice(0, 19).replace('T', ' ')} UTC`
 }
 
+/** Format an ISO UTC timestamp into ``YYYY-MM-DDTHH:mm`` in ``Asia/Kolkata`` for ``datetime-local`` inputs. */
+export function utcIsoToAppDateTimeInput(
+  isoValue: string,
+  timeZone: string = APP_TIMEZONE,
+): string {
+  const parsed = new Date(isoValue)
+  if (Number.isNaN(parsed.getTime())) {
+    return ''
+  }
+  const p = extractZonedParts(parsed, timeZone)
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}T${pad2(p.hour)}:${pad2(p.minute)}`
+}
+
 /** Parse a ``datetime-local`` string (``YYYY-MM-DDTHH:mm``) as ``Asia/Kolkata`` wall time and convert to UTC ISO. */
 export function appDateTimeInputToUtcIso(
   localValue: string,

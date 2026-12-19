@@ -9,13 +9,15 @@ import type {
   WorkPackageReadinessDetailResponse,
 } from '../../types/dependency'
 import type { WorkPackageRead } from '../../types/workPackage'
-import { workPackageStatusVisual } from './statusHelpers'
+import { startEligibilityLabel, workPackageStatusVisual } from './statusHelpers'
 
 export interface DependencyReadinessPanelProps {
   projectId: string
   selectedWorkPackage: WorkPackageRead | null
   allWorkPackages: WorkPackageRead[]
   canManageDependencies: boolean
+  canViewImpactGraph?: boolean
+  hidePackageHeader?: boolean
   onSelectWorkPackage: (workPackageId: string) => void
 }
 
@@ -24,6 +26,8 @@ export function DependencyReadinessPanel({
   selectedWorkPackage,
   allWorkPackages,
   canManageDependencies,
+  canViewImpactGraph = true,
+  hidePackageHeader = false,
   onSelectWorkPackage,
 }: DependencyReadinessPanelProps) {
   const headingId = useId()
@@ -59,7 +63,7 @@ export function DependencyReadinessPanel({
   const impactGraphQuery = useQuery({
     queryKey: ['work-package-impact-graph', projectId, selectedWpId],
     queryFn: () => dependencyApi.getImpactGraph(projectId, selectedWpId ?? ''),
-    enabled: Boolean(projectId && selectedWpId),
+    enabled: Boolean(projectId && selectedWpId) && canViewImpactGraph,
   })
 
   useEffect(() => {
@@ -276,18 +280,30 @@ export function DependencyReadinessPanel({
       aria-labelledby={headingId}
       className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4"
     >
-      <div className="section-label"><span>02</span>Readiness & dependencies</div>
-      <div className="border-b border-line-200 pb-2.5">
-        <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-          DAG Readiness, Impact Graph &amp; Prerequisites
-        </p>
-        <h2 id={headingId} className="text-[16px] leading-[24px] font-semibold text-graphite-900">
-          {selectedWorkPackage.title}
-        </h2>
-        <p className="tabular-nums-mono text-[12px] text-graphite-700">
-          WP {selectedWorkPackage.id}
-        </p>
-      </div>
+      {hidePackageHeader ? (
+        <div className="border-b border-line-200 pb-2.5">
+          <h2 id={headingId} className="text-[16px] leading-[24px] font-semibold text-graphite-900">
+            Prerequisites &amp; Readiness
+          </h2>
+          <p className="text-[12.5px] text-graphite-700">
+            {canManageDependencies
+              ? 'Manage prerequisite packages and review downstream schedule impacts.'
+              : 'Review prerequisite work packages and readiness conditions.'}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="section-label"><span>02</span>Readiness & dependencies</div>
+          <div className="border-b border-line-200 pb-2.5">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
+              Prerequisite Readiness &amp; Sequence
+            </p>
+            <h2 id={headingId} className="text-[16px] leading-[24px] font-semibold text-graphite-900">
+              {selectedWorkPackage.title}
+            </h2>
+          </div>
+        </>
+      )}
 
       {statusNotice && (
         <Alert
@@ -362,28 +378,33 @@ export function DependencyReadinessPanel({
                     <Badge
                       className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${badge.classes}`}
                     >
-                      [{badge.prefix}] {badge.label}
+                      {badge.label}
                     </Badge>
                   )
                 })()}
               </dd>
             </div>
             <div>
-              <dt className="font-semibold text-graphite-700">Reservation Status</dt>
-              <dd className="mt-1 tabular-nums-mono font-semibold text-graphite-900">
-                {resolvedReadiness.reservationStatus ?? 'NONE'}
+              <dt className="font-semibold text-graphite-700">Reservation Slot</dt>
+              <dd className="mt-1 font-semibold text-graphite-900">
+                {resolvedReadiness.hasConfirmedReservation ? 'Confirmed' : 'Not confirmed'}
               </dd>
             </div>
             <div>
-              <dt className="font-semibold text-graphite-700">Execution Gate</dt>
-              <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
-                {resolvedReadiness.isReady ? 'READY TO START' : 'NOT READY'}
+              <dt className="font-semibold text-graphite-700">Start Eligibility</dt>
+              <dd className="mt-0.5 font-medium text-graphite-900">
+                {startEligibilityLabel(
+                  resolvedReadiness.status,
+                  resolvedReadiness.isReady,
+                  resolvedReadiness.hasConfirmedReservation,
+                  resolvedReadiness.blockingPredecessors.length,
+                )}
               </dd>
             </div>
             <div>
-              <dt className="font-semibold text-graphite-700">Mandatory Accepted</dt>
+              <dt className="font-semibold text-graphite-700">Prerequisites Completed</dt>
               <dd className="mt-0.5 tabular-nums-mono text-graphite-900">
-                {resolvedReadiness.acceptedPredecessorCount} / {resolvedReadiness.predecessorCount}
+                {resolvedReadiness.acceptedPredecessorCount} of {resolvedReadiness.predecessorCount}
               </dd>
             </div>
           </dl>
@@ -399,31 +420,34 @@ export function DependencyReadinessPanel({
                 {resolvedReadiness.blockingPredecessors.length})
               </p>
               <p className="mt-0.5 text-graphite-700">
-                Work unlocks only after each mandatory predecessor reaches human-signed{' '}
-                <span className="tabular-nums-mono font-semibold">ACCEPTED</span> status.
+                This work cannot start until each mandatory prerequisite is accepted by a Quality Inspector.
               </p>
               <ul className="mt-2 space-y-1.5">
-                {resolvedReadiness.blockingPredecessors.map((blocker) => (
-                  <li
-                    key={blocker.work_package_id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-badge border border-hazard-crimson-700/40 bg-drafting-0 px-2.5 py-1.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-graphite-900">{blocker.title}</p>
-                      <p className="tabular-nums-mono text-[12px] text-graphite-700">
-                        {blocker.work_package_id}
-                      </p>
-                    </div>
-                    <Badge className="tabular-nums-mono rounded-badge border border-hazard-crimson-700 bg-hazard-crimson-100 px-1.5 py-0.5 text-[12px] font-semibold text-hazard-crimson-700">
-                      {blocker.status}
-                    </Badge>
-                  </li>
-                ))}
+                {resolvedReadiness.blockingPredecessors.map((blocker) => {
+                  const blockerVisual = workPackageStatusVisual(blocker.status)
+                  return (
+                    <li
+                      key={blocker.work_package_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-badge border border-hazard-crimson-700/40 bg-drafting-0 px-2.5 py-1.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-graphite-900">{blocker.title}</p>
+                        <p className="text-[12px] text-graphite-700">
+                          Waiting for {blocker.title} to be accepted.
+                        </p>
+                      </div>
+                      <Badge className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${blockerVisual.classes}`}>
+                        {blockerVisual.label}
+                      </Badge>
+                    </li>
+                  )
+                })}
               </ul>
             </div>
           )}
 
-          {/* Transitive Dependency Impact Graph */}
+          {/* Transitive Dependency Impact Graph (omitted for contractor field engineers without blast-radius scope) */}
+          {canViewImpactGraph && (
           <div className="rounded-control border border-line-300 bg-survey-50 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
               <h3 className="text-[13px] font-semibold text-graphite-900">
@@ -492,7 +516,7 @@ export function DependencyReadinessPanel({
                                 <Badge
                                   className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${badge.classes}`}
                                 >
-                                  [{badge.prefix}] {badge.label}
+                                  {badge.label}
                                 </Badge>
                               </li>
                             )
@@ -520,7 +544,7 @@ export function DependencyReadinessPanel({
                           <li key={`${edge.predecessor_work_package_id}->${edge.successor_work_package_id}`}>
                             {predNode?.title ?? edge.predecessor_work_package_id} →{' '}
                             {succNode?.title ?? edge.successor_work_package_id} (
-                            {edge.is_mandatory ? 'MANDATORY' : 'OPTIONAL'})
+                            {edge.is_mandatory ? 'Mandatory gate' : 'Optional'})
                           </li>
                         )
                       })}
@@ -530,6 +554,7 @@ export function DependencyReadinessPanel({
               </div>
             )}
           </div>
+          )}
 
           {depsData && (
             <>
@@ -562,19 +587,19 @@ export function DependencyReadinessPanel({
                               >
                                 {edge.related_work_package_title}
                               </Button>
-                              <p className="tabular-nums-mono text-[12px] text-graphite-500">
-                                {edge.related_work_package_id} · {edge.related_contractor_name}
+                              <p className="mt-1 text-[12px] text-graphite-700">
+                                {edge.related_contractor_name}
                               </p>
                             </div>
                             <div className="flex shrink-0 flex-col items-end gap-1">
                               <Badge
                                 className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${relBadge.classes}`}
                               >
-                                [{relBadge.prefix}] {relBadge.label}
+                                {relBadge.label}
                               </Badge>
-                              <span className="tabular-nums-mono text-[12px] text-graphite-700">
-                                {edge.is_mandatory ? 'MANDATORY' : 'OPTIONAL'}
-                                {isUnacceptedMandatory ? ' · UNACCEPTED' : ''}
+                              <span className="text-[12px] text-graphite-700">
+                                {edge.is_mandatory ? 'Mandatory gate' : 'Optional'}
+                                {isUnacceptedMandatory ? ' · Blocking start' : ''}
                               </span>
                             </div>
                           </div>
@@ -624,14 +649,14 @@ export function DependencyReadinessPanel({
                             >
                               {edge.related_work_package_title}
                             </Button>
-                            <p className="tabular-nums-mono text-[12px] text-graphite-500">
-                              {edge.related_work_package_id}
+                            <p className="mt-1 text-[12px] text-graphite-700">
+                              {edge.related_contractor_name}
                             </p>
                           </div>
                           <Badge
                             className={`rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${relBadge.classes}`}
                           >
-                            [{relBadge.prefix}] {relBadge.label}
+                            {relBadge.label}
                           </Badge>
                         </li>
                       )
@@ -681,7 +706,7 @@ export function DependencyReadinessPanel({
                   </option>
                   {candidatePackages.map((pkg) => (
                     <option key={pkg.id} value={pkg.id}>
-                      {pkg.title} ({pkg.status})
+                      {pkg.title} ({workPackageStatusVisual(pkg.status).label})
                     </option>
                   ))}
                 </Select>
@@ -706,7 +731,7 @@ export function DependencyReadinessPanel({
                   onChange={(e) => setIsMandatory(e.target.checked)}
                   className="h-5 w-5 accent-survey-blue-700 lg:h-4 lg:w-4"
                 />
-                <span>Mandatory acceptance gate before READY_TO_START</span>
+                <span>Mandatory acceptance gate before work can start</span>
               </label>
 
               <Button
@@ -733,16 +758,16 @@ export function DependencyReadinessPanel({
       >
         {pendingDeleteEdge && (
           <div>
-            <h1 id={dialogTitleId} className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+            <h2 id={dialogTitleId} className="text-[20px] leading-[28px] font-semibold text-graphite-900">
               Remove Dependency Prerequisite?
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
               Removing{' '}
               <strong>{pendingDeleteEdge.related_work_package_title}</strong> as a prerequisite for{' '}
               <strong>{selectedWorkPackage.title}</strong> immediately triggers backend readiness
-              recomputation. If no unaccepted mandatory prerequisites remain and a CONFIRMED
+              recomputation. If no unaccepted mandatory prerequisites remain and a confirmed
               reservation exists, the package will unlock to{' '}
-              <span className="tabular-nums-mono font-semibold">READY_TO_START</span>.
+              <span className="font-semibold text-graphite-900">Ready to start</span>.
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
               <Button

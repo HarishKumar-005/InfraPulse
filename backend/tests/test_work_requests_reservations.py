@@ -1433,3 +1433,217 @@ def test_atomic_rollback_when_audit_write_fails(
         db_session.scalar(select(Reservation).where(Reservation.project_id == project.id))
         is None
     )
+
+
+def test_reserve_existing_requested_work_package_recovers_after_conflict_without_duplicate(
+    api_client: TestClient,
+    db_session: Session,
+    day9_settings: Settings,
+) -> None:
+    tag = uuid.uuid4().hex[:8]
+    pa = _seed_user(db_session, day9_settings, email=f"pa-rec-{tag}@example.com", display_name="PA")
+    cs1 = _seed_user(
+        db_session, day9_settings, email=f"cs1-rec-{tag}@example.com", display_name="CS1"
+    )
+    cs2 = _seed_user(
+        db_session, day9_settings, email=f"cs2-rec-{tag}@example.com", display_name="CS2"
+    )
+    fe = _seed_user(db_session, day9_settings, email=f"fe-rec-{tag}@example.com", display_name="FE")
+
+    project = _seed_project(db_session, name=f"Recovery Proj {tag}", creator=pa)
+    c1 = _seed_contractor(db_session, project=project, name=f"Rec C1 {tag}", added_by=pa)
+    c2 = _seed_contractor(db_session, project=project, name=f"Rec C2 {tag}", added_by=pa)
+    _assign_role(db_session, user=pa, project=project, role_code=RoleCode.PROJECT_ADMINISTRATOR)
+    _assign_role(
+        db_session,
+        user=cs1,
+        project=project,
+        role_code=RoleCode.CONTRACTOR_SUPERVISOR,
+        contractor=c1,
+    )
+    _assign_role(
+        db_session,
+        user=cs2,
+        project=project,
+        role_code=RoleCode.CONTRACTOR_SUPERVISOR,
+        contractor=c2,
+    )
+    _assign_role(
+        db_session,
+        user=fe,
+        project=project,
+        role_code=RoleCode.FIELD_ENGINEER,
+        contractor=c1,
+    )
+
+    zone_a = _seed_zone(
+        db_session, project=project, creator=pa, name="Zone A", geojson=POLY_BASE
+    )
+    zone_b = _seed_zone(
+        db_session, project=project, creator=pa, name="Zone B", geojson=POLY_DISJOINT
+    )
+    acts = _global_activities(db_session)
+    cut = acts["ROAD_CUTTING"]
+    cable = acts["UNDERGROUND_CABLE_INSTALLATION"]
+    _set_rule(
+        db_session,
+        project=project,
+        a_id=cut.id,
+        b_id=cable.id,
+        rule="INCOMPATIBLE",
+        actor=pa,
+    )
+
+    cs1_headers = _login_headers(api_client, email=f"cs1-rec-{tag}@example.com")
+    cs2_headers = _login_headers(api_client, email=f"cs2-rec-{tag}@example.com")
+    pa_headers = _login_headers(api_client, email=f"pa-rec-{tag}@example.com")
+    fe_headers = _login_headers(api_client, email=f"fe-rec-{tag}@example.com")
+
+    # Occupy Zone A from 09:00 to 12:00 UTC with C2
+    occupied = api_client.post(
+        f"/api/v1/projects/{project.id}/work-packages",
+        headers=cs2_headers,
+        json={
+            "title": "Existing Zone A Booking",
+            "work_zone_id": str(zone_a.id),
+            "activity_type_id": str(cut.id),
+            "planned_start_at": "2026-12-20T09:00:00Z",
+            "planned_end_at": "2026-12-20T12:00:00Z",
+        },
+    )
+    assert occupied.status_code == 201
+    assert occupied.json()["reservation"]["status"] == "CONFIRMED"
+
+    # C1 requests overlapping slot -> creates REQUESTED package with reservation=None
+    blocked_req = api_client.post(
+        f"/api/v1/projects/{project.id}/work-packages",
+        headers=cs1_headers,
+        json={
+            "title": "C1 Cable Laying",
+            "work_zone_id": str(zone_a.id),
+            "activity_type_id": str(cable.id),
+            "planned_start_at": "2026-12-20T10:00:00Z",
+            "planned_end_at": "2026-12-20T13:00:00Z",
+        },
+    )
+    assert blocked_req.status_code == 201
+    blocked_body = blocked_req.json()
+    requested_wp_id = blocked_body["work_package"]["id"]
+    assert blocked_body["work_package"]["status"] == "REQUESTED"
+    assert blocked_body["reservation"] is None
+    assert blocked_body["conflict_check"]["outcome"] == "BLOCKED"
+
+    # Unauthorized roles & cross-contractor supervisor cannot reserve on this package
+    assert (
+        api_client.post(
+            f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+            headers=cs2_headers,
+            json={
+                "planned_start_at": "2026-12-20T13:00:00Z",
+                "planned_end_at": "2026-12-20T16:00:00Z",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        api_client.post(
+            f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+            headers=pa_headers,
+            json={
+                "planned_start_at": "2026-12-20T13:00:00Z",
+                "planned_end_at": "2026-12-20T16:00:00Z",
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        api_client.post(
+            f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+            headers=fe_headers,
+            json={
+                "planned_start_at": "2026-12-20T13:00:00Z",
+                "planned_end_at": "2026-12-20T16:00:00Z",
+            },
+        ).status_code
+        == 403
+    )
+
+    # Attempting to change zone or activity context is rejected 409
+    mismatch = api_client.post(
+        f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+        headers=cs1_headers,
+        json={
+            "work_zone_id": str(zone_b.id),
+            "activity_type_id": str(cable.id),
+            "planned_start_at": "2026-12-20T13:00:00Z",
+            "planned_end_at": "2026-12-20T16:00:00Z",
+        },
+    )
+    assert mismatch.status_code == 409
+    assert mismatch.json()["error"]["code"] == "WORK_PACKAGE_CONTEXT_MISMATCH"
+
+    # Retrying with another still-overlapping slot stays REQUESTED with reservation=None
+    still_blocked = api_client.post(
+        f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+        headers=cs1_headers,
+        json={
+            "work_zone_id": str(zone_a.id),
+            "activity_type_id": str(cable.id),
+            "planned_start_at": "2026-12-20T11:30:00Z",
+            "planned_end_at": "2026-12-20T14:00:00Z",
+        },
+    )
+    assert still_blocked.status_code == 200
+    assert still_blocked.json()["work_package"]["id"] == requested_wp_id
+    assert still_blocked.json()["work_package"]["status"] == "REQUESTED"
+    assert still_blocked.json()["reservation"] is None
+    assert still_blocked.json()["conflict_check"]["outcome"] == "BLOCKED"
+
+    # Reserving clear post-12:00 slot attaches CONFIRMED reservation to SAME package
+    recovered = api_client.post(
+        f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+        headers=cs1_headers,
+        json={
+            "work_zone_id": str(zone_a.id),
+            "activity_type_id": str(cable.id),
+            "planned_start_at": "2026-12-20T12:00:00Z",
+            "planned_end_at": "2026-12-20T15:00:00Z",
+        },
+    )
+    assert recovered.status_code == 200
+    rec_body = recovered.json()
+    assert rec_body["work_package"]["id"] == requested_wp_id
+    assert rec_body["work_package"]["status"] == "READY_TO_START"
+    assert rec_body["work_package"]["planned_start_at"] == "2026-12-20T12:00:00Z"
+    assert rec_body["work_package"]["planned_end_at"] == "2026-12-20T15:00:00Z"
+    assert rec_body["reservation"] is not None
+    assert rec_body["reservation"]["work_package_id"] == requested_wp_id
+    assert rec_body["reservation"]["status"] == "CONFIRMED"
+    assert rec_body["conflict_check"]["outcome"] == "CLEAR"
+
+    # Verify zero duplicate packages were created (only C2 booking + C1 recovered package)
+    wp_list = api_client.get(
+        f"/api/v1/projects/{project.id}/work-packages", headers=pa_headers
+    ).json()
+    assert wp_list["total"] == 2
+
+    # Already-reserved package rejects duplicate reservation attempt with 409
+    duplicate_attempt = api_client.post(
+        f"/api/v1/projects/{project.id}/work-packages/{requested_wp_id}/reservation",
+        headers=cs1_headers,
+        json={
+            "planned_start_at": "2026-12-20T16:00:00Z",
+            "planned_end_at": "2026-12-20T18:00:00Z",
+        },
+    )
+    assert duplicate_attempt.status_code == 409
+    assert duplicate_attempt.json()["error"]["code"] == "WORK_PACKAGE_ALREADY_RESERVED"
+
+    events = list(
+        db_session.scalars(select(AuditEvent).where(AuditEvent.project_id == project.id))
+    )
+    assert any(
+        e.action == "RESERVATION_CONFIRMED"
+        and e.details_json.get("existing_work_package_recovery") is True
+        for e in events
+    )

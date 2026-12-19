@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import (
@@ -12,6 +12,7 @@ from app.api.v1.dependencies import (
     get_db_session,
     get_invitation_service,
     get_rate_limiter,
+    get_refresh_session_service,
     get_request_id,
 )
 from app.core.config import Settings
@@ -24,6 +25,7 @@ from app.schemas.invitation import (
     InvitationTokenRequest,
 )
 from app.services.invitation_service import InvitationService
+from app.services.refresh_session_service import RefreshSessionService
 
 router = APIRouter(prefix="/invitations", tags=["invitations"])
 
@@ -90,10 +92,12 @@ def accept_invitation(
 def register_and_accept_invitation(
     payload: InvitationRegisterAndAcceptRequest,
     request: Request,
+    response: Response,
     db: Annotated[Session, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_app_settings)],
     rate_limiter: Annotated[SlidingWindowRateLimiter, Depends(get_rate_limiter)],
     invitation_service: Annotated[InvitationService, Depends(get_invitation_service)],
+    refresh_service: Annotated[RefreshSessionService, Depends(get_refresh_session_service)],
     request_id: Annotated[str | None, Depends(get_request_id)],
 ) -> InvitationAcceptResponse:
     rate_limiter.check(
@@ -102,9 +106,17 @@ def register_and_accept_invitation(
         max_attempts=settings.INVITATION_RATE_LIMIT_MAX_ATTEMPTS,
         window_seconds=settings.INVITATION_RATE_LIMIT_WINDOW_SECONDS,
     )
-    return invitation_service.register_and_accept_invitation(
+    accepted = invitation_service.register_and_accept_invitation(
         db,
         payload=payload,
         settings=settings,
         request_id=request_id,
     )
+    if accepted.user is not None:
+        refresh_service.issue_session_cookie(
+            db,
+            response=response,
+            user_id=accepted.user.id,
+            settings=settings,
+        )
+    return accepted

@@ -1,0 +1,899 @@
+[
+  {
+    "image_id": "IMG-001",
+    "source_sha256": "7acb0512aeac55a0706b819117343d0161f554f9e4762a8bbaa7de0d8d41ec13",
+    "derivative_sha256": "d6fdb17b36521f78c2a479c38d8202a1d6d0aa6c0be0d22263e2c69925aacd92",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "36fed4c9-060b-408a-8d3a-df459e92d965",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 2122,
+    "usage": {
+      "input_tokens": 2175,
+      "output_tokens": 0,
+      "total_tokens": 2175,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.9768385015596351,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.008642838028153377,
+          "VISIBLE_ISSUE": 0.007996856358324209,
+          "INSUFFICIENT_EVIDENCE": 0.0065218040538873034,
+          "VISIBLY_SATISFIED": 0.9768385015596351
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.9776018801496078,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.9776018801496078,
+          "INSUFFICIENT_EVIDENCE": 0.006515268220025318,
+          "INCONCLUSIVE": 0.00930714625277034,
+          "VISIBLE_ISSUE": 0.006575705377596582
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.7090142832520117,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.0688096981589571,
+          "INSUFFICIENT_EVIDENCE": 0.7090142832520117,
+          "VISIBLY_SATISFIED": 0.1758320775528481,
+          "VISIBLE_ISSUE": 0.04634394103618319
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-002",
+    "source_sha256": "5b65b3f1ae911159ec533903e2b639f3a61624f0d6a1784affeb0d68898438a2",
+    "derivative_sha256": "8ceb13a7e20036b949e7fa60d19c9804f34a39ef8304eaefd7751a2a9e669561",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "387b7903-3089-487e-9633-c57f51c4f8e8",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 2117,
+    "usage": {
+      "input_tokens": 2172,
+      "output_tokens": 0,
+      "total_tokens": 2172,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9887364431966561,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.005409749238093617,
+          "VISIBLE_ISSUE": 0.9887364431966561,
+          "VISIBLY_SATISFIED": 0.002167035565280524,
+          "INSUFFICIENT_EVIDENCE": 0.003686771999969682
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9946803985663634,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.0017700301536754217,
+          "VISIBLY_SATISFIED": 0.0011021519509905426,
+          "INCONCLUSIVE": 0.00244741932897068,
+          "VISIBLE_ISSUE": 0.9946803985663634
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.8882737836526193,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.08541251047382051,
+          "VISIBLY_SATISFIED": 0.003946253770743893,
+          "INCONCLUSIVE": 0.022367452102816283,
+          "VISIBLE_ISSUE": 0.8882737836526193
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-003",
+    "source_sha256": "a96bcea2d67722d33eef945b8591c1448848e8b00ac1f0c8c660db69ef3b3268",
+    "derivative_sha256": "fa075b1569ca59977ac48aec1a9009463d38e626c87e650f60d47eea6286fa36",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "825be9d4-a262-456f-940b-6475121e4884",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1906,
+    "usage": {
+      "input_tokens": 2175,
+      "output_tokens": 0,
+      "total_tokens": 2175,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.6759794801936256,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.03211808695174847,
+          "VISIBLE_ISSUE": 0.6759794801936256,
+          "VISIBLY_SATISFIED": 0.22594632503177,
+          "INCONCLUSIVE": 0.06595610782285583
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9910045095026432,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.0015363011179221054,
+          "INCONCLUSIVE": 0.00476800915123221,
+          "INSUFFICIENT_EVIDENCE": 0.0026911802282025125,
+          "VISIBLE_ISSUE": 0.9910045095026432
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.4875329560930644,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.057074170053636394,
+          "VISIBLE_ISSUE": 0.43811754377231676,
+          "VISIBLY_SATISFIED": 0.01727533008098259,
+          "INSUFFICIENT_EVIDENCE": 0.4875329560930644
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-004",
+    "source_sha256": "c530c4cf0f9255aed67413b955f637c76d4b3f79504c49ac46c13403d7382c00",
+    "derivative_sha256": "3723a579955ffd774a986a5be5ee82c108cce7a94cbc9874aa32a6a2848bc249",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "14487c8f-11e2-4ffe-8c98-1b11108fcae3",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1564,
+    "usage": {
+      "input_tokens": 2173,
+      "output_tokens": 0,
+      "total_tokens": 2173,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9853557833656286,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.00490551529365543,
+          "INCONCLUSIVE": 0.0066349847764488054,
+          "VISIBLE_ISSUE": 0.9853557833656286,
+          "VISIBLY_SATISFIED": 0.0031037165642673285
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.7466495893140298,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.01847871331428266,
+          "VISIBLY_SATISFIED": 0.18036484427422922,
+          "VISIBLE_ISSUE": 0.7466495893140298,
+          "INCONCLUSIVE": 0.054506853097458334
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9376075970878078,
+        "outcome_probabilities": {
+          "VISIBLE_ISSUE": 0.9376075970878078,
+          "INCONCLUSIVE": 0.029127045392204346,
+          "VISIBLY_SATISFIED": 0.00706100204054887,
+          "INSUFFICIENT_EVIDENCE": 0.0262043554794391
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-005",
+    "source_sha256": "edbc21f8031ec3f2035127af4d41edd4eebcc3444643595286b9d26a417faf77",
+    "derivative_sha256": "18e17c4c994cd4038a41013c4a3fdabf7ee4c7ba59f2ca625c83ff6288efdcf0",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_RESTORATION",
+    "requirement_code": "COMPLETED_SURFACE",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "58fe316a-07df-43fd-a3f6-f22a741e9ca8",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1560,
+    "usage": {
+      "input_tokens": 2180,
+      "output_tokens": 0,
+      "total_tokens": 2180,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.9330722201067974,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.005810027689008109,
+          "VISIBLE_ISSUE": 0.035774894755180045,
+          "INCONCLUSIVE": 0.025342857449014586,
+          "INSUFFICIENT_EVIDENCE": 0.9330722201067974
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.9664855567963644,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.01660733326800708,
+          "VISIBLY_SATISFIED": 0.005632520184603369,
+          "VISIBLE_ISSUE": 0.011274589751025117,
+          "INSUFFICIENT_EVIDENCE": 0.9664855567963644
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.9733897153696623,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.9733897153696623,
+          "VISIBLY_SATISFIED": 0.002745087638348019,
+          "INCONCLUSIVE": 0.014026106334283977,
+          "VISIBLE_ISSUE": 0.00983909065770567
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-006",
+    "source_sha256": "6f788d2e2c0adec0c2c182b7572196267fa47b660e7a511be847415c0fd8e565",
+    "derivative_sha256": "9ceceb8b876e196dccdc518ac22b086e85d6e6a4a79b68edc6f6c25ba345d327",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "d54e2228-d645-49cf-bcdf-a774c308ebc4",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1689,
+    "usage": {
+      "input_tokens": 2495,
+      "output_tokens": 0,
+      "total_tokens": 2495,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.7847036005328579,
+        "outcome_probabilities": {
+          "VISIBLE_ISSUE": 0.138854930692838,
+          "INCONCLUSIVE": 0.0645449718720903,
+          "INSUFFICIENT_EVIDENCE": 0.011896496902213666,
+          "VISIBLY_SATISFIED": 0.7847036005328579
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.9569946894411402,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.004516744016171404,
+          "VISIBLE_ISSUE": 0.022101796222572617,
+          "INCONCLUSIVE": 0.01638677032011564,
+          "VISIBLY_SATISFIED": 0.9569946894411402
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.6786259656841536,
+        "outcome_probabilities": {
+          "VISIBLE_ISSUE": 0.24742875529714478,
+          "VISIBLY_SATISFIED": 0.6786259656841536,
+          "INSUFFICIENT_EVIDENCE": 0.01054450746645659,
+          "INCONCLUSIVE": 0.06340077155224506
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.7707568381192224,
+        "outcome_probabilities": {
+          "VISIBLE_ISSUE": 0.10437307365712253,
+          "INSUFFICIENT_EVIDENCE": 0.019831581601273886,
+          "INCONCLUSIVE": 0.10503850662238115,
+          "VISIBLY_SATISFIED": 0.7707568381192224
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-007",
+    "source_sha256": "3ac98ad9d70828ce101359b427e4156b9c7f0fc298232e04b05f7494db790478",
+    "derivative_sha256": "2ffb1678deedce6ec7598e858c1281c0a78cf2f470031acd7b6a1c6201c4182e",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "d04bb48b-4034-48b3-8355-14a5a03ef5d9",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1394,
+    "usage": {
+      "input_tokens": 2492,
+      "output_tokens": 0,
+      "total_tokens": 2492,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9765139983099044,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.008307958411457586,
+          "INCONCLUSIVE": 0.01057520992390496,
+          "VISIBLE_ISSUE": 0.9765139983099044,
+          "VISIBLY_SATISFIED": 0.0046028333547331705
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9590998201381016,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.018232009187483588,
+          "INSUFFICIENT_EVIDENCE": 0.0150473840072698,
+          "VISIBLE_ISSUE": 0.9590998201381016,
+          "VISIBLY_SATISFIED": 0.00762078666714494
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9067757606317599,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.043310254593786145,
+          "INSUFFICIENT_EVIDENCE": 0.008590755739095369,
+          "INCONCLUSIVE": 0.041323229035358615,
+          "VISIBLE_ISSUE": 0.9067757606317599
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9570418246129415,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.016315654247312766,
+          "VISIBLY_SATISFIED": 0.005887571731021891,
+          "VISIBLE_ISSUE": 0.9570418246129415,
+          "INSUFFICIENT_EVIDENCE": 0.020754949408723723
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-008",
+    "source_sha256": "be2214ed5ee6cc36a3f7c61de06f9bf5a64545f1b0a2621fdbca1b695c67cfb6",
+    "derivative_sha256": "7bda9533c01d584f405d93159af73c9b2712c47c64b5fcc2fedc809cbab6e345",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "e559683c-b865-4660-9a39-3df9d949a012",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1583,
+    "usage": {
+      "input_tokens": 2496,
+      "output_tokens": 0,
+      "total_tokens": 2496,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.8806516922606686,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.006448930447193908,
+          "INCONCLUSIVE": 0.031593547458009325,
+          "VISIBLY_SATISFIED": 0.8806516922606686,
+          "VISIBLE_ISSUE": 0.08130582983412807
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.8578358413388424,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.05983335688617756,
+          "INCONCLUSIVE": 0.059300619638310265,
+          "VISIBLE_ISSUE": 0.8578358413388424,
+          "INSUFFICIENT_EVIDENCE": 0.023030182136669845
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.5717760101854222,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.009987253167576074,
+          "VISIBLY_SATISFIED": 0.5717760101854222,
+          "VISIBLE_ISSUE": 0.3572892837188595,
+          "INCONCLUSIVE": 0.060947452928142166
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.88303181236197,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.04061864944893394,
+          "VISIBLY_SATISFIED": 0.0403973690648374,
+          "INSUFFICIENT_EVIDENCE": 0.03595216912425867,
+          "VISIBLE_ISSUE": 0.88303181236197
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-009",
+    "source_sha256": "9814d488a1ec78b0e19df27be7e82f1345703908ed8c0c7025d9bce83846b5a9",
+    "derivative_sha256": "4ac7661423ddecd7c09edb6784f00df1cb5e2b31498d4221a20b38cda0bf7cb0",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "6a46c986-e388-4226-b8ba-e348d7c73384",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1881,
+    "usage": {
+      "input_tokens": 2498,
+      "output_tokens": 0,
+      "total_tokens": 2498,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9457885031700383,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.01145020905352118,
+          "VISIBLY_SATISFIED": 0.011304621063605089,
+          "VISIBLE_ISSUE": 0.9457885031700383,
+          "INCONCLUSIVE": 0.03145666671283546
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9649853727960845,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.0046328117397486795,
+          "INSUFFICIENT_EVIDENCE": 0.012863952254673969,
+          "VISIBLE_ISSUE": 0.9649853727960845,
+          "INCONCLUSIVE": 0.017517863209492782
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9692487739341852,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.01555859204239962,
+          "INSUFFICIENT_EVIDENCE": 0.003970864514305377,
+          "VISIBLE_ISSUE": 0.9692487739341852,
+          "VISIBLY_SATISFIED": 0.011221769509109723
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9382863910363711,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.030207165969628788,
+          "INCONCLUSIVE": 0.02464162998624504,
+          "VISIBLY_SATISFIED": 0.006864813007755134,
+          "VISIBLE_ISSUE": 0.9382863910363711
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-010",
+    "source_sha256": "d8c0d6aaffeba42fe7f1257f4ad987003b6ce50e1e0d59db98c3a3a403033a5d",
+    "derivative_sha256": "e6ff89ce6a3ecf0493210f5a6db1a818407705b42e0a3a952557b3230291c855",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "ROAD_CUTTING",
+    "requirement_code": "ACTIVE_EXCAVATION_SAFETY",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "524e7047-bc3e-4b81-906a-5a099ecb59d1",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1639,
+    "usage": {
+      "input_tokens": 2495,
+      "output_tokens": 0,
+      "total_tokens": 2495,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.BARRIERS_AND_CONES",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.9767853298207848,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.0019452100743644492,
+          "INSUFFICIENT_EVIDENCE": 0.9767853298207848,
+          "VISIBLE_ISSUE": 0.009340437163191362,
+          "INCONCLUSIVE": 0.011929022941659454
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.TRENCH_SHORING",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.9652035169768761,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.008051257558314689,
+          "INCONCLUSIVE": 0.015684929112544915,
+          "VISIBLY_SATISFIED": 0.9652035169768761,
+          "VISIBLE_ISSUE": 0.011060296352264364
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.SPOIL_SETBACK",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.805826834992164,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.08150858487670165,
+          "INCONCLUSIVE": 0.07870139017368528,
+          "VISIBLE_ISSUE": 0.805826834992164,
+          "INSUFFICIENT_EVIDENCE": 0.03396318995744907
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "ROAD_CUTTING.ACTIVE_EXCAVATION_SAFETY.WARNING_SIGNAGE",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.9837929483241764,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.9837929483241764,
+          "INCONCLUSIVE": 0.00899452644537636,
+          "VISIBLE_ISSUE": 0.005450848388330929,
+          "VISIBLY_SATISFIED": 0.0017616768421163222
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-011",
+    "source_sha256": "8b6d318181f51ab538c3ec507afe23f5d04da747dc1301a9daf259598881eb60",
+    "derivative_sha256": "3f14cc4b9cfaf00ef623d53ac6241ebd5dc46a93946f8dc910ee7eeca884c7d5",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "TRENCH_BEDDING",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "b611b149-97f5-4ae5-995f-251c74015547",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1765,
+    "usage": {
+      "input_tokens": 1572,
+      "output_tokens": 0,
+      "total_tokens": 1572,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "UNDERGROUND_CABLE_INSTALLATION.TRENCH_BEDDING.BEDDING_COVERAGE",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.9625423516102652,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.018434490386307335,
+          "VISIBLE_ISSUE": 0.012296703044669063,
+          "INSUFFICIENT_EVIDENCE": 0.006726454958758383,
+          "VISIBLY_SATISFIED": 0.9625423516102652
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-012",
+    "source_sha256": "27d99bc49c3fa1bf0bcbe7b62b6c624699fff17020d4a1bd9f95e24722dad3ee",
+    "derivative_sha256": "c5c079f463ece51b686ac6dffd65816503115c0d1646dfa2cde0e8dff978f802",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "CONDUIT_PLACEMENT",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "be581f9e-4ced-4002-872c-ba2095041b0a",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1898,
+    "usage": {
+      "input_tokens": 1864,
+      "output_tokens": 0,
+      "total_tokens": 1864,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.CONDUIT_ARRANGEMENT",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9637264726239545,
+        "outcome_probabilities": {
+          "INSUFFICIENT_EVIDENCE": 0.007525512616298733,
+          "VISIBLE_ISSUE": 0.9637264726239545,
+          "INCONCLUSIVE": 0.019368419038437876,
+          "VISIBLY_SATISFIED": 0.009379595721308939
+        },
+        "explanation": null
+      },
+      {
+        "criterion_id": "UNDERGROUND_CABLE_INSTALLATION.CONDUIT_PLACEMENT.CONDUIT_PHYSICAL_CONDITION",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9936065257019356,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.0011948665323806811,
+          "INSUFFICIENT_EVIDENCE": 0.001655007966725076,
+          "INCONCLUSIVE": 0.003543599798958471,
+          "VISIBLE_ISSUE": 0.9936065257019356
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-013",
+    "source_sha256": "953135bd8f7c4411d072f6cde92281da2ecea65d3d3cd3d5f5d985f13ccebde2",
+    "derivative_sha256": "ed190143e53c79a4703a35f16a7f94bb0734173429562f31a81181c295a9228a",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "697dae8f-1b90-4d3f-959c-00aaa66f5e09",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1532,
+    "usage": {
+      "input_tokens": 1611,
+      "output_tokens": 0,
+      "total_tokens": 1611,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_VISIBILITY_AND_CONTINUITY",
+        "outcome": "VISIBLY_SATISFIED",
+        "confidence": 0.8660576161988911,
+        "outcome_probabilities": {
+          "INCONCLUSIVE": 0.05402638591098077,
+          "VISIBLY_SATISFIED": 0.8660576161988911,
+          "VISIBLE_ISSUE": 0.07294755282056052,
+          "INSUFFICIENT_EVIDENCE": 0.006968445069567591
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-014",
+    "source_sha256": "e8a134200b63cc9a3206845c5489b92aa7ed74e877a4a149515ddb420b83fc28",
+    "derivative_sha256": "48d1f60397a86d5e914c850f671ee7d50df85d42b0a21e14ef10d109003e8b33",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "f7ff720c-fc24-42bc-9977-796a30244a63",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1441,
+    "usage": {
+      "input_tokens": 1615,
+      "output_tokens": 0,
+      "total_tokens": 1615,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_VISIBILITY_AND_CONTINUITY",
+        "outcome": "VISIBLE_ISSUE",
+        "confidence": 0.9816431366241305,
+        "outcome_probabilities": {
+          "VISIBLY_SATISFIED": 0.0035279350898380015,
+          "INSUFFICIENT_EVIDENCE": 0.00701509296799444,
+          "VISIBLE_ISSUE": 0.9816431366241305,
+          "INCONCLUSIVE": 0.007813835318037105
+        },
+        "explanation": null
+      }
+    ]
+  },
+  {
+    "image_id": "IMG-015",
+    "source_sha256": "a7a44a56da74742cb2003e9c48d739801d04dd9c2f13b39b8208b8e04c93e81f",
+    "derivative_sha256": "2df2bc7eef6fcaafdf73d556d3087a88a9be5e205a617e3c5fd0c634ebb5c371",
+    "derivative_mime": "image/jpeg",
+    "activity_code": "UNDERGROUND_CABLE_INSTALLATION",
+    "requirement_code": "WARNING_TAPE_LAYER",
+    "policy_version": "2026-12-v2",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "correlation_id": "7a529de7-601f-43fd-b00d-e8fcb6bdfebb",
+    "execution_status": "COMPLETED",
+    "error_code": null,
+    "error_message": null,
+    "model_version": null,
+    "latency_ms": 1391,
+    "usage": {
+      "input_tokens": 1616,
+      "output_tokens": 0,
+      "total_tokens": 1616,
+      "estimated_cost_usd": null,
+      "extra_metrics": null
+    },
+    "findings": [
+      {
+        "criterion_id": "UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_VISIBILITY_AND_CONTINUITY",
+        "outcome": "INSUFFICIENT_EVIDENCE",
+        "confidence": 0.992037563652836,
+        "outcome_probabilities": {
+          "VISIBLE_ISSUE": 0.0018749171291295697,
+          "VISIBLY_SATISFIED": 0.0011194808757389256,
+          "INCONCLUSIVE": 0.004968038342295221,
+          "INSUFFICIENT_EVIDENCE": 0.992037563652836
+        },
+        "explanation": null
+      }
+    ]
+  }
+]

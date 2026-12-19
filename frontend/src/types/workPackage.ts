@@ -143,6 +143,15 @@ export interface WorkPackageSubmissionResponse {
   conflict_check: ConflictCheckSummary
 }
 
+export interface WorkPackageReserveSlotRequest {
+  work_zone_id?: string
+  zone_id?: string
+  zone_mode?: 'DYNAMIC' | 'STATIC'
+  activity_type_id?: string
+  planned_start_at: string
+  planned_end_at: string
+}
+
 export interface ReservationCheckRequest {
   work_zone_id?: string
   zone_id?: string
@@ -314,6 +323,7 @@ export interface WorkPackageInspectionSubmissionResponse {
   submission_id: string | null
   submission_number: number | null
   completeness_percent: number
+  ai_screening_queued?: boolean
 }
 
 export type HumanDecisionOutcome = 'ACCEPTED' | 'REWORK_REQUIRED'
@@ -571,12 +581,15 @@ export interface AIScreeningExecutionResponse {
   is_advisory: true
   advisory_notice: string
   ai_inspection_enabled: boolean
+  active_provider_id?: string | null
+  active_model_name?: string | null
   activity_code: string
   requirement_code: string
   criterion_catalog_supported: boolean
   criteria_specs: InspectionCriterionSpecRead[]
   evidence_id: string
   work_package_id: string
+  execution_reused?: boolean
   finding: AIFindingRead
 }
 
@@ -584,6 +597,8 @@ export interface AIScreeningHistoryResponse {
   is_advisory: true
   advisory_notice: string
   ai_inspection_enabled: boolean
+  active_provider_id?: string | null
+  active_model_name?: string | null
   activity_code: string
   requirement_code: string
   criterion_catalog_supported: boolean
@@ -592,4 +607,28 @@ export interface AIScreeningHistoryResponse {
   work_package_id: string
   latest_finding: AIFindingRead | null
   findings: AIFindingRead[]
+}
+
+export interface WorkPackageEvidenceAISummaryItem {
+  evidence_id: string
+  submission_id: string
+  requirement_id: string
+  activity_code: string
+  requirement_code: string
+  criterion_catalog_supported: boolean
+  has_visual_criteria: boolean
+  has_non_visual_criteria: boolean
+  run_count: number
+  latest_finding: AIFindingRead | null
+}
+
+export interface WorkPackageAIScreeningResponse {
+  is_advisory: true
+  advisory_notice: string
+  ai_inspection_enabled: boolean
+  active_provider_id?: string | null
+  active_model_name?: string | null
+  work_package_id: string
+  has_pending_runs: boolean
+  items: WorkPackageEvidenceAISummaryItem[]
 }

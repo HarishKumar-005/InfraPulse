@@ -108,9 +108,9 @@ export function ProfilePage() {
       aria-labelledby="profile-heading"
       className="atlas-page flex flex-1 flex-col"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+      <header className="border-b border-line-200 pb-6">
         <div className="min-w-0">
-          <Breadcrumbs items={[{ label: 'Work-Zone Map', to: '/' }, { label: 'Operator Profile' }]} />
+          <Breadcrumbs items={[{ label: 'My Workspace', to: '/' }, { label: 'Operator Profile' }]} />
           <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
             Account Settings
           </p>
@@ -121,14 +121,6 @@ export function ProfilePage() {
             Manage your operator display name and active credential security.
           </p>
         </div>
-        <Button
-          type="button"
-          onClick={() => void logout('Signed out of InfraPulse.')}
-          variant="secondary"
-        >
-          <Icon name="logOut" size={14} />
-          <span>Sign out</span>
-        </Button>
       </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -141,7 +133,7 @@ export function ProfilePage() {
               </p>
             </div>
             <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
-              {user.is_active ? 'ACTIVE' : 'INACTIVE'}
+              {user.is_active ? 'Active' : 'Inactive'}
             </Badge>
           </div>
 
@@ -151,26 +143,34 @@ export function ProfilePage() {
               <dd className="mt-0.5 break-all text-graphite-900 tabular-nums-mono">{user.email}</dd>
             </div>
             <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Platform Scope</dt>
+              <dt className="text-[12px] font-semibold text-graphite-700">Account Scope</dt>
               <dd className="mt-0.5">
-                <Badge className="border border-line-300 bg-drafting-0 text-graphite-900 tabular-nums-mono">
-                  {user.is_platform_admin ? 'PLATFORM_ADMINISTRATOR' : 'PROJECT_OPERATOR'}
+                <Badge className="border border-line-300 bg-drafting-0 text-graphite-900">
+                  {user.is_platform_admin ? 'Platform Administrator' : 'Project Operator'}
                 </Badge>
               </dd>
             </div>
-            <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Account ID</dt>
-              <dd className="mt-0.5 break-all text-[12px] text-graphite-700 tabular-nums-mono">
-                {user.id}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[12px] font-semibold text-graphite-700">Created (IST)</dt>
-              <dd className="mt-0.5 text-[12px] text-graphite-700 tabular-nums-mono">
-                {formatAppDateTime(user.created_at)}
-              </dd>
-            </div>
           </dl>
+
+          <details className="mt-3 rounded-control border border-line-200 bg-paper-100 px-3.5 py-2 text-[12px]">
+            <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
+              Technical account details
+            </summary>
+            <dl className="mt-2 grid grid-cols-1 gap-2 border-t border-line-200 pt-2 sm:grid-cols-2">
+              <div>
+                <dt className="font-semibold text-graphite-700">Account ID</dt>
+                <dd className="mt-0.5 break-all text-graphite-700 tabular-nums-mono">
+                  {user.id}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-graphite-700">Created (IST)</dt>
+                <dd className="mt-0.5 text-graphite-700 tabular-nums-mono">
+                  {formatAppDateTime(user.created_at)}
+                </dd>
+              </div>
+            </dl>
+          </details>
 
           {profileStatus && (
             <Alert
@@ -183,6 +183,7 @@ export function ProfilePage() {
 
           {profileError && (
             <Alert
+              id="profile-display-name-error"
               role="alert"
               className="mt-4 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
@@ -211,6 +212,7 @@ export function ProfilePage() {
                   if (profileError) setProfileError(null)
                 }}
                 aria-invalid={Boolean(profileError)}
+                aria-describedby={profileError ? 'profile-display-name-error' : undefined}
                 className="mt-1 block w-full"
               />
             </div>
@@ -226,8 +228,8 @@ export function ProfilePage() {
             <div>
               <h2 className="text-graphite-900">Change Password</h2>
               <p className="mt-0.5 text-[13px] text-graphite-700">
-                Changing your password revokes your current access token and requires signing in
-                again.
+                After updating your password, you will be signed out of this session and asked to
+                sign in again.
               </p>
             </div>
             <Button
@@ -243,6 +245,7 @@ export function ProfilePage() {
 
           {passwordError && (
             <Alert
+              id="profile-password-error"
               role="alert"
               className="mt-4 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
             >
@@ -270,6 +273,8 @@ export function ProfilePage() {
                   setCurrentPassword(e.target.value)
                   if (passwordError) setPasswordError(null)
                 }}
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={passwordError ? 'profile-password-error' : undefined}
                 className="mt-1 block w-full"
               />
             </div>
@@ -289,7 +294,10 @@ export function ProfilePage() {
                 autoComplete="new-password"
                 minLength={12}
                 maxLength={128}
-                aria-describedby="new-password-help"
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={
+                  passwordError ? 'new-password-help profile-password-error' : 'new-password-help'
+                }
                 required
                 value={newPassword}
                 onChange={(e) => {
@@ -324,6 +332,8 @@ export function ProfilePage() {
                   setConfirmPassword(e.target.value)
                   if (passwordError) setPasswordError(null)
                 }}
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={passwordError ? 'profile-password-error' : undefined}
                 className="mt-1 block w-full"
               />
             </div>

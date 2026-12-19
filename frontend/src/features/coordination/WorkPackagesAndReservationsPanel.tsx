@@ -1,4 +1,5 @@
 import { Alert, Badge, Button, Dialog, Select, Table, Textarea } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../services/apiClient'
@@ -11,9 +12,15 @@ import type {
   ReservationStatus,
   WorkPackageRead,
 } from '../../types/workPackage'
+import type { WorkZoneFeature } from '../../types/workZone'
+import { AssignEngineerDialog } from './AssignEngineerDialog'
+import { ReserveExistingSlotDialog } from './ReserveExistingSlotDialog'
 import {
   formatAppDateTime,
+  formatZoneModeLabel,
+  LOCKED_ASSIGNMENT_STATUSES,
   reservationStatusVisual,
+  TERMINAL_ASSIGNMENT_STATUSES,
   workPackageStatusVisual,
 } from './statusHelpers'
 
@@ -40,19 +47,9 @@ const NON_CANCELLABLE_STATUSES: ReadonlySet<WorkPackageStatus> = new Set([
   'CANCELLED',
 ])
 
-const LOCKED_ASSIGNMENT_STATUSES: ReadonlySet<WorkPackageStatus> = new Set([
-  'IN_PROGRESS',
-  'EVIDENCE_PENDING',
-  'UNDER_INSPECTION',
-])
-
-const TERMINAL_ASSIGNMENT_STATUSES: ReadonlySet<WorkPackageStatus> = new Set([
-  'ACCEPTED',
-  'CANCELLED',
-])
-
 export interface WorkPackagesAndReservationsPanelProps {
   projectId: string
+  projectZoneMode?: 'DYNAMIC' | 'STATIC'
   isProjectActive: boolean
   myRoleCode: RoleCode
   myContractorId: string | null
@@ -74,6 +71,10 @@ export interface WorkPackagesAndReservationsPanelProps {
   selectedWorkPackageId: string | null
   selectedReadiness: WorkPackageReadinessDetailResponse | null
   availableZoneIds: ReadonlySet<string>
+  zones?: readonly WorkZoneFeature[]
+  selectedMapZoneId?: string | null
+  zoneFilterId?: string
+  onZoneFilterChange?: (zoneId: string) => void
   assignableEngineers?: AssignableEngineerRead[]
   assignableEngineersLoading?: boolean
   assignableEngineersError?: unknown
@@ -84,6 +85,7 @@ export interface WorkPackagesAndReservationsPanelProps {
 
 export function WorkPackagesAndReservationsPanel({
   projectId,
+  projectZoneMode = 'DYNAMIC',
   isProjectActive,
   myRoleCode,
   myContractorId,
@@ -105,6 +107,10 @@ export function WorkPackagesAndReservationsPanel({
   selectedWorkPackageId,
   selectedReadiness,
   availableZoneIds,
+  zones = [],
+  selectedMapZoneId = null,
+  zoneFilterId = '',
+  onZoneFilterChange,
   assignableEngineers = [],
   assignableEngineersLoading = false,
   assignableEngineersError = null,
@@ -114,10 +120,11 @@ export function WorkPackagesAndReservationsPanel({
 }: WorkPackagesAndReservationsPanelProps) {
   const baseId = useId()
   const cancelDialogTitleId = useId()
-  const assignDialogTitleId = useId()
   const queryClient = useQueryClient()
 
   const [activeTab, setActiveTab] = useState<'packages' | 'reservations'>('packages')
+  const [wpSearchTerm, setWpSearchTerm] = useState('')
+  const [resSearchTerm, setResSearchTerm] = useState('')
   const [pendingCancelRes, setPendingCancelRes] = useState<ReservationRead | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelReasonError, setCancelReasonError] = useState<string | null>(null)
@@ -125,10 +132,7 @@ export function WorkPackagesAndReservationsPanel({
   const [cancelError, setCancelError] = useState<ApiError | null>(null)
   const [cancelGenericError, setCancelGenericError] = useState<string | null>(null)
   const [pendingAssignWp, setPendingAssignWp] = useState<WorkPackageRead | null>(null)
-  const [selectedEngineerId, setSelectedEngineerId] = useState('')
-  const [assignReason, setAssignReason] = useState('')
-  const [assignEngineerError, setAssignEngineerError] = useState<string | null>(null)
-  const [assignReasonError, setAssignReasonError] = useState<string | null>(null)
+  const [pendingReserveWp, setPendingReserveWp] = useState<WorkPackageRead | null>(null)
   const [assignNotice, setAssignNotice] = useState<string | null>(null)
   const [assignError, setAssignError] = useState<ApiError | null>(null)
   const [assignGenericError, setAssignGenericError] = useState<string | null>(null)
@@ -142,9 +146,6 @@ export function WorkPackagesAndReservationsPanel({
 
   const cancelDialogRef = useRef<HTMLDialogElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
-  const assignDialogRef = useRef<HTMLDialogElement>(null)
-  const assignEngineerSelectRef = useRef<HTMLSelectElement>(null)
-  const assignReasonRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     const dialog = cancelDialogRef.current
@@ -168,28 +169,6 @@ export function WorkPackagesAndReservationsPanel({
     }
   }, [pendingCancelRes])
 
-  useEffect(() => {
-    const dialog = assignDialogRef.current
-    if (!dialog) {
-      return
-    }
-    if (pendingAssignWp) {
-      if (!dialog.open) {
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal()
-        } else {
-          dialog.setAttribute('open', '')
-        }
-      }
-    } else if (dialog.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close('')
-      } else {
-        dialog.removeAttribute('open')
-      }
-    }
-  }, [pendingAssignWp])
-
   function invalidateCoordinationQueries() {
     void queryClient.invalidateQueries({ queryKey: ['work-zones', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['reservations', projectId] })
@@ -202,45 +181,6 @@ export function WorkPackagesAndReservationsPanel({
     void queryClient.invalidateQueries({ queryKey: ['work-package-inspection-timeline', projectId] })
     void queryClient.invalidateQueries({ queryKey: ['audit-events', projectId] })
   }
-
-  const assignMutation = useMutation({
-    mutationFn: (args: { workPackageId: string; engineerId: string | null; reason: string | null }) =>
-      workPackageApi.assignEngineer(projectId, args.workPackageId, {
-        assigned_engineer_id: args.engineerId,
-        reason: args.reason,
-      }),
-    onSuccess: (response) => {
-      setPendingAssignWp(null)
-      setAssignReason('')
-      setAssignEngineerError(null)
-      setAssignReasonError(null)
-      setAssignError(null)
-      setAssignGenericError(null)
-      const wp = response.work_package
-      if (response.mutation_status === 'UNCHANGED') {
-        setAssignNotice(`Engineer assignment for "${wp.title}" is unchanged.`)
-      } else if (response.mutation_status === 'UNASSIGNED') {
-        setAssignNotice(`Cleared Field Engineer assignment for "${wp.title}".`)
-      } else {
-        setAssignNotice(
-          `Assigned ${wp.assigned_engineer_name ?? wp.assigned_engineer_id ?? 'Field Engineer'} to "${wp.title}".`,
-        )
-      }
-      invalidateCoordinationQueries()
-    },
-    onError: (err: unknown) => {
-      setPendingAssignWp(null)
-      setAssignNotice(null)
-      if (err instanceof ApiError) {
-        setAssignError(err)
-        setAssignGenericError(null)
-        invalidateCoordinationQueries()
-      } else {
-        setAssignError(null)
-        setAssignGenericError('Unable to update Field Engineer assignment. Please retry.')
-      }
-    },
-  })
 
   const cancelMutation = useMutation({
     mutationFn: (args: { reservationId: string; reason: string }) =>
@@ -292,9 +232,8 @@ export function WorkPackagesAndReservationsPanel({
       )
       invalidateCoordinationQueries()
     },
-    onError: (err: unknown, args) => {
+    onError: (err: unknown) => {
       setExecutionNotice(null)
-      onSelectWorkPackage(args.workPackageId)
       if (err instanceof ApiError) {
         setExecutionError(err)
         setExecutionGenericError(null)
@@ -365,43 +304,9 @@ export function WorkPackagesAndReservationsPanel({
   }
 
   function openAssignDialog(wp: WorkPackageRead) {
-    setSelectedEngineerId(wp.assigned_engineer_id ?? '')
-    setAssignReason('')
-    setAssignEngineerError(null)
-    setAssignReasonError(null)
     setAssignError(null)
     setAssignGenericError(null)
     setPendingAssignWp(wp)
-  }
-
-  function handleConfirmAssign(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!pendingAssignWp || assignMutation.isPending) {
-      return
-    }
-    const isRework = pendingAssignWp.status === 'REWORK_REQUIRED'
-    const normalizedEngineerId = selectedEngineerId.trim() || null
-    const cleanedReason = assignReason.trim() || null
-
-    if (isRework && !normalizedEngineerId) {
-      setAssignEngineerError('Select an active Field Engineer. Unassignment is not permitted in REWORK_REQUIRED.')
-      assignEngineerSelectRef.current?.focus()
-      return
-    }
-    setAssignEngineerError(null)
-
-    if (isRework && !cleanedReason) {
-      setAssignReasonError('Reassignment reason is required when package is in REWORK_REQUIRED state.')
-      assignReasonRef.current?.focus()
-      return
-    }
-    setAssignReasonError(null)
-
-    assignMutation.mutate({
-      workPackageId: pendingAssignWp.id,
-      engineerId: normalizedEngineerId,
-      reason: cleanedReason,
-    })
   }
 
   function isReservationCancellable(res: ReservationRead): boolean {
@@ -444,15 +349,14 @@ export function WorkPackagesAndReservationsPanel({
       aria-labelledby={`${baseId}-heading`}
       className="atlas-panel flex min-w-0 flex-col rounded-record border border-line-300 bg-drafting-0 p-4"
     >
-      <div className="section-label"><span>01</span>Work register</div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-3">
         <div>
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-            Coordination Ledger
-          </p>
           <h2 id={`${baseId}-heading`} className="text-[18px] leading-[26px] font-semibold text-graphite-900">
-            Work Packages &amp; Reservations
+            Work &amp; Reservations Register
           </h2>
+          <p className="text-[12.5px] text-graphite-700">
+            Select a work package to open its operational workspace.
+          </p>
         </div>
 
         <div
@@ -570,29 +474,357 @@ export function WorkPackagesAndReservationsPanel({
             </Alert>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor={`${baseId}-wp-status-filter`}
-                className="text-[12px] font-semibold text-graphite-700"
-              >
-                Work-package status
-              </label>
-              <Select
-                id={`${baseId}-wp-status-filter`}
-                value={wpStatusFilter}
-                onChange={(e) => onWpStatusFilterChange(e.target.value as WorkPackageStatus | '')}
-                className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
-              >
-                <option value="">All statuses</option>
-                {WORK_PACKAGE_STATUS_OPTIONS.map((statusOption) => (
-                  <option key={statusOption} value={statusOption}>
-                    {statusOption}
-                  </option>
-                ))}
-              </Select>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchField
+                aria-label="Search work packages"
+                value={wpSearchTerm}
+                onChange={setWpSearchTerm}
+                placeholder="Search package, zone, contractor..."
+                clearLabel="Clear work-package search"
+                className="w-full sm:w-[250px]"
+                inputClassName="min-h-9 text-[12.5px]"
+              />
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor={`${baseId}-wp-status-filter`}
+                  className="text-[12px] font-semibold text-graphite-700"
+                >
+                  Work-package status
+                </label>
+                <Select
+                  id={`${baseId}-wp-status-filter`}
+                  value={wpStatusFilter}
+                  onChange={(e) => onWpStatusFilterChange(e.target.value as WorkPackageStatus | '')}
+                  className="min-h-11 text-[13px] lg:min-h-8"
+                >
+                  <option value="">All statuses</option>
+                  {WORK_PACKAGE_STATUS_OPTIONS.map((statusOption) => (
+                    <option key={statusOption} value={statusOption}>
+                      {workPackageStatusVisual(statusOption).label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {zones.length > 0 && onZoneFilterChange && (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor={`${baseId}-wp-zone-filter`}
+                    className="text-[12px] font-semibold text-graphite-700"
+                  >
+                    Zone
+                  </label>
+                  <Select
+                    id={`${baseId}-wp-zone-filter`}
+                    value={zoneFilterId}
+                    onChange={(e) => onZoneFilterChange(e.target.value)}
+                    className="min-h-11 max-w-[220px] text-[13px] lg:min-h-8"
+                  >
+                    <option value="">All zones</option>
+                    {zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.properties.zone_code
+                          ? `[${z.properties.zone_code}] ${z.properties.name}`
+                          : z.properties.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
             </div>
+
+            {onZoneFilterChange &&
+              selectedMapZoneId &&
+              (() => {
+                const mapZone = zones.find((z) => z.id === selectedMapZoneId)
+                if (!mapZone) return null
+                if (zoneFilterId === selectedMapZoneId) {
+                  return (
+                    <Button
+                      type="button"
+                      size="compact"
+                      variant="secondary"
+                      onClick={() => onZoneFilterChange('')}
+                    >
+                      Showing {mapZone.properties.name} · Clear zone filter
+                    </Button>
+                  )
+                }
+                return (
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="outline"
+                    onClick={() => onZoneFilterChange(selectedMapZoneId)}
+                  >
+                    Filter to map zone: {mapZone.properties.name}
+                  </Button>
+                )
+              })()}
           </div>
+
+          {(() => {
+            const normalizedSearch = wpSearchTerm.trim().toLowerCase()
+            const visibleWorkPackages = workPackages.filter((wp) => {
+              if (zoneFilterId && wp.work_zone_id !== zoneFilterId) {
+                return false
+              }
+              if (!normalizedSearch) {
+                return true
+              }
+              const haystack = [
+                wp.title,
+                wp.contractor_name,
+                wp.work_zone_name,
+                wp.zone_code ?? '',
+                wp.activity_name,
+                wp.activity_code,
+                wp.assigned_engineer_name ?? '',
+              ]
+                .join(' ')
+                .toLowerCase()
+              return haystack.includes(normalizedSearch)
+            })
+
+            if (!workPackagesLoading && !workPackagesError && visibleWorkPackages.length === 0) {
+              return (
+                <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
+                  {normalizedSearch || zoneFilterId
+                    ? 'No work packages match the active search or zone filter.'
+                    : wpStatusFilter
+                      ? `No authorised work packages found with status "${workPackageStatusVisual(wpStatusFilter).label}".`
+                      : 'No authorised work packages have been submitted for this project yet.'}
+                </div>
+              )
+            }
+
+            if (workPackagesLoading || workPackagesError || visibleWorkPackages.length === 0) {
+              return null
+            }
+
+            return (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-labelledby={`${baseId}-wp-table-caption`}
+                className="responsive-table-wrapper rounded-control border border-line-300"
+              >
+                <Table className="responsive-data-table text-left text-[13px]">
+                  <caption id={`${baseId}-wp-table-caption`} className="visually-hidden">
+                    Authorised project work packages, activity, zone, contractor, schedule, status, and actions
+                  </caption>
+                  <thead className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
+                    <tr>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Package
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Activity
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Zone
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Contractor
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Schedule (IST)
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Status
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line-200">
+                    {visibleWorkPackages.map((wp) => {
+                      const isSelected = wp.id === selectedWorkPackageId
+                      const isMapZoneHighlighted =
+                        Boolean(selectedMapZoneId && !zoneFilterId && wp.work_zone_id === selectedMapZoneId)
+                      const statusBadge = workPackageStatusVisual(wp.status)
+                      const matchingRes = confirmedReservationByWp.get(wp.id)
+                      const readinessForRow =
+                        isSelected && selectedReadiness?.work_package_id === wp.id
+                          ? selectedReadiness
+                          : null
+
+                      return (
+                        <tr
+                          key={wp.id}
+                          aria-selected={isSelected || isMapZoneHighlighted}
+                          className={
+                            isSelected || isMapZoneHighlighted ? 'bg-survey-blue-100/40' : 'bg-drafting-0'
+                          }
+                        >
+                          <th scope="row" className="px-3 py-2.5 align-top font-semibold text-graphite-900">
+                            {wp.title}
+                          </th>
+                          <td data-label="Activity" className="px-3 py-2.5 align-top text-graphite-900">
+                            {wp.activity_name}
+                          </td>
+                          <td data-label="Zone" className="px-3 py-2.5 align-top text-graphite-700">
+                            <div className="font-medium text-graphite-900">
+                              {wp.zone_code ? `[${wp.zone_code}] ${wp.work_zone_name}` : wp.work_zone_name}
+                            </div>
+                            {wp.assigned_zone_mode === 'STATIC' && (
+                              <span className="mt-0.5 inline-block text-[11px] font-medium text-graphite-500">
+                                {formatZoneModeLabel(wp.assigned_zone_mode)} zone
+                              </span>
+                            )}
+                          </td>
+                          <td data-label="Contractor" className="px-3 py-2.5 align-top">
+                            <div className="font-medium text-graphite-900">{wp.contractor_name}</div>
+                            <div className="mt-0.5 text-[12px] text-graphite-700">
+                              {wp.assigned_engineer_id ? (
+                                <span>{wp.assigned_engineer_name ?? wp.assigned_engineer_id}</span>
+                              ) : (
+                                <span className="font-medium text-hazard-crimson-700">Unassigned engineer</span>
+                              )}
+                            </div>
+                          </td>
+                          <td data-label="Schedule (IST)" className="px-3 py-2.5 align-top">
+                            <div className="tabular-nums-mono text-[12px] text-graphite-700">
+                              <div className="whitespace-nowrap">{formatAppDateTime(wp.planned_start_at)}</div>
+                              <div className="whitespace-nowrap">→ {formatAppDateTime(wp.planned_end_at)}</div>
+                            </div>
+                          </td>
+                          <td data-label="Status" className="px-3 py-2.5 align-top">
+                            <div className="flex flex-col items-start gap-1">
+                              <Badge
+                                className={`inline-block whitespace-nowrap rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadge.classes}`}
+                              >
+                                {statusBadge.label}
+                              </Badge>
+                              {matchingRes && (
+                                <span className="text-[11.5px] font-medium text-survey-blue-700">
+                                  Slot reserved
+                                </span>
+                              )}
+                              {readinessForRow && readinessForRow.blocking_predecessors.length > 0 && (
+                                <span className="text-[11.5px] font-medium text-hazard-crimson-700">
+                                  Waiting for{' '}
+                                  {readinessForRow.blocking_predecessors
+                                    .map((item) => item.title)
+                                    .join(', ')}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td data-label="Actions" className="px-3 py-2.5 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(() => {
+                                const action = getEligibleExecutionAction(wp)
+                                if (!action) {
+                                  return null
+                                }
+                                const isThisPending =
+                                  executionMutation.isPending &&
+                                  activeTransition?.workPackageId === wp.id &&
+                                  activeTransition.action === action
+                                if (action === 'start') {
+                                  return (
+                                    <Button
+                                      type="button"
+                                      size="compact"
+                                      disabled={executionMutation.isPending}
+                                      onClick={() =>
+                                        executionMutation.mutate({
+                                          workPackageId: wp.id,
+                                          action: 'start',
+                                        })
+                                      }
+                                      variant="primary"
+                                    >
+                                      {isThisPending ? 'Starting...' : 'Start Work'}
+                                    </Button>
+                                  )
+                                }
+                                return (
+                                  <Button
+                                    type="button"
+                                    size="compact"
+                                    disabled={executionMutation.isPending}
+                                    onClick={() =>
+                                      executionMutation.mutate({
+                                        workPackageId: wp.id,
+                                        action: 'submit-for-evidence',
+                                      })
+                                    }
+                                    variant="outline"
+                                  >
+                                    {isThisPending ? 'Submitting...' : 'Mark Work Completed'}
+                                  </Button>
+                                )
+                              })()}
+                              {(() => {
+                                const assignState = getAssignmentUiState(wp)
+                                if (assignState === 'editable') {
+                                  return (
+                                    <Button
+                                      type="button"
+                                      size="compact"
+                                      onClick={() => openAssignDialog(wp)}
+                                      variant="secondary"
+                                    >
+                                      {wp.status === 'REWORK_REQUIRED' || wp.assigned_engineer_id
+                                        ? 'Reassign engineer'
+                                        : 'Assign engineer'}
+                                    </Button>
+                                  )
+                                }
+                                if (assignState === 'locked') {
+                                  return (
+                                    <span className="inline-flex items-center px-1.5 py-1 text-[11.5px] font-medium text-graphite-500">
+                                      Assignment locked
+                                    </span>
+                                  )
+                                }
+                                return null
+                              })()}
+                              {isProjectActive &&
+                                myRoleCode === 'CONTRACTOR_SUPERVISOR' &&
+                                wp.status === 'REQUESTED' &&
+                                (!myContractorId || wp.contractor_id === myContractorId) && (
+                                  <Button
+                                    type="button"
+                                    size="compact"
+                                    variant="primary"
+                                    onClick={() => setPendingReserveWp(wp)}
+                                  >
+                                    Reserve Slot
+                                  </Button>
+                                )}
+                              <Button
+                                type="button"
+                                onClick={() => onSelectWorkPackage(wp.id)}
+                                variant="outline"
+                                size="compact"
+                                aria-label={`Open ${wp.title}`}
+                              >
+                                Open
+                              </Button>
+                              {availableZoneIds.has(wp.work_zone_id) && (
+                                <Button
+                                  type="button"
+                                  size="compact"
+                                  onClick={() => onFocusZone(wp.work_zone_id)}
+                                  variant="secondary"
+                                >
+                                  Focus zone
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </Table>
+              </div>
+            )
+          })()}
 
           {workPackagesLoading && (
             <Alert
@@ -622,235 +854,6 @@ export function WorkPackagesAndReservationsPanel({
                 Retry work packages
               </Button>
             </Alert>
-          )}
-
-          {!workPackagesLoading && !workPackagesError && workPackages.length === 0 && (
-            <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
-              {wpStatusFilter
-                ? `No authorised work packages found with status '${wpStatusFilter}'.`
-                : 'No authorised work packages have been submitted for this project yet.'}
-            </div>
-          )}
-
-          {!workPackagesLoading && !workPackagesError && workPackages.length > 0 && (
-            <div
-              tabIndex={0}
-              role="region"
-              aria-labelledby={`${baseId}-wp-table-caption`}
-              className="responsive-table-wrapper rounded-control border border-line-300"
-            >
-              <Table className="responsive-data-table text-left text-[13px]">
-                <caption id={`${baseId}-wp-table-caption`} className="visually-hidden">
-                  Authorised project work packages, lifecycle status, reservation state, and IST schedule
-                </caption>
-                <thead className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
-                  <tr>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Work Package
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Contractor &amp; Zone
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Activity &amp; IST Window
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Status &amp; Readiness
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line-200">
-                  {workPackages.map((wp) => {
-                    const isSelected = wp.id === selectedWorkPackageId
-                    const statusBadge = workPackageStatusVisual(wp.status)
-                    const matchingRes = confirmedReservationByWp.get(wp.id)
-                    const resBadge = matchingRes ? reservationStatusVisual(matchingRes.status) : null
-                    const readinessForRow =
-                      isSelected && selectedReadiness?.work_package_id === wp.id
-                        ? selectedReadiness
-                        : null
-
-                    return (
-                      <tr
-                        key={wp.id}
-                        aria-selected={isSelected}
-                        className={isSelected ? 'bg-survey-blue-100/50' : 'bg-drafting-0'}
-                      >
-                        <th scope="row" className="px-3 py-2.5 align-top font-semibold text-graphite-900">
-                          <div>{wp.title}</div>
-                          <div className="mt-0.5 tabular-nums-mono text-[12px] font-normal text-graphite-500">
-                            {wp.id}
-                          </div>
-                        </th>
-                        <td data-label="Contractor & Zone" className="px-3 py-2.5 align-top">
-                          <div className="font-medium text-graphite-900">{wp.contractor_name}</div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-graphite-700">
-                            <span>
-                              {wp.zone_code ? `[${wp.zone_code}] ${wp.work_zone_name}` : wp.work_zone_name}
-                            </span>
-                            {wp.assigned_zone_mode && (
-                              <span className="tabular-nums-mono rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[10px] font-semibold text-graphite-700">
-                                {wp.assigned_zone_mode}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
-                            <span className="font-semibold text-graphite-500">Engineer:</span>
-                            {wp.assigned_engineer_id ? (
-                              <span className="font-medium text-graphite-900">
-                                {wp.assigned_engineer_name ?? wp.assigned_engineer_id}
-                              </span>
-                            ) : (
-                              <span className="font-medium text-hazard-crimson-700">Unassigned</span>
-                            )}
-                          </div>
-                        </td>
-                        <td data-label="Activity & IST Window" className="px-3 py-2.5 align-top">
-                          <div className="tabular-nums-mono text-[12px] font-medium text-graphite-900">
-                            {wp.activity_code}
-                          </div>
-                          <div className="text-[12px] text-graphite-700">{wp.activity_name}</div>
-                          <div className="mt-0.5 tabular-nums-mono text-[12px] text-graphite-700">
-                            {formatAppDateTime(wp.planned_start_at)} → {formatAppDateTime(wp.planned_end_at)}
-                          </div>
-                        </td>
-                        <td data-label="Status & Readiness" className="px-3 py-2.5 align-top">
-                          <div className="flex flex-col items-start gap-1">
-                            <Badge
-                              className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${statusBadge.classes}`}
-                            >
-                              [{statusBadge.prefix}] {statusBadge.label}
-                            </Badge>
-                            {resBadge && (
-                              <Badge
-                                className={`inline-block rounded-badge border px-1.5 py-0.5 text-[12px] font-semibold ${resBadge.classes}`}
-                              >
-                                RES: {resBadge.label}
-                              </Badge>
-                            )}
-                            {readinessForRow && (
-                              <>
-                                <span className="tabular-nums-mono text-[12px] text-graphite-700">
-                                  Prerequisites: {readinessForRow.accepted_predecessor_count}/
-                                  {readinessForRow.predecessor_count} accepted
-                                  {readinessForRow.blocking_predecessors.length > 0
-                                    ? ` (${readinessForRow.blocking_predecessors.length} blocking)`
-                                    : ''}
-                                </span>
-                                {readinessForRow.blocking_predecessors.length > 0 && (
-                                  <span className="text-[12px] font-medium text-hazard-crimson-700">
-                                    Blocked by:{' '}
-                                    {readinessForRow.blocking_predecessors
-                                      .map((item) => `${item.title} (${item.status})`)
-                                      .join(', ')}
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </td>
-                        <td data-label="Actions" className="px-3 py-2.5 align-top">
-                          <div className="flex flex-wrap gap-1.5">
-                            {(() => {
-                              const action = getEligibleExecutionAction(wp)
-                              if (!action) {
-                                return null
-                              }
-                              const isThisPending =
-                                executionMutation.isPending &&
-                                activeTransition?.workPackageId === wp.id &&
-                                activeTransition.action === action
-                              if (action === 'start') {
-                                return (
-                                  <Button
-                                    type="button"
-                                    disabled={executionMutation.isPending}
-                                    onClick={() =>
-                                      executionMutation.mutate({
-                                        workPackageId: wp.id,
-                                        action: 'start',
-                                      })
-                                    }
-                                    variant="primary"
-                                  >
-                                    {isThisPending ? 'Starting...' : 'Start Work'}
-                                  </Button>
-                                )
-                              }
-                              return (
-                                <Button
-                                  type="button"
-                                  disabled={executionMutation.isPending}
-                                  onClick={() =>
-                                    executionMutation.mutate({
-                                      workPackageId: wp.id,
-                                      action: 'submit-for-evidence',
-                                    })
-                                  }
-                                  variant="outline"
-                                >
-                                  {isThisPending ? 'Submitting...' : 'Mark Work Completed'}
-                                </Button>
-                              )
-                            })()}
-                            {(() => {
-                              const assignState = getAssignmentUiState(wp)
-                              if (assignState === 'editable') {
-                                return (
-                                  <Button
-                                    type="button"
-                                    disabled={assignMutation.isPending}
-                                    onClick={() => openAssignDialog(wp)}
-                                    variant="secondary"
-                                  >
-                                    {wp.status === 'REWORK_REQUIRED' || wp.assigned_engineer_id
-                                      ? 'Reassign engineer'
-                                      : 'Assign engineer'}
-                                  </Button>
-                                )
-                              }
-                              if (assignState === 'locked') {
-                                return (
-                                  <Badge className="inline-flex items-center rounded-badge border border-line-300 bg-survey-50 px-2 py-1 text-[12px] font-medium text-graphite-700">
-                                    Assignment locked
-                                  </Badge>
-                                )
-                              }
-                              return null
-                            })()}
-                            <Button
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() => onSelectWorkPackage(wp.id)}
-                              className={[
-                                'inline-flex min-h-11 items-center rounded-control border px-2.5 text-[12px] font-semibold lg:min-h-8',
-                                isSelected
-                                  ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
-                                  : 'border-line-300 bg-drafting-0 text-graphite-900 hover:bg-survey-50',
-                              ].join(' ')}
-                            >
-                              {isSelected ? 'Selected' : 'Inspect'}
-                            </Button>
-                            {availableZoneIds.has(wp.work_zone_id) && (
-                              <Button
-                                type="button"
-                                onClick={() => onFocusZone(wp.work_zone_id)}
-                                variant="secondary"
-                              >
-                                Focus zone
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </Table>
-            </div>
           )}
         </div>
       )}
@@ -889,23 +892,36 @@ export function WorkPackagesAndReservationsPanel({
             </Alert>
           )}
 
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor={`${baseId}-res-status-filter`}
-              className="text-[12px] font-semibold text-graphite-700"
-            >
-              Reservation status
-            </label>
-            <Select
-              id={`${baseId}-res-status-filter`}
-              value={resStatusFilter}
-              onChange={(e) => onResStatusFilterChange(e.target.value as ReservationStatus | '')}
-              className="min-h-11 rounded-control border border-line-300 bg-drafting-0 px-2.5 text-[13px] text-graphite-900 lg:min-h-8"
-            >
-              <option value="">All statuses</option>
-              <option value="CONFIRMED">CONFIRMED</option>
-              <option value="CANCELLED">CANCELLED</option>
-            </Select>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchField
+                aria-label="Search reservations"
+                value={resSearchTerm}
+                onChange={setResSearchTerm}
+                placeholder="Search package, zone, activity..."
+                clearLabel="Clear reservation search"
+                className="w-full sm:w-[250px]"
+                inputClassName="min-h-9 text-[12.5px]"
+              />
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor={`${baseId}-res-status-filter`}
+                  className="text-[12px] font-semibold text-graphite-700"
+                >
+                  Reservation status
+                </label>
+                <Select
+                  id={`${baseId}-res-status-filter`}
+                  value={resStatusFilter}
+                  onChange={(e) => onResStatusFilterChange(e.target.value as ReservationStatus | '')}
+                  className="min-h-11 text-[13px] lg:min-h-8"
+                >
+                  <option value="">All statuses</option>
+                  <option value="CONFIRMED">Confirmed</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </Select>
+              </div>
+            </div>
           </div>
 
           {reservationsLoading && (
@@ -938,120 +954,177 @@ export function WorkPackagesAndReservationsPanel({
             </Alert>
           )}
 
-          {!reservationsLoading && !reservationsError && reservations.length === 0 && (
-            <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
-              {resStatusFilter
-                ? `No reservations found with status '${resStatusFilter}'.`
-                : 'No reservations recorded for this project yet.'}
-            </div>
-          )}
+          {(() => {
+            const normalizedResSearch = resSearchTerm.trim().toLowerCase()
+            const visibleReservations = reservations.filter((res) => {
+              if (zoneFilterId && res.work_zone_id !== zoneFilterId) {
+                return false
+              }
+              if (!normalizedResSearch) {
+                return true
+              }
+              const linkedWp = packageById.get(res.work_package_id)
+              const haystack = [
+                linkedWp?.title ?? '',
+                linkedWp?.contractor_name ?? '',
+                res.work_zone_name,
+                res.activity_name,
+                res.activity_code,
+              ]
+                .join(' ')
+                .toLowerCase()
+              return haystack.includes(normalizedResSearch)
+            })
 
-          {!reservationsLoading && !reservationsError && reservations.length > 0 && (
-            <div
-              tabIndex={0}
-              role="region"
-              aria-labelledby={`${baseId}-res-table-caption`}
-              className="responsive-table-wrapper rounded-control border border-line-300"
-            >
-              <Table className="responsive-data-table text-left text-[13px]">
-                <caption id={`${baseId}-res-table-caption`} className="visually-hidden">
-                  Project work-zone reservations, IST time windows, and status
-                </caption>
-                <thead className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
-                  <tr>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Reservation &amp; Work Package
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Zone &amp; Activity
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Reserved IST Window
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Status
-                    </th>
-                    <th scope="col" className="border-b border-line-300 px-3 py-2">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line-200">
-                  {reservations.map((res) => {
-                    const badge = reservationStatusVisual(res.status)
-                    const canCancel = isReservationCancellable(res)
+            if (!reservationsLoading && !reservationsError && visibleReservations.length === 0) {
+              return (
+                <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
+                  {normalizedResSearch || zoneFilterId
+                    ? 'No reservations match the active search or zone filter.'
+                    : resStatusFilter
+                      ? `No reservations found with status "${reservationStatusVisual(resStatusFilter).label}".`
+                      : 'No reservations recorded for this project yet.'}
+                </div>
+              )
+            }
 
-                    return (
-                      <tr key={res.id} className="bg-drafting-0">
-                        <th scope="row" className="px-3 py-2.5 align-top font-semibold text-graphite-900">
-                          <div className="tabular-nums-mono text-[12px]">RES {res.id}</div>
-                          <div className="mt-0.5 tabular-nums-mono text-[12px] font-normal text-graphite-500">
-                            WP {res.work_package_id}
-                          </div>
-                        </th>
-                        <td data-label="Zone & Activity" className="px-3 py-2.5 align-top">
-                          <div className="flex flex-wrap items-center gap-1.5 font-medium text-graphite-900">
-                            <span>{res.work_zone_name}</span>
-                            {res.assigned_zone_mode && (
-                              <span className="tabular-nums-mono rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[10px] font-semibold text-graphite-700">
-                                {res.assigned_zone_mode}
+            if (reservationsLoading || reservationsError || visibleReservations.length === 0) {
+              return null
+            }
+
+            return (
+              <div
+                tabIndex={0}
+                role="region"
+                aria-labelledby={`${baseId}-res-table-caption`}
+                className="responsive-table-wrapper rounded-control border border-line-300"
+              >
+                <Table className="responsive-data-table text-left text-[13px]">
+                  <caption id={`${baseId}-res-table-caption`} className="visually-hidden">
+                    Project work-zone reservations, IST time windows, and status
+                  </caption>
+                  <thead className="border-b border-line-300 text-[12px] font-semibold text-graphite-700">
+                    <tr>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Package
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Zone &amp; Activity
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Contractor
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Time Window (IST)
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Status
+                      </th>
+                      <th scope="col" className="border-b border-line-300 px-3 py-2">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line-200">
+                    {visibleReservations.map((res) => {
+                      const badge = reservationStatusVisual(res.status)
+                      const canCancel = isReservationCancellable(res)
+                      const linkedWp = packageById.get(res.work_package_id)
+
+                      return (
+                        <tr key={res.id} className="bg-drafting-0">
+                          <th scope="row" className="px-3 py-2.5 align-top font-semibold text-graphite-900">
+                            {linkedWp ? (
+                              <button
+                                type="button"
+                                onClick={() => onSelectWorkPackage(linkedWp.id)}
+                                className="cursor-pointer text-left font-semibold text-survey-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-survey-blue-700"
+                              >
+                                {linkedWp.title}
+                              </button>
+                            ) : (
+                              <span>Scheduled work package</span>
+                            )}
+                          </th>
+                          <td data-label="Zone & Activity" className="px-3 py-2.5 align-top">
+                            <div className="font-medium text-graphite-900">{res.work_zone_name}</div>
+                            <div className="text-[12px] text-graphite-700">{res.activity_name}</div>
+                          </td>
+                          <td data-label="Contractor" className="px-3 py-2.5 align-top text-graphite-900">
+                            {linkedWp?.contractor_name ?? '—'}
+                          </td>
+                          <td data-label="Time Window (IST)" className="px-3 py-2.5 align-top">
+                            <div className="tabular-nums-mono text-[12px] text-graphite-700">
+                              <div className="whitespace-nowrap">{formatAppDateTime(res.start_at)}</div>
+                              <div className="whitespace-nowrap">→ {formatAppDateTime(res.end_at)}</div>
+                            </div>
+                            {res.cancellation_reason && (
+                              <p className="mt-0.5 text-[12px] text-graphite-700">
+                                Cancellation reason: {res.cancellation_reason}
+                              </p>
+                            )}
+                          </td>
+                          <td data-label="Status" className="px-3 py-2.5 align-top">
+                            <div className="flex flex-col items-start gap-1">
+                              <Badge
+                                className={`inline-block whitespace-nowrap rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${badge.classes}`}
+                              >
+                                {badge.label}
+                              </Badge>
+                              <span className="text-[11.5px] text-graphite-500">
+                                {res.status === 'CONFIRMED'
+                                  ? 'Exclusive zone window'
+                                  : 'Slot released'}
                               </span>
-                            )}
-                          </div>
-                          <div className="tabular-nums-mono text-[12px] text-graphite-700">
-                            {res.activity_code} — {res.activity_name}
-                          </div>
-                        </td>
-                        <td data-label="Reserved IST Window" className="px-3 py-2.5 align-top">
-                          <div className="tabular-nums-mono text-[12px] text-graphite-900">
-                            {formatAppDateTime(res.start_at)} → {formatAppDateTime(res.end_at)}
-                          </div>
-                          {res.cancellation_reason && (
-                            <p className="mt-0.5 text-[12px] text-graphite-700">
-                              Reason: {res.cancellation_reason}
-                            </p>
-                          )}
-                        </td>
-                        <td data-label="Status" className="px-3 py-2.5 align-top">
-                          <Badge
-                            className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${badge.classes}`}
-                          >
-                            [{badge.prefix}] {badge.label}
-                          </Badge>
-                        </td>
-                        <td data-label="Actions" className="px-3 py-2.5 align-top">
-                          <div className="flex flex-wrap gap-1.5">
-                            {availableZoneIds.has(res.work_zone_id) && (
-                              <Button
-                                type="button"
-                                onClick={() => onFocusZone(res.work_zone_id)}
-                                variant="secondary"
-                              >
-                                Focus zone
-                              </Button>
-                            )}
-                            {canCancel && (
-                              <Button
-                                type="button"
-                                onClick={() => {
-                                  setCancelReason('')
-                                  setCancelReasonError(null)
-                                  setPendingCancelRes(res)
-                                }}
-                                variant="danger-outline"
-                              >
-                                Cancel reservation
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </Table>
-            </div>
-          )}
+                            </div>
+                          </td>
+                          <td data-label="Actions" className="px-3 py-2.5 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {linkedWp && (
+                                <Button
+                                  type="button"
+                                  size="compact"
+                                  variant="outline"
+                                  onClick={() => onSelectWorkPackage(linkedWp.id)}
+                                  aria-label={`Open ${linkedWp.title}`}
+                                >
+                                  Open
+                                </Button>
+                              )}
+                              {availableZoneIds.has(res.work_zone_id) && (
+                                <Button
+                                  type="button"
+                                  size="compact"
+                                  onClick={() => onFocusZone(res.work_zone_id)}
+                                  variant="secondary"
+                                >
+                                  Focus zone
+                                </Button>
+                              )}
+                              {canCancel && (
+                                <Button
+                                  type="button"
+                                  size="compact"
+                                  onClick={() => {
+                                    setCancelReason('')
+                                    setCancelReasonError(null)
+                                    setPendingCancelRes(res)
+                                  }}
+                                  variant="danger-outline"
+                                >
+                                  Cancel reservation
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </Table>
+              </div>
+            )
+          })()}
         </div>
       )}
 
@@ -1067,9 +1140,9 @@ export function WorkPackagesAndReservationsPanel({
       >
         {pendingCancelRes && (
           <form onSubmit={handleConfirmCancel} noValidate>
-            <h1 id={cancelDialogTitleId} className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+            <h2 id={cancelDialogTitleId} className="text-[20px] leading-[28px] font-semibold text-graphite-900">
               Cancel Confirmed Reservation?
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
               Cancelling reservation{' '}
               <span className="tabular-nums-mono font-semibold">{pendingCancelRes.id}</span> for{' '}
@@ -1136,168 +1209,49 @@ export function WorkPackagesAndReservationsPanel({
         )}
       </Dialog>
 
-      {/* Native modal dialog for Field Engineer assignment and rework reassignment */}
-      <Dialog
-        ref={assignDialogRef}
-        aria-labelledby={assignDialogTitleId}
-        onCancel={(e) => {
-          e.preventDefault()
-          setPendingAssignWp(null)
+      <AssignEngineerDialog
+        projectId={projectId}
+        workPackage={pendingAssignWp}
+        assignableEngineers={assignableEngineers}
+        assignableEngineersLoading={assignableEngineersLoading}
+        assignableEngineersError={assignableEngineersError}
+        onRetryAssignableEngineers={onRetryAssignableEngineers}
+        onClose={() => setPendingAssignWp(null)}
+        onSuccess={(message) => {
+          setAssignError(null)
+          setAssignGenericError(null)
+          setAssignNotice(message)
         }}
-        className="m-auto w-full max-w-md rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
-      >
-        {pendingAssignWp && (() => {
-          const isReworkState = pendingAssignWp.status === 'REWORK_REQUIRED'
-          const eligibleEngineers = assignableEngineers.filter(
-            (eng) => eng.contractor_id === pendingAssignWp.contractor_id,
+        onError={(err) => {
+          setAssignNotice(null)
+          if (err instanceof ApiError) {
+            setAssignError(err)
+            setAssignGenericError(null)
+          } else {
+            setAssignError(null)
+            setAssignGenericError('Unable to update Field Engineer assignment. Please retry.')
+          }
+        }}
+      />
+
+      <ReserveExistingSlotDialog
+        projectId={projectId}
+        projectZoneMode={projectZoneMode}
+        workPackage={pendingReserveWp}
+        zoneReservations={confirmedReservations}
+        availableZoneIds={availableZoneIds}
+        authorizedPackageIds={new Set(allPackages.map((pkg) => pkg.id))}
+        onClose={() => setPendingReserveWp(null)}
+        onFocusZone={onFocusZone}
+        onInspectPackage={onSelectWorkPackage}
+        onReserved={(res) => {
+          setExecutionError(null)
+          setExecutionGenericError(null)
+          setExecutionNotice(
+            `Reservation confirmed for "${res.work_package.title}" (${res.reservation?.start_at ? formatAppDateTime(res.reservation.start_at) : 'scheduled window'}).`,
           )
-          const headingText = isReworkState
-            ? 'Reassign Field Engineer (Rework)'
-            : pendingAssignWp.assigned_engineer_id
-              ? 'Change Assigned Field Engineer'
-              : 'Assign Field Engineer'
-          return (
-            <form onSubmit={handleConfirmAssign} noValidate>
-              <h1 id={assignDialogTitleId} className="text-[20px] leading-[28px] font-semibold text-graphite-900">
-                {headingText}
-              </h1>
-              <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
-                Package <strong>{pendingAssignWp.title}</strong> ({pendingAssignWp.contractor_name}) ·
-                Status <span className="tabular-nums-mono font-semibold">{pendingAssignWp.status}</span>.
-              </p>
-
-              <div className="mt-4">
-                <label
-                  htmlFor={`${baseId}-assign-engineer-select`}
-                  className="block text-[12px] font-semibold text-graphite-700"
-                >
-                  Field Engineer {isReworkState && <span aria-hidden="true">*</span>}
-                </label>
-                <Select
-                  ref={assignEngineerSelectRef}
-                  id={`${baseId}-assign-engineer-select`}
-                  name="assigned_engineer_id"
-                  autoFocus
-                  required={isReworkState}
-                  disabled={assignableEngineersLoading || assignMutation.isPending}
-                  value={selectedEngineerId}
-                  onChange={(e) => {
-                    setSelectedEngineerId(e.target.value)
-                    if (assignEngineerError) {
-                      setAssignEngineerError(null)
-                    }
-                  }}
-                  aria-invalid={assignEngineerError ? 'true' : 'false'}
-                  aria-describedby={assignEngineerError ? `${baseId}-assign-engineer-err` : `${baseId}-assign-engineer-help`}
-                  className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
-                >
-                  {!isReworkState && <option value="">Unassigned</option>}
-                  {isReworkState && !selectedEngineerId && (
-                    <option value="">Select eligible Field Engineer</option>
-                  )}
-                  {eligibleEngineers.map((eng) => (
-                    <option key={eng.user_id} value={eng.user_id}>
-                      {eng.display_name} ({eng.email})
-                    </option>
-                  ))}
-                </Select>
-                <p id={`${baseId}-assign-engineer-help`} className="mt-1 text-[12px] text-graphite-500">
-                  {assignableEngineersLoading
-                    ? 'Loading eligible Field Engineers...'
-                    : assignableEngineersError != null
-                      ? 'Unable to load assignable engineers list.'
-                      : eligibleEngineers.length === 0
-                        ? `No active FIELD_ENGINEER members found for ${pendingAssignWp.contractor_name}.`
-                        : isReworkState
-                          ? 'Unassignment is prohibited once execution starts; choose an active engineer for rework.'
-                          : 'Only active FIELD_ENGINEER members matching this contractor are eligible.'}
-                </p>
-                {assignableEngineersError != null && onRetryAssignableEngineers && (
-                  <Button
-                    type="button"
-                    onClick={onRetryAssignableEngineers}
-                    variant="outline"
-                    className="mt-1.5"
-                  >
-                    Retry engineer list
-                  </Button>
-                )}
-                {assignEngineerError && (
-                  <p
-                    id={`${baseId}-assign-engineer-err`}
-                    className="mt-1 text-[12px] text-hazard-crimson-700"
-                  >
-                    {assignEngineerError}
-                  </p>
-                )}
-              </div>
-
-              <div className="mt-4">
-                <label
-                  htmlFor={`${baseId}-assign-reason`}
-                  className="block text-[12px] font-semibold text-graphite-700"
-                >
-                  {isReworkState ? (
-                    <>
-                      Reassignment reason <span aria-hidden="true">*</span>
-                    </>
-                  ) : (
-                    'Assignment note (optional)'
-                  )}
-                </label>
-                <Textarea
-                  ref={assignReasonRef}
-                  id={`${baseId}-assign-reason`}
-                  name="assignment_reason"
-                  rows={3}
-                  maxLength={500}
-                  required={isReworkState}
-                  placeholder={
-                    isReworkState
-                      ? 'Mandatory reason for reassigning Field Engineer during rework'
-                      : 'Optional note recorded in project audit history'
-                  }
-                  value={assignReason}
-                  onChange={(e) => {
-                    setAssignReason(e.target.value)
-                    if (assignReasonError && e.target.value.trim()) {
-                      setAssignReasonError(null)
-                    }
-                  }}
-                  aria-invalid={assignReasonError ? 'true' : 'false'}
-                  aria-describedby={assignReasonError ? `${baseId}-assign-reason-err` : undefined}
-                  className="mt-1 block w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
-                />
-                {assignReasonError && (
-                  <p
-                    id={`${baseId}-assign-reason-err`}
-                    className="mt-1 text-[12px] text-hazard-crimson-700"
-                  >
-                    {assignReasonError}
-                  </p>
-                )}
-              </div>
-
-              <div className="mt-5 flex flex-wrap justify-end gap-3">
-                <Button
-                  type="button"
-                  onClick={() => setPendingAssignWp(null)}
-                  variant="secondary"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={assignMutation.isPending}
-                  variant="primary"
-                >
-                  {assignMutation.isPending ? 'Saving...' : 'Save assignment'}
-                </Button>
-              </div>
-            </form>
-          )
-        })()}
-      </Dialog>
+        }}
+      />
     </section>
   )
 }

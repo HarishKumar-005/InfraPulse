@@ -419,6 +419,7 @@ export interface MapLegendOverlayProps {
   showBlockedOverlay: boolean
   basemapVisible: boolean
   analysisLegend?: AnalysisLegendSummary
+  isDrawingMode?: boolean
 }
 
 export function MapLegendOverlay({
@@ -426,11 +427,19 @@ export function MapLegendOverlay({
   showBlockedOverlay,
   basemapVisible,
   analysisLegend,
+  isDrawingMode = false,
 }: MapLegendOverlayProps) {
-  const [open, setOpen] = useState(
-    () => (typeof window === 'undefined' ? true : window.innerWidth >= 1024),
-  )
+  const [toggleOverride, setToggleOverride] = useState<{
+    drawing: boolean
+    open: boolean
+  } | null>(null)
   const legendBodyId = useId()
+
+  const defaultOpen = !isDrawingMode && (typeof window === 'undefined' ? true : window.innerWidth >= 1024)
+  const open =
+    toggleOverride !== null && toggleOverride.drawing === isDrawingMode
+      ? toggleOverride.open
+      : defaultOpen
 
   const showWorkZones = layerVisibility.workZones
   const showConflicts = layerVisibility.conflictOverlays
@@ -473,14 +482,22 @@ export function MapLegendOverlay({
         className="map-legend-toggle"
         aria-expanded={open}
         aria-controls={legendBodyId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() =>
+          setToggleOverride({ drawing: isDrawingMode, open: !open })
+        }
       >
         <span className="font-semibold text-graphite-900">Legend</span>
         <Icon name={open ? 'chevronRight' : 'chevronLeft'} size={14} className="text-graphite-700" />
       </button>
 
       {open && (
-        <div id={legendBodyId} className="map-legend-body text-graphite-900">
+        <div
+          id={legendBodyId}
+          tabIndex={0}
+          role="region"
+          aria-label="Work-zone legend key"
+          className="map-legend-body text-graphite-900"
+        >
           {showWorkZones && (
             <>
               <div className="map-legend-section">

@@ -743,10 +743,18 @@ class PlatformAdminService:
                 one_time_invitation_url=fallback_url,
             )
 
-        target_admin = self._resolve_active_user(
-            session,
-            user_id=payload.initial_admin_user_id,
-            email=str(payload.initial_admin_email) if payload.initial_admin_email else None,
+        target_admin = (
+            self._resolve_active_user(
+                session,
+                user_id=auth.user_id,
+                email=None,
+            )
+            if payload.assign_creator_as_project_admin
+            else self._resolve_active_user(
+                session,
+                user_id=payload.initial_admin_user_id,
+                email=str(payload.initial_admin_email) if payload.initial_admin_email else None,
+            )
         )
         pa_role = self._membership_repo.get_role_by_code(
             session, RoleCode.PROJECT_ADMINISTRATOR
@@ -786,6 +794,7 @@ class PlatformAdminService:
                     "name": project.name,
                     "status": project.status,
                     "assignment_mode": "DIRECT_MEMBERSHIP",
+                    "self_assigned": payload.assign_creator_as_project_admin,
                     "initial_admin_user_id": str(target_admin.id),
                     "initial_admin_email": target_admin.email,
                 },
@@ -803,6 +812,7 @@ class PlatformAdminService:
                     "target_user_id": str(target_admin.id),
                     "target_email": target_admin.email,
                     "role_code": RoleCode.PROJECT_ADMINISTRATOR.value,
+                    "self_assigned": payload.assign_creator_as_project_admin,
                 },
             )
             session.commit()
@@ -823,6 +833,7 @@ class PlatformAdminService:
         return PlatformProjectCreateResponse(
             project=detail,
             assignment_mode="DIRECT_MEMBERSHIP",
+            creator_assigned_as_project_admin=payload.assign_creator_as_project_admin,
         )
 
     def assign_project_admin(

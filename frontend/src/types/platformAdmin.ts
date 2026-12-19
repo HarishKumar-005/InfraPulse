@@ -101,11 +101,13 @@ export interface PlatformProjectCreateRequest {
   initial_admin_user_id?: string | null
   initial_admin_email?: string | null
   send_invitation?: boolean
+  assign_creator_as_project_admin?: boolean
 }
 
 export interface PlatformProjectCreateResponse {
   project: PlatformProjectDetailResponse
   assignment_mode: 'DIRECT_MEMBERSHIP' | 'INVITATION_ISSUED'
+  creator_assigned_as_project_admin?: boolean
   invitation_delivery_status: EmailDeliveryStatus
   invitation_delivery_error: string | null
   one_time_invitation_url: string | null

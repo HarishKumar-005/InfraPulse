@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Alert,
@@ -7,19 +7,41 @@ import {
   Button,
   Card,
   Dialog,
+  FormattedEmail,
   Input,
   Select,
   Table,
   Textarea,
 } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 import { platformApi } from '../../services/platformApi'
 import type { EmailDeliveryStatus } from '../../types/platformAdmin'
 import { formatAppDateTime } from '../../utils/dateTime'
+import { auditActionLabel, humanizeAuditSummary, roleLabelOrSystem } from '../coordination/statusHelpers'
 
 type PlatformTab = 'projects' | 'admins' | 'audit'
 type OnboardingMode = 'direct' | 'invite'
+
+function adminStatusLabel(status: string): string {
+  switch (status) {
+    case 'ACTIVE':
+      return 'Active'
+    case 'ARCHIVED':
+      return 'Archived'
+    case 'REVOKED':
+      return 'Revoked'
+    case 'PENDING':
+      return 'Pending'
+    case 'ACCEPTED':
+      return 'Accepted'
+    case 'EXPIRED':
+      return 'Expired'
+    default:
+      return status
+  }
+}
 
 interface DeliveryBannerState {
   status: EmailDeliveryStatus
@@ -54,18 +76,50 @@ export function PlatformAdminPage() {
   const [feedbackBanner, setFeedbackBanner] = useState<{
     tone: 'success' | 'error'
     text: string
+    detailText?: string
+    action?:
+      | { kind: 'link'; label: string; to: string }
+      | { kind: 'select_project'; label: string }
   } | null>(null)
   const [deliveryBanner, setDeliveryBanner] = useState<DeliveryBannerState | null>(null)
   const [copiedUrl, setCopiedUrl] = useState(false)
 
-  // Create project modal state
+  // Create project modal & confirmation dialog state
   const createDialogRef = useRef<HTMLDialogElement>(null)
+  const confirmDialogRef = useRef<HTMLDialogElement>(null)
+  const tabRefs = useRef<Record<PlatformTab, HTMLButtonElement | null>>({
+    projects: null,
+    admins: null,
+    audit: null,
+  })
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'archive_project'; projectId: string; projectName: string }
+    | { kind: 'revoke_admin'; userId: string; userEmail: string }
+    | { kind: 'revoke_invite'; projectId: string; invitationId: string; invitedEmail: string }
+    | null
+  >(null)
+
+  useEffect(() => {
+    const dialog = confirmDialogRef.current
+    if (!dialog) return
+    if (confirmAction) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') dialog.showModal()
+        else dialog.setAttribute('open', '')
+      }
+    } else if (dialog.open) {
+      if (typeof dialog.close === 'function') dialog.close('')
+      else dialog.removeAttribute('open')
+    }
+  }, [confirmAction])
   const [newProjectName, setNewProjectName] = useState('')
   const [newProjectDesc, setNewProjectDesc] = useState('')
+  const [assignSelfAsProjectAdmin, setAssignSelfAsProjectAdmin] = useState(false)
   const [onboardingMode, setOnboardingMode] = useState<OnboardingMode>('direct')
   const [initialAdminUserId, setInitialAdminUserId] = useState('')
   const [initialAdminEmail, setInitialAdminEmail] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
+  const [createAdminFieldError, setCreateAdminFieldError] = useState<string | null>(null)
 
   // Project detail management forms
   const [assignExistingUserId, setAssignExistingUserId] = useState('')
@@ -169,28 +223,51 @@ export function PlatformAdminPage() {
       createDialogRef.current?.close()
       setNewProjectName('')
       setNewProjectDesc('')
+      setAssignSelfAsProjectAdmin(false)
+      setOnboardingMode('direct')
       setInitialAdminUserId('')
       setInitialAdminEmail('')
       setCreateError(null)
+      setCreateAdminFieldError(null)
       setSelectedProjectId(res.project.project.id)
       invalidatePlatformQueries(res.project.project.id)
 
       if (res.assignment_mode === 'INVITATION_ISSUED') {
+        const invitedRecipient =
+          res.project.invitations[0]?.invited_email ?? initialAdminEmail
         setFeedbackBanner({
           tone: 'success',
-          text: `Created project "${res.project.project.name}" and issued initial Project Administrator invitation.`,
+          text: 'Project created successfully. The initial Project Administrator invitation has been issued.',
+          detailText: `${invitedRecipient} must complete invitation onboarding before gaining active access to "${res.project.project.name}".`,
+          action: { kind: 'select_project', label: 'View in Project Register' },
         })
         handleDeliveryResult(
-          res.project.invitations[0]?.invited_email ?? initialAdminEmail,
+          invitedRecipient,
           res.invitation_delivery_status,
           res.invitation_delivery_error,
           res.one_time_invitation_url,
         )
-      } else {
+      } else if (res.creator_assigned_as_project_admin) {
         setDeliveryBanner(null)
         setFeedbackBanner({
           tone: 'success',
-          text: `Created project "${res.project.project.name}" with active Project Administrator assigned.`,
+          text: 'Project created successfully. You are now its Project Administrator.',
+          detailText: `"${res.project.project.name}" is active with project-scoped administrator access on your account.`,
+          action: {
+            kind: 'link',
+            label: 'Open Project Workspace',
+            to: `/projects/${res.project.project.id}`,
+          },
+        })
+      } else {
+        const assignedEmail = res.project.project_admins[0]?.user_email
+        setDeliveryBanner(null)
+        setFeedbackBanner({
+          tone: 'success',
+          text: assignedEmail
+            ? `Project "${res.project.project.name}" created successfully. ${assignedEmail} is now its active Project Administrator.`
+            : `Project "${res.project.project.name}" created successfully with active Project Administrator assigned.`,
+          action: { kind: 'select_project', label: 'View in Project Register' },
         })
       }
     },
@@ -259,6 +336,9 @@ export function PlatformAdminPage() {
         text: errorMessage(err, 'Could not revoke invitation.'),
       })
     },
+    onSettled: () => {
+      setConfirmAction(null)
+    },
   })
 
   const archiveProjectMutation = useMutation({
@@ -276,6 +356,9 @@ export function PlatformAdminPage() {
         text: errorMessage(err, 'Could not archive project.'),
       })
     },
+    onSettled: () => {
+      setConfirmAction(null)
+    },
   })
 
   const grantPlatformAdminMutation = useMutation({
@@ -284,7 +367,7 @@ export function PlatformAdminPage() {
       setGrantAdminUserId('')
       setFeedbackBanner({
         tone: 'success',
-        text: `Granted PLATFORM_ADMINISTRATOR to ${res.assignment.user_display_name} (${res.assignment.user_email}).`,
+        text: `Granted Platform Administrator role to ${res.assignment.user_display_name} (${res.assignment.user_email}).`,
       })
       invalidatePlatformQueries()
     },
@@ -301,7 +384,7 @@ export function PlatformAdminPage() {
     onSuccess: (res) => {
       setFeedbackBanner({
         tone: 'success',
-        text: `Revoked PLATFORM_ADMINISTRATOR from ${res.assignment.user_display_name}.`,
+        text: `Revoked Platform Administrator role from ${res.assignment.user_display_name}.`,
       })
       invalidatePlatformQueries()
     },
@@ -310,6 +393,9 @@ export function PlatformAdminPage() {
         tone: 'error',
         text: errorMessage(err, 'Could not revoke Platform Administrator role.'),
       })
+    },
+    onSettled: () => {
+      setConfirmAction(null)
     },
   })
 
@@ -336,30 +422,45 @@ export function PlatformAdminPage() {
 
   function openCreateDialog() {
     setCreateError(null)
+    setCreateAdminFieldError(null)
     setCreateProjectDefaults()
-    createDialogRef.current?.showModal()
+    const dialog = createDialogRef.current
+    if (!dialog) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else dialog.setAttribute('open', '')
   }
 
   function setCreateProjectDefaults() {
     setNewProjectName('')
     setNewProjectDesc('')
+    setAssignSelfAsProjectAdmin(false)
     setOnboardingMode('direct')
-    const firstActive = usersQuery.data?.items[0]
-    setInitialAdminUserId(firstActive?.id ?? '')
+    setInitialAdminUserId('')
     setInitialAdminEmail('')
   }
 
   function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (createProjectMutation.isPending) return
     setCreateError(null)
+    setCreateAdminFieldError(null)
     const trimmedName = newProjectName.trim()
     if (!trimmedName) {
       setCreateError('Project name is required.')
       return
     }
+    if (assignSelfAsProjectAdmin) {
+      createProjectMutation.mutate({
+        name: trimmedName,
+        description: newProjectDesc.trim() || null,
+        assign_creator_as_project_admin: true,
+        send_invitation: false,
+      })
+      return
+    }
     if (onboardingMode === 'direct') {
       if (!initialAdminUserId) {
-        setCreateError('Select an active installation user for initial Project Administrator.')
+        setCreateAdminFieldError('Select an active installation user for initial Project Administrator.')
         return
       }
       createProjectMutation.mutate({
@@ -367,12 +468,13 @@ export function PlatformAdminPage() {
         description: newProjectDesc.trim() || null,
         initial_admin_user_id: initialAdminUserId,
         send_invitation: false,
+        assign_creator_as_project_admin: false,
       })
       return
     }
     const trimmedEmail = initialAdminEmail.trim().toLowerCase()
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setCreateError('Enter a valid email address for the initial Project Administrator invitation.')
+      setCreateAdminFieldError('Enter a valid email address for the initial Project Administrator invitation.')
       return
     }
     createProjectMutation.mutate({
@@ -380,6 +482,7 @@ export function PlatformAdminPage() {
       description: newProjectDesc.trim() || null,
       initial_admin_email: trimmedEmail,
       send_invitation: true,
+      assign_creator_as_project_admin: false,
     })
   }
 
@@ -396,6 +499,27 @@ export function PlatformAdminPage() {
     (u) => u.is_active && !u.is_platform_admin,
   )
 
+  const seenUserIds = new Set<string>()
+  const uniqueActiveUsers = (usersQuery.data?.items ?? []).filter((u) => {
+    if (!u.is_active || seenUserIds.has(u.id)) return false
+    seenUserIds.add(u.id)
+    return true
+  })
+
+  const eligibleForInitialProjectAdmin = uniqueActiveUsers.filter((u) => u.id !== user?.id)
+
+  const assignedProjectAdminIds = new Set(
+    (projectDetailQuery.data?.project_admins ?? []).map((a) => a.user_id),
+  )
+  const pendingInviteEmails = new Set(
+    (projectDetailQuery.data?.invitations ?? [])
+      .filter((inv) => inv.status === 'PENDING')
+      .map((inv) => inv.invited_email.toLowerCase()),
+  )
+  const eligibleForProjectAdmin = uniqueActiveUsers.filter(
+    (u) => !assignedProjectAdminIds.has(u.id),
+  )
+
   return (
     <section aria-labelledby="platform-admin-heading" className="atlas-page flex flex-1 flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
@@ -407,8 +531,9 @@ export function PlatformAdminPage() {
             Platform Administration
           </h1>
           <p className="mt-1 max-w-2xl text-[13.5px] text-graphite-700">
-            Manage installation-wide projects, initial Project Administrator onboarding, Platform
-            Administrator privileges, and immutable system audit history.
+            Manages the InfraPulse installation, governs project provisioning, and administers
+            platform-level operations. Individual project operations are governed through
+            project-scoped memberships.
           </p>
         </div>
 
@@ -419,29 +544,70 @@ export function PlatformAdminPage() {
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-2 border-b border-line-200 pb-3" role="tablist" aria-label="Platform Administration Sections">
+      <div
+        className="flex flex-wrap gap-2 border-b border-line-200 pb-3"
+        role="tablist"
+        aria-label="Platform Administration Sections"
+        onKeyDown={(e) => {
+          const order: PlatformTab[] = ['projects', 'admins', 'audit']
+          const idx = order.indexOf(activeTab)
+          let nextTab: PlatformTab | null = null
+          if (e.key === 'ArrowRight') {
+            nextTab = order[(idx + 1) % order.length]
+          } else if (e.key === 'ArrowLeft') {
+            nextTab = order[(idx - 1 + order.length) % order.length]
+          } else if (e.key === 'Home') {
+            nextTab = 'projects'
+          } else if (e.key === 'End') {
+            nextTab = 'audit'
+          }
+          if (nextTab) {
+            e.preventDefault()
+            setActiveTab(nextTab)
+            tabRefs.current[nextTab]?.focus()
+          }
+        }}
+      >
         <Button
+          ref={(el) => {
+            tabRefs.current.projects = el
+          }}
           type="button"
           role="tab"
+          id="platform-tab-projects"
+          aria-controls="platform-panel-projects"
           aria-selected={activeTab === 'projects'}
+          tabIndex={activeTab === 'projects' ? 0 : -1}
           variant={activeTab === 'projects' ? 'primary' : 'secondary'}
           onClick={() => setActiveTab('projects')}
         >
           Projects &amp; Onboarding
         </Button>
         <Button
+          ref={(el) => {
+            tabRefs.current.admins = el
+          }}
           type="button"
           role="tab"
+          id="platform-tab-admins"
+          aria-controls="platform-panel-admins"
           aria-selected={activeTab === 'admins'}
+          tabIndex={activeTab === 'admins' ? 0 : -1}
           variant={activeTab === 'admins' ? 'primary' : 'secondary'}
           onClick={() => setActiveTab('admins')}
         >
           Platform Administrators
         </Button>
         <Button
+          ref={(el) => {
+            tabRefs.current.audit = el
+          }}
           type="button"
           role="tab"
+          id="platform-tab-audit"
+          aria-controls="platform-panel-audit"
           aria-selected={activeTab === 'audit'}
+          tabIndex={activeTab === 'audit' ? 0 : -1}
           variant={activeTab === 'audit' ? 'primary' : 'secondary'}
           onClick={() => setActiveTab('audit')}
         >
@@ -457,11 +623,41 @@ export function PlatformAdminPage() {
               : 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
           }`}
         >
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-medium">{feedbackBanner.text}</span>
-            <Button type="button" variant="secondary" onClick={() => setFeedbackBanner(null)}>
-              Dismiss
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="font-semibold">{feedbackBanner.text}</p>
+              {feedbackBanner.detailText && (
+                <p className="text-[13px]">{feedbackBanner.detailText}</p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {feedbackBanner.action?.kind === 'link' && (
+                <Link
+                  to={feedbackBanner.action.to}
+                  className="ui-button ui-button--primary ui-button--compact"
+                >
+                  {feedbackBanner.action.label}
+                </Link>
+              )}
+              {feedbackBanner.action?.kind === 'select_project' && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => setActiveTab('projects')}
+                >
+                  {feedbackBanner.action.label}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                onClick={() => setFeedbackBanner(null)}
+              >
+                Dismiss
+              </Button>
+            </div>
           </div>
         </Alert>
       )}
@@ -508,22 +704,24 @@ export function PlatformAdminPage() {
       )}
 
       {activeTab === 'projects' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
+        <div
+          id="platform-panel-projects"
+          role="tabpanel"
+          aria-labelledby="platform-tab-projects"
+          className="grid grid-cols-1 gap-5 xl:grid-cols-12"
+        >
+          <div className="space-y-4 xl:col-span-7">
             <Card className="border border-line-300 bg-drafting-0 p-5">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <div className="min-w-[200px] flex-1">
-                  <label htmlFor="platform-proj-search" className="block text-[12px] font-semibold text-graphite-700">
-                    Search projects
-                  </label>
-                  <Input
-                    id="platform-proj-search"
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="Filter by project name..."
-                    className="mt-1 w-full"
-                  />
-                </div>
+                <SearchField
+                  id="platform-proj-search"
+                  label="Search projects"
+                  value={searchInput}
+                  onChange={setSearchInput}
+                  placeholder="Filter by project name..."
+                  clearLabel="Clear project search"
+                  className="min-w-[200px] flex-1"
+                />
                 <div>
                   <label htmlFor="platform-proj-status" className="block text-[12px] font-semibold text-graphite-700">
                     Status
@@ -535,8 +733,8 @@ export function PlatformAdminPage() {
                     className="mt-1"
                   >
                     <option value="">All statuses</option>
-                    <option value="ACTIVE">ACTIVE</option>
-                    <option value="ARCHIVED">ARCHIVED</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="ARCHIVED">Archived</option>
                   </Select>
                 </div>
               </div>
@@ -552,16 +750,17 @@ export function PlatformAdminPage() {
                   No projects match the current filters.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <Table>
+                <div className="responsive-table-wrapper">
+                  <Table className="responsive-data-table">
+                    <caption className="visually-hidden">Installation projects directory</caption>
                     <thead>
                       <tr>
-                        <th>Project</th>
-                        <th>Status</th>
-                        <th>Admins</th>
-                        <th>Pending Invites</th>
-                        <th>Members</th>
-                        <th>Action</th>
+                        <th scope="col">Project</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" className="text-center">Admins</th>
+                        <th scope="col" className="text-center" title="Pending invitations">Invites</th>
+                        <th scope="col" className="text-center">Members</th>
+                        <th scope="col" className="text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -569,25 +768,32 @@ export function PlatformAdminPage() {
                         const isSelected = proj.id === effectiveProjectId
                         return (
                           <tr key={proj.id} className={isSelected ? 'bg-survey-blue-100/50' : ''}>
-                            <td>
+                            <th scope="row" className="min-w-[160px]">
                               <div className="font-semibold text-graphite-900">{proj.name}</div>
                               {proj.description && (
-                                <div className="text-[12px] text-graphite-500 line-clamp-1">
+                                <div className="text-[12px] font-normal text-graphite-500 line-clamp-1">
                                   {proj.description}
                                 </div>
                               )}
-                            </td>
-                            <td>
+                            </th>
+                            <td data-label="Status">
                               <Badge className={`whitespace-nowrap ${statusBadgeTone(proj.status)}`}>
-                                {proj.status}
+                                {adminStatusLabel(proj.status)}
                               </Badge>
                             </td>
-                            <td className="font-mono text-[12px]">{proj.active_admin_count}</td>
-                            <td className="font-mono text-[12px]">{proj.pending_invitation_count}</td>
-                            <td className="font-mono text-[12px]">{proj.active_member_count}</td>
-                            <td>
+                            <td data-label="Admins" className="text-center font-mono text-[12px]">
+                              {proj.active_admin_count}
+                            </td>
+                            <td data-label="Pending Invites" className="text-center font-mono text-[12px]">
+                              {proj.pending_invitation_count}
+                            </td>
+                            <td data-label="Members" className="text-center font-mono text-[12px]">
+                              {proj.active_member_count}
+                            </td>
+                            <td data-label="Action" className="whitespace-nowrap text-right">
                               <Button
                                 type="button"
+                                size="compact"
                                 variant={isSelected ? 'primary' : 'secondary'}
                                 onClick={() => setSelectedProjectId(proj.id)}
                               >
@@ -604,7 +810,7 @@ export function PlatformAdminPage() {
             </Card>
           </div>
 
-          <div className="space-y-4 lg:col-span-5">
+          <div className="space-y-4 xl:col-span-5">
             <Card className="border border-line-300 bg-drafting-0 p-5">
               {!effectiveProjectId ? (
                 <p className="text-[13px] text-graphite-700">
@@ -625,7 +831,7 @@ export function PlatformAdminPage() {
                           {projectDetailQuery.data.project.name}
                         </h2>
                         <Badge className={`whitespace-nowrap ${statusBadgeTone(projectDetailQuery.data.project.status)}`}>
-                          {projectDetailQuery.data.project.status}
+                          {adminStatusLabel(projectDetailQuery.data.project.status)}
                         </Badge>
                       </div>
                       {projectDetailQuery.data.project.description && (
@@ -643,7 +849,13 @@ export function PlatformAdminPage() {
                         type="button"
                         variant="danger-outline"
                         disabled={archiveProjectMutation.isPending}
-                        onClick={() => archiveProjectMutation.mutate(projectDetailQuery.data!.project.id)}
+                        onClick={() =>
+                          setConfirmAction({
+                            kind: 'archive_project',
+                            projectId: projectDetailQuery.data!.project.id,
+                            projectName: projectDetailQuery.data!.project.name,
+                          })
+                        }
                       >
                         Archive Project
                       </Button>
@@ -667,7 +879,7 @@ export function PlatformAdminPage() {
                               <div className="text-[12px] text-graphite-500">{admin.user_email}</div>
                             </div>
                             <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
-                              PROJECT_ADMINISTRATOR
+                              Project Administrator
                             </Badge>
                           </li>
                         ))}
@@ -692,24 +904,46 @@ export function PlatformAdminPage() {
                           </label>
                           <Select
                             id="assign-existing-pa"
-                            value={assignExistingUserId}
+                            value={
+                              eligibleForProjectAdmin.some((u) => u.id === assignExistingUserId)
+                                ? assignExistingUserId
+                                : ''
+                            }
+                            disabled={eligibleForProjectAdmin.length === 0}
                             onChange={(e) => setAssignExistingUserId(e.target.value)}
                             className="mt-1 w-full"
                           >
-                            <option value="">Select user...</option>
-                            {usersQuery.data?.items.map((u) => (
+                            <option value="">
+                              {eligibleForProjectAdmin.length === 0
+                                ? 'No eligible unassigned users'
+                                : 'Select user...'}
+                            </option>
+                            {eligibleForProjectAdmin.map((u) => (
                               <option key={u.id} value={u.id}>
                                 {u.display_name} ({u.email})
+                                {pendingInviteEmails.has(u.email.toLowerCase())
+                                  ? ' — pending invite'
+                                  : ''}
                               </option>
                             ))}
                           </Select>
+                          {eligibleForProjectAdmin.length === 0 && (
+                            <p className="mt-1 text-[12px] text-graphite-600">
+                              All active installation users are already assigned as Project
+                              Administrators on this project. Send an invitation below to onboard
+                              someone new.
+                            </p>
+                          )}
                         </div>
                         <Button
                           type="submit"
                           variant="secondary"
-                          disabled={!assignExistingUserId || assignProjectAdminMutation.isPending}
+                          disabled={
+                            !eligibleForProjectAdmin.some((u) => u.id === assignExistingUserId) ||
+                            assignProjectAdminMutation.isPending
+                          }
                         >
-                          Assign PA
+                          Assign Administrator
                         </Button>
                       </form>
                     )}
@@ -756,38 +990,43 @@ export function PlatformAdminPage() {
                     )}
 
                     {projectDetailQuery.data.invitations.length > 0 && (
-                      <div className="mt-3 overflow-x-auto">
-                        <Table>
+                      <div className="responsive-table-wrapper mt-3">
+                        <Table className="responsive-data-table">
+                          <caption className="visually-hidden">Project administrator invitations</caption>
                           <thead>
                             <tr>
-                              <th>Email</th>
-                              <th>Status</th>
-                              <th>Expires</th>
-                              <th>Action</th>
+                              <th scope="col">Email</th>
+                              <th scope="col">Status</th>
+                              <th scope="col">Expires</th>
+                              <th scope="col">Action</th>
                             </tr>
                           </thead>
                           <tbody>
                             {projectDetailQuery.data.invitations.map((inv) => (
                               <tr key={inv.id}>
-                                <td className="text-[12px]">{inv.invited_email}</td>
-                                <td>
+                                <th scope="row" className="text-[12px] font-medium text-graphite-900">
+                                  <FormattedEmail email={inv.invited_email} />
+                                </th>
+                                <td data-label="Status">
                                   <Badge className={`whitespace-nowrap ${statusBadgeTone(inv.status)}`}>
-                                    {inv.status}
+                                    {adminStatusLabel(inv.status)}
                                   </Badge>
                                 </td>
-                                <td className="font-mono text-[11px]">
+                                <td data-label="Expires" className="whitespace-nowrap font-mono text-[11px]">
                                   {formatAppDateTime(inv.expires_at)}
                                 </td>
-                                <td>
+                                <td data-label="Action">
                                   {inv.status === 'PENDING' ? (
                                     <Button
                                       type="button"
                                       variant="danger-outline"
                                       disabled={revokeInviteMutation.isPending}
                                       onClick={() =>
-                                        revokeInviteMutation.mutate({
+                                        setConfirmAction({
+                                          kind: 'revoke_invite',
                                           projectId: projectDetailQuery.data!.project.id,
                                           invitationId: inv.id,
+                                          invitedEmail: inv.invited_email,
                                         })
                                       }
                                     >
@@ -812,7 +1051,12 @@ export function PlatformAdminPage() {
       )}
 
       {activeTab === 'admins' && (
-        <Card className="space-y-5 border border-line-300 bg-drafting-0 p-5">
+        <Card
+          id="platform-panel-admins"
+          role="tabpanel"
+          aria-labelledby="platform-tab-admins"
+          className="space-y-5 border border-line-300 bg-drafting-0 p-5"
+        >
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line-300 pb-4">
             <div>
               <h2 className="text-[18px] font-semibold text-graphite-900">
@@ -843,7 +1087,7 @@ export function PlatformAdminPage() {
           >
             <div className="min-w-[240px] flex-1">
               <label htmlFor="grant-platform-admin-select" className="block text-[12px] font-semibold text-graphite-700">
-                Grant PLATFORM_ADMINISTRATOR to active user
+                Grant Platform Administrator role to active user
               </label>
               <Select
                 id="grant-platform-admin-select"
@@ -875,15 +1119,16 @@ export function PlatformAdminPage() {
               {errorMessage(platformAdminsQuery.error, 'Could not load Platform Administrators.')}
             </Alert>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
+            <div className="responsive-table-wrapper">
+              <Table className="responsive-data-table">
+                <caption className="visually-hidden">Platform administrators roster</caption>
                 <thead>
                   <tr>
-                    <th>Operator</th>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th>Assigned</th>
-                    <th>Action</th>
+                    <th scope="col">Operator</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Assigned</th>
+                    <th scope="col">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -892,17 +1137,23 @@ export function PlatformAdminPage() {
                       item.is_active && (platformAdminsQuery.data?.active_count ?? 0) <= 1
                     return (
                       <tr key={item.id}>
-                        <td className="font-semibold text-graphite-900">{item.user_display_name}</td>
-                        <td className="text-[13px]">{item.user_email}</td>
-                        <td>
+                        <th scope="row" className="font-semibold text-graphite-900">
+                          {item.user_display_name}
+                        </th>
+                        <td data-label="Email" className="text-[13px]">
+                          <FormattedEmail email={item.user_email} />
+                        </td>
+                        <td data-label="Status">
                           <Badge
                             className={`whitespace-nowrap ${statusBadgeTone(item.is_active ? 'ACTIVE' : 'REVOKED')}`}
                           >
-                            {item.is_active ? 'ACTIVE' : 'REVOKED'}
+                            {item.is_active ? 'Active' : 'Revoked'}
                           </Badge>
                         </td>
-                        <td className="font-mono text-[12px]">{formatAppDateTime(item.assigned_at)}</td>
-                        <td>
+                        <td data-label="Assigned" className="whitespace-nowrap font-mono text-[12px]">
+                          {formatAppDateTime(item.assigned_at)}
+                        </td>
+                        <td data-label="Action">
                           {item.is_active ? (
                             <Button
                               type="button"
@@ -913,7 +1164,13 @@ export function PlatformAdminPage() {
                                   ? 'At least one active Platform Administrator is required.'
                                   : undefined
                               }
-                              onClick={() => revokePlatformAdminMutation.mutate(item.user_id)}
+                              onClick={() =>
+                                setConfirmAction({
+                                  kind: 'revoke_admin',
+                                  userId: item.user_id,
+                                  userEmail: item.user_email,
+                                })
+                              }
                             >
                               {isLastActive ? 'Last Admin Protected' : 'Revoke'}
                             </Button>
@@ -932,7 +1189,12 @@ export function PlatformAdminPage() {
       )}
 
       {activeTab === 'audit' && (
-        <Card className="space-y-4 border border-line-300 bg-drafting-0 p-5">
+        <Card
+          id="platform-panel-audit"
+          role="tabpanel"
+          aria-labelledby="platform-tab-audit"
+          className="space-y-4 border border-line-300 bg-drafting-0 p-5"
+        >
           <div className="flex flex-wrap items-end gap-3 border-b border-line-300 pb-4">
             <div>
               <label htmlFor="platform-audit-scope" className="block text-[12px] font-semibold text-graphite-700">
@@ -993,7 +1255,7 @@ export function PlatformAdminPage() {
                 <option value="">All actions</option>
                 {auditQuery.data?.available_actions.map((act) => (
                   <option key={act} value={act}>
-                    {act}
+                    {auditActionLabel(act)}
                   </option>
                 ))}
               </Select>
@@ -1008,31 +1270,43 @@ export function PlatformAdminPage() {
             </Alert>
           ) : (
             <>
-              <div className="overflow-x-auto">
-                <Table>
+              <div className="responsive-table-wrapper">
+                <Table className="responsive-data-table">
+                  <caption className="visually-hidden">System audit events</caption>
                   <thead>
                     <tr>
-                      <th>Occurred At (IST)</th>
-                      <th>Actor</th>
-                      <th>Role</th>
-                      <th>Action</th>
-                      <th>Summary</th>
+                      <th scope="col">Occurred At (IST)</th>
+                      <th scope="col">Actor</th>
+                      <th scope="col">Role</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Summary</th>
                     </tr>
                   </thead>
                   <tbody>
                     {auditQuery.data?.items.map((ev) => (
                       <tr key={ev.id}>
-                        <td className="font-mono text-[11px] whitespace-nowrap">
+                        <th scope="row" className="font-mono text-[11px] font-medium whitespace-nowrap">
                           {formatAppDateTime(ev.occurred_at)}
+                        </th>
+                        <td data-label="Actor" className="text-[12px]">
+                          {ev.actor_display_name ||
+                            (ev.actor_user_id ? 'Registered user' : 'Automated system')}
                         </td>
-                        <td className="text-[12px]">{ev.actor_display_name || ev.actor_user_id || 'System'}</td>
-                        <td>
+                        <td data-label="Role">
                           <Badge className="whitespace-nowrap border border-line-200 bg-survey-50 text-graphite-700">
-                            {ev.actor_role_code || 'SYSTEM'}
+                            {ev.actor_role_code
+                              ? roleLabelOrSystem(ev.actor_role_code)
+                              : ev.actor_user_id
+                                ? 'Operator action'
+                                : 'System'}
                           </Badge>
                         </td>
-                        <td className="font-mono text-[11px]">{ev.action}</td>
-                        <td className="text-[12px] text-graphite-700">{ev.summary}</td>
+                        <td data-label="Action" className="whitespace-nowrap text-[12px] font-medium text-graphite-900">
+                          {auditActionLabel(ev.action)}
+                        </td>
+                        <td data-label="Summary" className="text-[12px] text-graphite-700">
+                          {humanizeAuditSummary(ev.summary)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1066,8 +1340,94 @@ export function PlatformAdminPage() {
         </Card>
       )}
 
+      <Dialog
+        ref={confirmDialogRef}
+        aria-labelledby="platform-confirm-dialog-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          if (
+            archiveProjectMutation.isPending ||
+            revokePlatformAdminMutation.isPending ||
+            revokeInviteMutation.isPending
+          ) {
+            return
+          }
+          setConfirmAction(null)
+        }}
+        className="m-auto w-full max-w-md"
+      >
+        {confirmAction && (
+          <div>
+            <h2
+              id="platform-confirm-dialog-title"
+              className="text-[18px] font-semibold text-graphite-900"
+            >
+              {confirmAction.kind === 'archive_project'
+                ? 'Archive Project?'
+                : confirmAction.kind === 'revoke_admin'
+                  ? 'Revoke Platform Administrator?'
+                  : 'Revoke Onboarding Invitation?'}
+            </h2>
+            <p className="mt-2 text-[13.5px] leading-[21px] text-graphite-700">
+              {confirmAction.kind === 'archive_project'
+                ? `Archiving "${confirmAction.projectName}" puts the project in read-only archival state. Archiving succeeds only when no open work packages or confirmed reservations remain.`
+                : confirmAction.kind === 'revoke_admin'
+                  ? `Revoking installation governance access removes Platform Administrator rights from ${confirmAction.userEmail}. Existing project memberships remain intact.`
+                  : `Revoking the single-use invitation for ${confirmAction.invitedEmail} invalidates its link immediately.`}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                autoFocus
+                variant="secondary"
+                disabled={
+                  archiveProjectMutation.isPending ||
+                  revokePlatformAdminMutation.isPending ||
+                  revokeInviteMutation.isPending
+                }
+                onClick={() => setConfirmAction(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={
+                  archiveProjectMutation.isPending ||
+                  revokePlatformAdminMutation.isPending ||
+                  revokeInviteMutation.isPending
+                }
+                onClick={() => {
+                  if (confirmAction.kind === 'archive_project') {
+                    if (archiveProjectMutation.isPending) return
+                    archiveProjectMutation.mutate(confirmAction.projectId)
+                  } else if (confirmAction.kind === 'revoke_admin') {
+                    if (revokePlatformAdminMutation.isPending) return
+                    revokePlatformAdminMutation.mutate(confirmAction.userId)
+                  } else {
+                    if (revokeInviteMutation.isPending) return
+                    revokeInviteMutation.mutate({
+                      projectId: confirmAction.projectId,
+                      invitationId: confirmAction.invitationId,
+                    })
+                  }
+                }}
+              >
+                {archiveProjectMutation.isPending
+                  ? 'Archiving...'
+                  : revokePlatformAdminMutation.isPending || revokeInviteMutation.isPending
+                    ? 'Revoking...'
+                    : confirmAction.kind === 'archive_project'
+                      ? 'Confirm archive'
+                      : 'Confirm revoke'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
       <Dialog ref={createDialogRef} aria-labelledby="create-project-dialog-title">
-        <form onSubmit={handleCreateSubmit} className="space-y-4 p-2">
+        <form onSubmit={handleCreateSubmit} noValidate className="space-y-4 p-2">
           <div className="flex items-start justify-between gap-3 border-b border-line-300 pb-3">
             <div>
               <h2 id="create-project-dialog-title" className="text-[18px] font-semibold text-graphite-900">
@@ -1122,63 +1482,149 @@ export function PlatformAdminPage() {
             />
           </div>
 
-          <fieldset className="space-y-2 rounded-control border border-line-200 bg-survey-50 p-4">
+          <fieldset className="space-y-2.5 rounded-control border border-line-200 bg-survey-50 p-4">
             <legend className="px-1.5 text-[12px] font-semibold text-graphite-900">
-              Initial Project Administrator Onboarding *
+              Initial Project Administrator *
             </legend>
-            <label className="flex items-center gap-2 text-[13px] text-graphite-900">
+            <label
+              htmlFor="create-proj-self-assign"
+              className="flex items-start gap-2.5 rounded-control border border-line-200 bg-drafting-0 p-3 text-[13px] text-graphite-900"
+            >
               <Input
-                type="radio"
-                name="onboardingMode"
-                checked={onboardingMode === 'direct'}
-                onChange={() => setOnboardingMode('direct')}
+                id="create-proj-self-assign"
+                type="checkbox"
+                checked={assignSelfAsProjectAdmin}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  setAssignSelfAsProjectAdmin(checked)
+                  setCreateAdminFieldError(null)
+                  if (checked) {
+                    setOnboardingMode('direct')
+                    setInitialAdminUserId('')
+                    setInitialAdminEmail('')
+                  }
+                }}
               />
-              Assign an existing active installation user immediately
-            </label>
-            <label className="flex items-center gap-2 text-[13px] text-graphite-900">
-              <Input
-                type="radio"
-                name="onboardingMode"
-                checked={onboardingMode === 'invite'}
-                onChange={() => setOnboardingMode('invite')}
-              />
-              Send single-use Project Administrator onboarding invitation by email
+              <span>
+                <span className="font-semibold text-graphite-900">
+                  Also assign me as the initial Project Administrator
+                </span>
+                <span className="mt-0.5 block text-[12px] text-graphite-700">
+                  Select this option to give your current account project-scoped administrator access
+                  immediately after project creation.
+                </span>
+              </span>
             </label>
 
-            {onboardingMode === 'direct' ? (
-              <div className="pt-2">
-                <label htmlFor="create-proj-admin-select" className="block text-[12px] font-semibold text-graphite-700">
-                  Initial Project Administrator
-                </label>
-                <Select
-                  id="create-proj-admin-select"
-                  value={initialAdminUserId}
-                  onChange={(e) => setInitialAdminUserId(e.target.value)}
-                  className="mt-1 w-full"
-                >
-                  <option value="">Select user...</option>
-                  {usersQuery.data?.items.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.display_name} ({u.email})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            ) : (
-              <div className="pt-2">
-                <label htmlFor="create-proj-invite-email" className="block text-[12px] font-semibold text-graphite-700">
-                  Invited Administrator Email
-                </label>
-                <Input
-                  id="create-proj-invite-email"
-                  type="email"
-                  value={initialAdminEmail}
-                  onChange={(e) => setInitialAdminEmail(e.target.value)}
-                  placeholder="project.lead@contractor-group.com"
-                  className="mt-1 w-full"
-                />
-              </div>
+            {assignSelfAsProjectAdmin && (
+              <p className="rounded-control border border-survey-blue-700/30 bg-survey-blue-100/60 px-3 py-2 text-[12.5px] text-survey-blue-700">
+                Assigning your authenticated account (
+                <span className="font-semibold">{user?.display_name ?? user?.email}</span>) as initial
+                Project Administrator. Alternative assignment fields are inactive.
+              </p>
             )}
+
+            <div className={assignSelfAsProjectAdmin ? 'space-y-2 opacity-60' : 'space-y-2'}>
+              <label className="flex items-center gap-2 text-[13px] text-graphite-900">
+                <Input
+                  type="radio"
+                  name="onboardingMode"
+                  checked={onboardingMode === 'direct'}
+                  disabled={assignSelfAsProjectAdmin}
+                  onChange={() => {
+                    setOnboardingMode('direct')
+                    setCreateAdminFieldError(null)
+                  }}
+                />
+                Assign an existing active installation user immediately
+              </label>
+              <label className="flex items-center gap-2 text-[13px] text-graphite-900">
+                <Input
+                  type="radio"
+                  name="onboardingMode"
+                  checked={onboardingMode === 'invite'}
+                  disabled={assignSelfAsProjectAdmin}
+                  onChange={() => {
+                    setOnboardingMode('invite')
+                    setCreateAdminFieldError(null)
+                  }}
+                />
+                Send single-use Project Administrator onboarding invitation by email
+              </label>
+
+              {onboardingMode === 'direct' ? (
+                <div className="pt-2">
+                  <label htmlFor="create-proj-admin-select" className="block text-[12px] font-semibold text-graphite-700">
+                    Initial Project Administrator <span aria-hidden="true">*</span>
+                  </label>
+                  <Select
+                    id="create-proj-admin-select"
+                    required={!assignSelfAsProjectAdmin}
+                    disabled={assignSelfAsProjectAdmin || eligibleForInitialProjectAdmin.length === 0}
+                    value={
+                      eligibleForInitialProjectAdmin.some((u) => u.id === initialAdminUserId)
+                        ? initialAdminUserId
+                        : ''
+                    }
+                    onChange={(e) => {
+                      setInitialAdminUserId(e.target.value)
+                      if (createAdminFieldError) setCreateAdminFieldError(null)
+                    }}
+                    aria-invalid={createAdminFieldError ? 'true' : 'false'}
+                    aria-describedby={createAdminFieldError ? 'create-proj-admin-error' : undefined}
+                    className="mt-1 w-full"
+                  >
+                    <option value="">
+                      {eligibleForInitialProjectAdmin.length === 0
+                        ? 'No other active users available'
+                        : 'Select project administrator...'}
+                    </option>
+                    {eligibleForInitialProjectAdmin.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.display_name} ({u.email})
+                      </option>
+                    ))}
+                  </Select>
+                  {!assignSelfAsProjectAdmin && eligibleForInitialProjectAdmin.length === 0 && (
+                    <p className="mt-1 text-[12px] text-graphite-600">
+                      No other active installation users are available. Check &ldquo;Also assign me
+                      as the initial Project Administrator&rdquo; above or send an invitation by
+                      email.
+                    </p>
+                  )}
+                  {createAdminFieldError && (
+                    <p id="create-proj-admin-error" className="mt-1 text-[12px] text-hazard-crimson-700">
+                      {createAdminFieldError}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="pt-2">
+                  <label htmlFor="create-proj-invite-email" className="block text-[12px] font-semibold text-graphite-700">
+                    Invited Administrator Email <span aria-hidden="true">*</span>
+                  </label>
+                  <Input
+                    id="create-proj-invite-email"
+                    type="email"
+                    disabled={assignSelfAsProjectAdmin}
+                    value={initialAdminEmail}
+                    onChange={(e) => {
+                      setInitialAdminEmail(e.target.value)
+                      if (createAdminFieldError) setCreateAdminFieldError(null)
+                    }}
+                    aria-invalid={createAdminFieldError ? 'true' : 'false'}
+                    aria-describedby={createAdminFieldError ? 'create-proj-invite-error' : undefined}
+                    placeholder="project.lead@contractor-group.com"
+                    className="mt-1 w-full"
+                  />
+                  {createAdminFieldError && (
+                    <p id="create-proj-invite-error" className="mt-1 text-[12px] text-hazard-crimson-700">
+                      {createAdminFieldError}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </fieldset>
 
           <div className="flex justify-end gap-2 pt-2">

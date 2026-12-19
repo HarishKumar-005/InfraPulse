@@ -12,6 +12,7 @@ import {
 import { APP_TIMEZONE, APP_TIMEZONE_LABEL } from '../../config/timezoneConfig'
 import { projectApi } from '../../services/projectApi'
 import { workZoneApi } from '../../services/workZoneApi'
+import { formatZoneModeLabel, roleLabelOrSystem } from '../coordination/statusHelpers'
 import { formatAppDateTime } from '../../utils/dateTime'
 
 const NOOP_GEOMETRY_HANDLER = () => {
@@ -52,16 +53,15 @@ export function MapOverviewPage() {
       <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-graphite-900">Work-Zone Coordination Canvas</h1>
-          <p className="mt-1 text-[12px] leading-[18px] text-graphite-700 tabular-nums-mono">
-            {DEFAULT_MAP_LOCATION_LABEL} · Default Center {DEFAULT_CHENNAI_LAT},{' '}
-            {DEFAULT_CHENNAI_LNG} · {APP_TIMEZONE} ({APP_TIMEZONE_LABEL}) · SRID 4326
+          <p className="mt-1 text-[13px] leading-[20px] text-graphite-700">
+            {DEFAULT_MAP_LOCATION_LABEL} · {APP_TIMEZONE} ({APP_TIMEZONE_LABEL})
           </p>
         </div>
 
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {activeProject && (
-            <Badge className="tabular-nums-mono border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
-              ZONE MODE: {activeProject.zone_mode ?? 'DYNAMIC'}
+            <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
+              {formatZoneModeLabel(activeProject.zone_mode)} mode
             </Badge>
           )}
           {projects.length > 0 && (
@@ -107,7 +107,11 @@ export function MapOverviewPage() {
                 className="ui-button ui-button--primary"
               >
                 <Icon name="map" size={14} />
-                <span>Manage Work Zones</span>
+                <span>
+                  {activeProject.my_role_code === 'PROJECT_ADMINISTRATOR'
+                    ? 'Manage Work Zones'
+                    : 'View Work Zones'}
+                </span>
               </Link>
               <Link
                 to={
@@ -140,9 +144,20 @@ export function MapOverviewPage() {
       {(projectsQuery.isError || zonesQuery.isError) && (
         <Alert
           role="alert"
-          className="mx-4 mt-4 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3.5 py-2.5 text-[13px] text-hazard-crimson-700"
+          className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-3 border border-hazard-crimson-700 bg-hazard-crimson-100 px-3.5 py-2.5 text-[13px] text-hazard-crimson-700"
         >
-          Unable to load project work zones right now. Map navigation remains available below.
+          <span>Unable to load project work zones right now. Map navigation remains available below.</span>
+          <Button
+            type="button"
+            variant="danger-outline"
+            size="compact"
+            onClick={() => {
+              if (projectsQuery.isError) void projectsQuery.refetch()
+              if (zonesQuery.isError) void zonesQuery.refetch()
+            }}
+          >
+            Retry
+          </Button>
         </Alert>
       )}
 
@@ -184,9 +199,17 @@ export function MapOverviewPage() {
                 ? `${activeProject.name} · ${zones.length} work zone${zones.length === 1 ? '' : 's'}`
                 : 'No authorised active project selected'}
             </span>
-            <span className="tabular-nums-mono text-graphite-700">
-              {activeProject ? `ROLE: ${activeProject.my_role_code} · SRID 4326` : 'SRID 4326'}
-            </span>
+            <div className="flex flex-wrap items-center gap-3 text-[12px] text-graphite-700">
+              <span>{activeProject ? roleLabelOrSystem(activeProject.my_role_code) : ''}</span>
+              <details className="relative">
+                <summary className="cursor-pointer font-medium text-graphite-600 hover:text-graphite-900">
+                  Coordinate details
+                </summary>
+                <span className="mt-1 block tabular-nums-mono text-[11px] text-graphite-600">
+                  Center {DEFAULT_CHENNAI_LAT}, {DEFAULT_CHENNAI_LNG} · World Geodetic System (WGS84 / SRID 4326)
+                </span>
+              </details>
+            </div>
           </div>
           <WorkZoneMap
             key={activeProjectId}

@@ -151,7 +151,7 @@ export function ProjectZoneModeControl({
               disabled={isBusy}
               aria-pressed={currentMode === 'DYNAMIC'}
               onClick={() => handleRequestMode('DYNAMIC')}
-              className={`px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+              className={`min-h-11 px-3 py-1.5 text-[12px] font-semibold transition-colors lg:min-h-9 ${
                 currentMode === 'DYNAMIC'
                   ? 'bg-survey-blue-700 text-drafting-0'
                   : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'
@@ -164,7 +164,7 @@ export function ProjectZoneModeControl({
               disabled={isBusy}
               aria-pressed={currentMode === 'STATIC'}
               onClick={() => handleRequestMode('STATIC')}
-              className={`border-l border-line-300 px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+              className={`min-h-11 border-l border-line-300 px-3 py-1.5 text-[12px] font-semibold transition-colors lg:min-h-9 ${
                 currentMode === 'STATIC'
                   ? 'bg-survey-blue-700 text-drafting-0'
                   : 'bg-drafting-0 text-graphite-800 hover:bg-survey-50'

@@ -159,7 +159,7 @@ export function AcceptInvitationPage() {
             <Brand />
           </div>
           <Link
-            to="/projects"
+            to={isAuthenticated ? '/projects' : '/login'}
             className="ui-button ui-button--secondary"
           >
             <span>{isAuthenticated ? 'Go to Projects' : 'Operator Sign In'}</span>
@@ -179,9 +179,12 @@ export function AcceptInvitationPage() {
 
           {acceptedProject ? (
             <div className="space-y-4">
-              <Alert className="border border-approval-pine-700 bg-approval-pine-100 p-3.5 text-approval-pine-700">
+              <Alert
+                role="status"
+                className="border border-survey-blue-700 bg-survey-blue-100 p-3.5 text-survey-blue-700"
+              >
                 Invitation accepted. You are now an active{' '}
-                <code>PROJECT_ADMINISTRATOR</code> on <strong>{acceptedProject.projectName}</strong>.
+                <strong>Project Administrator</strong> on <strong>{acceptedProject.projectName}</strong>.
               </Alert>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -230,14 +233,31 @@ export function AcceptInvitationPage() {
               <CardListSkeleton cards={1} />
             </div>
           ) : previewQuery.isError || !previewQuery.data ? (
-            <Alert
-              role="alert"
-              className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3.5 text-hazard-crimson-700"
-            >
-              {previewQuery.error instanceof ApiError
-                ? previewQuery.error.message
-                : 'This invitation could not be verified or completed with the supplied details.'}
-            </Alert>
+            <div className="space-y-3">
+              <Alert
+                role="alert"
+                className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3.5 text-hazard-crimson-700"
+              >
+                {previewQuery.error instanceof ApiError
+                  ? previewQuery.error.message
+                  : 'This invitation could not be verified or completed with the supplied details.'}
+              </Alert>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setRawToken('')
+                    setManualTokenInput('')
+                  }}
+                >
+                  Try another token
+                </Button>
+                <Link to="/login" className="ui-button ui-button--secondary">
+                  Go to Sign in
+                </Link>
+              </div>
+            </div>
           ) : (
             <div className="space-y-4">
               <div className="space-y-1 rounded-control border border-line-200 bg-survey-50 p-3.5 text-[13px]">
@@ -245,8 +265,8 @@ export function AcceptInvitationPage() {
                   <span className="font-semibold text-graphite-900">
                     Project: {previewQuery.data.project_name}
                   </span>
-                  <Badge className="whitespace-nowrap border border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700">
-                    {previewQuery.data.role_code}
+                  <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
+                    Project Administrator
                   </Badge>
                 </div>
                 <div className="text-graphite-700">
@@ -259,6 +279,7 @@ export function AcceptInvitationPage() {
 
               {formError && (
                 <Alert
+                  id="inv-form-error"
                   role="alert"
                   className="border border-hazard-crimson-700 bg-hazard-crimson-100 p-3 text-hazard-crimson-700"
                 >
@@ -299,9 +320,17 @@ export function AcceptInvitationPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2 border-b border-line-200 pb-3">
+                  <div
+                    role="tablist"
+                    aria-label="Invitation acceptance method"
+                    className="flex flex-wrap gap-2 border-b border-line-200 pb-3"
+                  >
                     <Button
                       type="button"
+                      role="tab"
+                      id="inv-tab-register"
+                      aria-selected={mode === 'register'}
+                      aria-controls="inv-panel-register"
                       variant={mode === 'register' ? 'primary' : 'secondary'}
                       onClick={() => {
                         setMode('register')
@@ -312,6 +341,10 @@ export function AcceptInvitationPage() {
                     </Button>
                     <Button
                       type="button"
+                      role="tab"
+                      id="inv-tab-signin"
+                      aria-selected={mode === 'signin'}
+                      aria-controls="inv-panel-signin"
                       variant={mode === 'signin' ? 'primary' : 'secondary'}
                       onClick={() => {
                         setMode('signin')
@@ -323,7 +356,14 @@ export function AcceptInvitationPage() {
                   </div>
 
                   {mode === 'register' ? (
-                    <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                    <form
+                      id="inv-panel-register"
+                      role="tabpanel"
+                      aria-labelledby="inv-tab-register"
+                      onSubmit={handleRegisterSubmit}
+                      noValidate
+                      className="space-y-3"
+                    >
                       <div>
                         <label
                           htmlFor="inv-locked-email"
@@ -354,6 +394,8 @@ export function AcceptInvitationPage() {
                           maxLength={150}
                           value={displayName}
                           onChange={(e) => setDisplayName(e.target.value)}
+                          aria-invalid={Boolean(formError)}
+                          aria-describedby={formError ? 'inv-form-error' : undefined}
                           placeholder="e.g., Meera Krishnan"
                           className="mt-1 w-full"
                         />
@@ -411,7 +453,14 @@ export function AcceptInvitationPage() {
                       </Button>
                     </form>
                   ) : (
-                    <form onSubmit={handleSignInSubmit} className="space-y-3">
+                    <form
+                      id="inv-panel-signin"
+                      role="tabpanel"
+                      aria-labelledby="inv-tab-signin"
+                      onSubmit={handleSignInSubmit}
+                      noValidate
+                      className="space-y-3"
+                    >
                       <div>
                         <label
                           htmlFor="inv-signin-email"

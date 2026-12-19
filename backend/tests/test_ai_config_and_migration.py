@@ -36,6 +36,8 @@ def test_ai_config_defaults_and_optional_credentials(monkeypatch: pytest.MonkeyP
         "AI_POLICY_VERSION",
         "CLOUDFLARE_ACCOUNT_ID",
         "CLOUDFLARE_API_TOKEN",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
         "VISION_ENABLED",
     ):
         monkeypatch.delenv(key, raising=False)
@@ -45,6 +47,7 @@ def test_ai_config_defaults_and_optional_credentials(monkeypatch: pytest.MonkeyP
     assert settings.VISION_ENABLED is False
     assert settings.AI_PROVIDER == "cloudflare"
     assert settings.AI_MODEL_ID == "@cf/cloudflare/clef-flash"
+    assert settings.GEMINI_MODEL == "gemini-decision-2"
     assert settings.AI_POLICY_VERSION == "2026-12-v2"
     assert settings.AI_CONNECT_TIMEOUT_SECONDS == 5.0
     assert settings.AI_READ_TIMEOUT_SECONDS == 30.0
@@ -52,15 +55,22 @@ def test_ai_config_defaults_and_optional_credentials(monkeypatch: pytest.MonkeyP
     assert settings.AI_MAX_RETRIES == 2
     assert settings.CLOUDFLARE_ACCOUNT_ID is None
     assert settings.CLOUDFLARE_API_TOKEN is None
+    assert settings.GEMINI_API_KEY is None
 
     # Empty strings (as passed by Compose `${VAR:-}`) normalize to None safely.
     blank_settings = Settings(
         _env_file=None,
         CLOUDFLARE_ACCOUNT_ID="   ",
         CLOUDFLARE_API_TOKEN="   ",
+        GEMINI_API_KEY="   ",
     )
     assert blank_settings.CLOUDFLARE_ACCOUNT_ID is None
     assert blank_settings.CLOUDFLARE_API_TOKEN is None
+    assert blank_settings.GEMINI_API_KEY is None
+
+    # Unsupported provider name fails validation explicitly.
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, AI_PROVIDER="unsupported_vendor")  # type: ignore[arg-type]
 
 
 def test_cloudflare_env_loading_and_secret_redaction(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,6 +114,29 @@ def test_ai_enabled_requires_non_placeholder_cloudflare_credentials() -> None:
     assert secret_placeholder not in str(placeholder_exc.value)
     assert "your_account_id" not in str(placeholder_exc.value)
 
+    # Populating GEMINI_API_KEY never implicitly turns AI inspection on.
+    disabled_with_gemini = Settings(
+        _env_file=None,
+        GEMINI_API_KEY="AIzaSySampleDisabledKey12345",
+    )
+    assert disabled_with_gemini.AI_INSPECTION_ENABLED is False
+    assert disabled_with_gemini.VISION_ENABLED is False
+    assert disabled_with_gemini.AI_PROVIDER == "cloudflare"
+    assert "AIzaSySampleDisabledKey12345" not in repr(disabled_with_gemini)
+
+    with pytest.raises(ValidationError) as gem_missing:
+        Settings(_env_file=None, AI_INSPECTION_ENABLED=True, AI_PROVIDER="gemini")
+    assert "GEMINI_API_KEY" in str(gem_missing.value)
+
+    with pytest.raises(ValidationError) as gem_placeholder:
+        Settings(
+            _env_file=None,
+            AI_INSPECTION_ENABLED=True,
+            AI_PROVIDER="gemini",
+            GEMINI_API_KEY="your_gemini_key",
+        )
+    assert "your_gemini_key" not in str(gem_placeholder.value)
+
 
 def test_app_startup_lifespan_http_client_and_health_privacy() -> None:
     settings = Settings(
@@ -137,9 +170,12 @@ def test_docker_compose_forwards_cloudflare_to_backend_only() -> None:
     assert backend_env["AI_MODEL_ID"] == "${AI_MODEL_ID:-@cf/cloudflare/clef-flash}"
     assert backend_env["CLOUDFLARE_ACCOUNT_ID"] == "${CLOUDFLARE_ACCOUNT_ID:-}"
     assert backend_env["CLOUDFLARE_API_TOKEN"] == "${CLOUDFLARE_API_TOKEN:-}"
+    assert backend_env["GEMINI_API_KEY"] == "${GEMINI_API_KEY:-}"
+    assert backend_env["GEMINI_MODEL"] == "${GEMINI_MODEL:-gemini-decision-2}"
 
     for key in frontend_env:
         assert "CLOUDFLARE" not in key.upper()
+        assert "GEMINI" not in key.upper()
         assert not key.upper().startswith("AI_")
 
 
@@ -150,6 +186,9 @@ def test_env_example_declares_required_keys_without_secrets() -> None:
     assert "AI_MODEL_ID=@cf/cloudflare/clef-flash" in env_example
     assert "CLOUDFLARE_ACCOUNT_ID=" in env_example
     assert "CLOUDFLARE_API_TOKEN=" in env_example
+    assert "GEMINI_API_KEY=" in env_example
+    assert "GEMINI_MODEL=gemini-decision-2" in env_example
+    assert "GEMINI_DECISIONS_API" not in env_example
 
 
 def test_ai_findings_orm_preserves_legacy_and_adds_normalized_columns() -> None:
@@ -235,7 +274,7 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     alembic_cfg = Config(str(_REPO_ROOT / "backend" / "alembic.ini"))
     script_dir = ScriptDirectory.from_config(alembic_cfg)
     heads = script_dir.get_heads()
-    assert heads == ["c52b2853da27"]
+    assert heads == ["4434a4cb32d8"]
 
     rev_013 = script_dir.get_revision("af4297707628")
     assert rev_013 is not None
@@ -248,6 +287,14 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     rev_dual = script_dir.get_revision("c52b2853da27")
     assert rev_dual is not None
     assert rev_dual.down_revision == "d707e4385b03"
+
+    rev_refresh = script_dir.get_revision("51a6456075ac")
+    assert rev_refresh is not None
+    assert rev_refresh.down_revision == "c52b2853da27"
+
+    rev_grant = script_dir.get_revision("4434a4cb32d8")
+    assert rev_grant is not None
+    assert rev_grant.down_revision == "51a6456075ac"
 
     upgrade_src = inspect.getsource(ai_migration.upgrade)
     downgrade_src = inspect.getsource(ai_migration.downgrade)

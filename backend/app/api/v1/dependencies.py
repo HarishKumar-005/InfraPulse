@@ -38,6 +38,7 @@ from app.services.invitation_service import InvitationService
 from app.services.membership_service import MembershipService
 from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
+from app.services.refresh_session_service import RefreshSessionService
 from app.services.static_zone_service import StaticZoneService
 from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
@@ -63,6 +64,11 @@ def get_db_session() -> Generator[Session]:
 def get_auth_service() -> AuthService:
     """Provide AuthService instance."""
     return AuthService()
+
+
+def get_refresh_session_service() -> RefreshSessionService:
+    """Provide RefreshSessionService instance."""
+    return RefreshSessionService()
 
 
 def get_authorization_service() -> AuthorizationService:
@@ -128,6 +134,11 @@ def get_http_client(request: Request) -> httpx.AsyncClient | None:
     """Provide the FastAPI lifespan shared asynchronous HTTP client when initialized."""
     client = getattr(request.app.state, "http_client", None)
     return client if isinstance(client, httpx.AsyncClient) else None
+
+
+def get_gemini_client(request: Request) -> object | None:
+    """Provide the FastAPI lifespan shared Google GenAI SDK client when initialized."""
+    return getattr(request.app.state, "gemini_client", None)
 
 
 def get_vision_provider_override() -> VisionProvider | None:

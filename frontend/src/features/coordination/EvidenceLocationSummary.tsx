@@ -1,23 +1,19 @@
 import { Badge, Button } from '../../components/ui/Primitives'
-import type { LocationProvenance, LocationStatus } from '../../types/evidenceCapture'
+import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
+import type { LocationStatus } from '../../types/evidenceCapture'
 import type {
   EvidenceGeofenceCheckRead,
   EvidenceLocationRead,
   GeofenceStatus,
 } from '../../types/workPackage'
 import { POOR_ACCURACY_THRESHOLD_M } from '../../utils/deviceMedia'
-import { formatAppDateTime } from './statusHelpers'
-
-function provenanceText(provenance: LocationProvenance): string {
-  switch (provenance) {
-    case 'CAPTURE_TIME_DEVICE_FIX':
-      return 'Capture-time device fix (in-app camera)'
-    case 'SUBMISSION_TIME_DEVICE_FIX':
-      return 'Submission-time device fix (existing photo — capture location not established)'
-    case 'NONE':
-      return 'No device location recorded'
-  }
-}
+import {
+  captureMethodLabel,
+  evidenceLocationStatusLabel,
+  formatAppDateTime,
+  formatGeofencePlainLabel,
+  locationProvenanceLabel,
+} from './statusHelpers'
 
 function statusBadgeClasses(status: LocationStatus): string {
   if (status === 'ACQUIRED') {
@@ -85,41 +81,54 @@ export function EvidenceLocationSummary({
     return (
       <div className="mt-1 flex flex-col gap-1">
         {location && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-graphite-700">
-            <Badge
-              className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold ${statusBadgeClasses(location.location_status)}`}
-            >
-              {location.location_status}
-            </Badge>
-            <span className="font-medium text-graphite-900">
-              {provenanceText(location.location_provenance)}
+          <div className="flex flex-col gap-1 text-[12px] text-graphite-700">
+            <span className="font-medium text-graphite-800">
+              {hasCoords
+                ? 'Device location attached (self-reported)'
+                : location.location_status === 'PERMISSION_DENIED' ||
+                    location.location_status === 'PERMISSION_UNAVAILABLE'
+                  ? 'Location permission unavailable'
+                  : 'No location attached'}
             </span>
             {hasCoords && (
-              <span className="tabular-nums-mono">
-                · {location.latitude?.toFixed(6)}, {location.longitude?.toFixed(6)}
-                {location.accuracy_m !== null ? ` (±${location.accuracy_m} m)` : ''}
-              </span>
+              <details className="text-[11.5px] text-graphite-600">
+                <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
+                  Technical location details
+                </summary>
+                <p className="mt-1 tabular-nums-mono text-graphite-800">
+                  {location.latitude?.toFixed(6)}, {location.longitude?.toFixed(6)}
+                  {location.accuracy_m !== null ? ` (±${location.accuracy_m} m)` : ''} ·{' '}
+                  {location.location_status}
+                </p>
+              </details>
             )}
-            <span className="tabular-nums-mono text-survey-blue-700">· Saved</span>
           </div>
         )}
         {geofence && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-graphite-700">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-graphite-700">
             <Badge
-              className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
+              data-geofence-status={geofence.geofence_status}
+              title={geofence.geofence_status}
+              className={`rounded-badge border px-1.5 py-0.5 text-[11.5px] font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
             >
-              Geofence: {geofence.geofence_status}
+              {formatGeofencePlainLabel(geofence.geofence_status)}
             </Badge>
-            {geofence.distance_to_boundary_m !== null &&
-              geofence.distance_to_boundary_m !== undefined && (
-                <span className="tabular-nums-mono">
-                  Boundary distance: {geofence.distance_to_boundary_m.toFixed(1)} m
-                </span>
-              )}
             {geofence.is_stale && (
-              <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 tabular-nums-mono text-[10.5px] font-semibold text-fault-rust-700">
-                STALE ZONE GEOMETRY
+              <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-[11px] font-semibold text-fault-rust-700">
+                Zone boundary updated — recheck suggested
               </Badge>
+            )}
+            {onReEvaluateGeofence && (
+              <Button
+                type="button"
+                size="compact"
+                variant="secondary"
+                className="min-h-11 lg:min-h-8"
+                disabled={isReEvaluatingGeofence}
+                onClick={onReEvaluateGeofence}
+              >
+                {isReEvaluatingGeofence ? 'Re-evaluating...' : 'Re-evaluate'}
+              </Button>
             )}
           </div>
         )}
@@ -137,18 +146,19 @@ export function EvidenceLocationSummary({
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge
-                className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold ${statusBadgeClasses(location.location_status)}`}
+                className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadgeClasses(location.location_status)}`}
               >
-                {location.location_status}
+                {evidenceLocationStatusLabel(location.location_status)}
               </Badge>
-              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[11px] font-semibold text-graphite-700">
                 Location metadata saved
               </Badge>
             </div>
           </div>
 
           <p className="mt-1 text-[11.5px] text-graphite-700">
-            {provenanceText(location.location_provenance)} · {location.capture_method}
+            {locationProvenanceLabel(location.location_provenance)} ·{' '}
+            {captureMethodLabel(location.capture_method)}
           </p>
 
           <dl className="mt-1.5 grid grid-cols-1 gap-x-3 gap-y-1 rounded-control border border-line-200 bg-survey-50 p-2 sm:grid-cols-2">
@@ -214,6 +224,13 @@ export function EvidenceLocationSummary({
             Browser location is self-reported metadata stored separately from EXIF-stripped image
             bytes; not cryptographic proof of physical presence.
           </p>
+          <TechnicalDetails label="Technical location details" className="mt-1.5">
+            <p className="tabular-nums-mono text-[11px] text-graphite-700">
+              Status: <span>{location.location_status}</span> · Method:{' '}
+              <span>{location.capture_method}</span> · Provenance:{' '}
+              <span>{location.location_provenance}</span>
+            </p>
+          </TechnicalDetails>
         </div>
       ) : (
         <p className="mt-1 text-[11.5px] text-graphite-500">
@@ -225,17 +242,17 @@ export function EvidenceLocationSummary({
         <div className="rounded-control border border-line-200 bg-drafting-0 p-2 text-[12px]">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <span className="font-semibold text-graphite-900">
-              PostGIS Geofence Verification (Advisory)
+              Geofence Check (Advisory)
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge
-                className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
+                className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
               >
-                {geofence.geofence_status}
+                {formatGeofencePlainLabel(geofence.geofence_status)}
               </Badge>
               {geofence.is_stale && (
-                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-fault-rust-700">
-                  STALE
+                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-[11px] font-semibold text-fault-rust-700">
+                  Outdated check
                 </Badge>
               )}
             </div>
@@ -296,6 +313,18 @@ export function EvidenceLocationSummary({
             threshold ±{geofence.max_accuracy_threshold_m} m). Does not decide QA acceptance or
             prove physical presence.
           </p>
+          <TechnicalDetails label="Technical geofence details" className="mt-1.5">
+            <p className="tabular-nums-mono text-[11px] text-graphite-700">
+              Code: <span>{geofence.geofence_status}</span>
+              {geofence.is_stale ? (
+                <>
+                  {' '}
+                  · State: <span>STALE</span>
+                </>
+              ) : null}{' '}
+              · Trigger: <span>{geofence.trigger_source}</span>
+            </p>
+          </TechnicalDetails>
         </div>
       )}
     </div>

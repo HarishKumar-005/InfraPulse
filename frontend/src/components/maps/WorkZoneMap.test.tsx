@@ -51,7 +51,7 @@ describe('Leaflet group lifecycle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Simulate tile error' }))
     expect(screen.getByText('Basemap unavailable.')).toBeInTheDocument()
     expect(state.groups.filter(group => group.attached && group.layers.length === 1)).toHaveLength(1)
-    expect(screen.getByText('Zone A · ACTIVE')).toBeInTheDocument()
+    expect(screen.getByText('Zone A · Active')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry basemap' }))
     expect(screen.getByRole('button', { name: 'Simulate tile error' })).toBeInTheDocument()
     unmount()

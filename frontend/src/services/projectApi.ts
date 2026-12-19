@@ -1,8 +1,10 @@
 import { apiRequest } from './apiClient'
+import { fetchAllPaginated, type PaginatedCollection } from '../utils/pagination'
 import type {
   ProjectDetailResponse,
   ProjectListResponse,
   ProjectStatus,
+  ProjectSummary,
   ProjectUpdateRequest,
   ProjectZoneMode,
   ZoneModeSwitchRequest,
@@ -32,6 +34,18 @@ export const projectApi = {
     return apiRequest<ProjectListResponse>(`/projects${qs ? `?${qs}` : ''}`, {
       method: 'GET',
     })
+  },
+
+  listAll(
+    params: Omit<ListProjectsParams, 'limit' | 'offset'> = {},
+  ): Promise<PaginatedCollection<ProjectSummary>> {
+    return fetchAllPaginated(({ limit, offset }) =>
+      projectApi.list({
+        ...params,
+        limit,
+        ...(offset !== undefined ? { offset } : {}),
+      }),
+    )
   },
 
   get(projectId: string): Promise<ProjectDetailResponse> {

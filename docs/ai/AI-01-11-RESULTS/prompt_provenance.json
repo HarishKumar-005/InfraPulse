@@ -1,0 +1,39 @@
+{
+  "policy_version": "2026-12-v2",
+  "criteria_catalog_path": "backend/app/ai/domain/criteria.py",
+  "criteria_catalog_file_sha256": "a623b2b1ce0484998a8072cf944826f011dabab94f94bbf2799b4504fce52950",
+  "criteria_catalog_canonical_sha256": "80a0b362127bdf595c413d47001cabd3bd7f96f5344befc508321255f446e034",
+  "evaluation_script_path": "backend/scripts/ai_01_11_dual_provider_evaluation.py",
+  "evaluation_script_sha256": "b1bebe978ed37b04f96e0cfd8dd774c0b8c5540d01e3ebfe8c755501ad88c191",
+  "outcome_criteria_descriptions": {
+    "VISIBLY_SATISFIED": "The required visual condition is sufficiently observable in the photo(s) and appears visibly satisfied without apparent defects.",
+    "VISIBLE_ISSUE": "A specific, identifiable visible condition in the photo(s) conflicts with the criterion (defect, missing required visible element, unfinished stage, or clear hazard).",
+    "INCONCLUSIVE": "Relevant visual information for the criterion is visible in the photo(s), but visual ambiguity prevents reliably determining whether the criterion is satisfied.",
+    "INSUFFICIENT_EVIDENCE": "Required visual detail is missing, obstructed, backfilled/concealed, poorly framed, blurry, or out of frame, making photographic verification unsuitable."
+  },
+  "providers": {
+    "google_gemini": {
+      "model_id": "gemini-decision-2",
+      "prompt_version": "gemini-decision-prompt-v2",
+      "prompt_sha256": "c9352a70d55bc606156b46febf7daa6b6071bb63f8ff65c2709b3200be31749c",
+      "source_template_sha256": "2974ad447b92ba46483bc628c153ed0c63c9aecb6a548f211d881e8db5a661cb",
+      "rendered_catalog_sha256": "a982b22dc7835b754771a705307182fabc013b8f51264ea019be3259b963e73d",
+      "storage_mechanism": "Dynamically assembled Python templates + _OUTCOME_CRITERIA_DESCRIPTIONS + DEFAULT_CRITERION_CATALOG",
+      "source_locations": [
+        "backend/app/ai/providers/gemini_decision.py#L382-L408",
+        "backend/app/ai/providers/gemini_decision.py#L410-L558"
+      ]
+    },
+    "cloudflare_workers_ai": {
+      "model_id": "@cf/cloudflare/clef-flash",
+      "prompt_version": "clef-prompt-v2",
+      "prompt_sha256": "facbbb1fa100f3003f1aedfc0dc0cbc99105bd82bf81a8acd03b8e014e310994",
+      "source_template_sha256": "3c2a084ac366e77f0d986a6702d9ffca1a755bc4add18442a9069251dff44c5d",
+      "rendered_catalog_sha256": "5f519c649105a6f80bb3e8945bd48723944220f70c50c3d74ccea8e51031c3c8",
+      "storage_mechanism": "Dynamically assembled Python templates + _OUTCOME_CRITERIA_DESCRIPTIONS + DEFAULT_CRITERION_CATALOG",
+      "source_locations": [
+        "backend/app/ai/providers/cloudflare_clef.py#L342-L506"
+      ]
+    }
+  }
+}

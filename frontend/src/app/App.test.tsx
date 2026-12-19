@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { authApi } from '../services/authApi'
+import { ApiError } from '../services/apiClient'
 import { projectApi } from '../services/projectApi'
 import { workZoneApi } from '../services/workZoneApi'
 import { AuthProvider } from '../features/auth/AuthContext'
@@ -27,7 +28,10 @@ describe('InfraPulse Phase 1 / Week 1 / Day 4 Routing & Auth Guard', () => {
     vi.restoreAllMocks()
   })
 
-  it('redirects unauthenticated visitors from protected routes to the login page', () => {
+  it('redirects unauthenticated visitors from protected routes to the login page after refresh check', async () => {
+    vi.spyOn(authApi, 'refresh').mockRejectedValue(
+      new ApiError(401, 'AUTH_REFRESH_MISSING', 'Session refresh cookie is missing.'),
+    )
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
@@ -42,14 +46,18 @@ describe('InfraPulse Phase 1 / Week 1 / Day 4 Routing & Auth Guard', () => {
       </QueryClientProvider>,
     )
 
+    expect(screen.getByRole('status', { name: /restoring session/i })).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: /sign in to infrapulse/i }),
+      await screen.findByRole('heading', { name: /sign in to infrapulse/i }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /register|sign up/i })).not.toBeInTheDocument()
   })
 
-  it('renders the interactive WorkZoneMap on / centered for Chennai and loads project zones', async () => {
+  it('renders the role-aware My Workspace on / and preserves /work-zone-map overview canvas', async () => {
     const user = userEvent.setup()
+    vi.spyOn(authApi, 'refresh').mockRejectedValue(
+      new ApiError(401, 'AUTH_REFRESH_MISSING', 'Session refresh cookie is missing.'),
+    )
     vi.spyOn(authApi, 'login').mockResolvedValue({
       access_token: 'jwt-map-overview',
       token_type: 'bearer',
@@ -127,11 +135,18 @@ describe('InfraPulse Phase 1 / Week 1 / Day 4 Routing & Auth Guard', () => {
       </QueryClientProvider>,
     )
 
-    await user.type(screen.getByLabelText(/email address/i), 'admin@infrapulse.example.com')
+    await user.type(await screen.findByLabelText(/email address/i), 'admin@infrapulse.example.com')
     await user.type(screen.getByLabelText(/^password/i), 'AdminPassword!123')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 
-    expect(await screen.findByText(/Chennai, Tamil Nadu, India · Default Center 13.0827, 80.2707/i)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /project overview/i }),
+    ).toBeInTheDocument()
+
+    // Navigate to preserved Work-Zone Map destination
+    await user.click(screen.getByRole('link', { name: /work-zone map/i }))
+    expect(await screen.findByText(/Chennai, Tamil Nadu, India · Asia\/Kolkata \(IST\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/Center 13\.0827, 80\.2707/i)).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getByTestId('mock-overview-map')).toHaveAttribute('data-zone-count', '1')
     })

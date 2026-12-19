@@ -13,12 +13,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from collections import defaultdict
 from typing import Any
 
 import httpx
 from fastapi import status
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.domain.criteria import (
     DEFAULT_CRITERION_CATALOG,
@@ -61,7 +62,10 @@ from app.ai.providers.errors import (
     VisionTimeoutError,
     sanitize_provider_error_message,
 )
-from app.ai.providers.factory import build_vision_provider
+from app.ai.providers.factory import (
+    build_vision_provider,
+    resolve_active_ai_provider_metadata,
+)
 from app.api.v1.error_handlers import AppError
 from app.core.config import Settings
 from app.core.permissions import Permission, ProjectAuthContext
@@ -71,11 +75,14 @@ from app.repositories.ai_finding_repository import AIFindingRepository
 from app.repositories.audit_repository import AuditRepository
 from app.repositories.evidence_repository import EvidenceRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.work_package_repository import WorkPackageRepository
 from app.schemas.ai_inspection import (
     AIFindingRead,
     AIScreeningExecutionResponse,
     AIScreeningHistoryResponse,
     InspectionCriterionSpecRead,
+    WorkPackageAIScreeningResponse,
+    WorkPackageEvidenceAISummaryItem,
 )
 from app.services.authorization_service import AuthorizationService
 from app.storage.seaweedfs_s3 import EvidenceObjectStorage
@@ -127,6 +134,7 @@ class AIInspectionService:
         evidence_repo: EvidenceRepository | None = None,
         ai_finding_repo: AIFindingRepository | None = None,
         project_repo: ProjectRepository | None = None,
+        work_package_repo: WorkPackageRepository | None = None,
         audit_repo: AuditRepository | None = None,
         authz_service: AuthorizationService | None = None,
         preparer: EvidenceInspectionPreparer | None = None,
@@ -137,6 +145,7 @@ class AIInspectionService:
         self._evidence_repo = evidence_repo or EvidenceRepository()
         self._ai_finding_repo = ai_finding_repo or AIFindingRepository()
         self._project_repo = project_repo or ProjectRepository()
+        self._work_package_repo = work_package_repo or WorkPackageRepository()
         self._audit_repo = audit_repo or AuditRepository()
         self._authz_service = authz_service or AuthorizationService()
         self._preparer = preparer or EvidenceInspectionPreparer(
@@ -221,11 +230,16 @@ class AIInspectionService:
         settings: Settings,
         *,
         http_client: httpx.AsyncClient | None,
+        gemini_client: Any | None = None,
     ) -> VisionProvider:
         if self._provider_override is not None:
             return self._provider_override
         try:
-            return build_vision_provider(settings, http_client=http_client)
+            return build_vision_provider(
+                settings,
+                http_client=http_client,
+                gemini_client=gemini_client,
+            )
         except VisionProviderError as exc:
             app_code, safe_msg, http_status = _map_provider_error(exc)
             raise AppError(
@@ -233,6 +247,16 @@ class AIInspectionService:
                 message=safe_msg,
                 status_code=http_status,
             ) from exc
+
+    def _resolve_active_provider_metadata(
+        self,
+        settings: Settings | None,
+    ) -> tuple[str | None, str | None]:
+        if self._provider_override is not None:
+            return self._provider_override.provider_id, self._provider_override.model_id
+        if settings is None:
+            return None, None
+        return resolve_active_ai_provider_metadata(settings)
 
     def _create_pending_execution(
         self,
@@ -244,6 +268,9 @@ class AIInspectionService:
         settings: Settings,
         correlation_id: uuid.UUID,
         http_request_id: str | None,
+        skip_if_already_completed: bool = False,
+        idempotency_key: str | None = None,
+        trigger_source: str = "MANUAL_OPERATOR",
     ) -> tuple[
         uuid.UUID,
         uuid.UUID,
@@ -254,6 +281,7 @@ class AIInspectionService:
         str,
         bool,
         list[InspectionCriterionSpecRead],
+        AIFinding | None,
     ]:
         project = self._project_repo.get_by_id(session, auth.project_id, for_share=True)
         if project is None:
@@ -295,6 +323,7 @@ class AIInspectionService:
                 status_code=status.HTTP_409_CONFLICT,
             )
 
+        act_code, req_code, catalog_supported, criteria_specs = self._resolve_criteria_specs(ev)
         seq = self._ai_finding_repo.allocate_next_evaluation_sequence(
             session,
             evidence_id=ev.id,
@@ -305,6 +334,85 @@ class AIInspectionService:
             if isinstance(raw_prompt_ver, str) and raw_prompt_ver.strip()
             else None
         )
+        idem_req_id = (
+            f"idem:{idempotency_key.strip()[:64]}"
+            if idempotency_key and idempotency_key.strip()
+            else None
+        )
+        if idem_req_id is not None and hasattr(self._ai_finding_repo, "find_by_request_id"):
+            existing_idem = self._ai_finding_repo.find_by_request_id(
+                session,
+                evidence_id=ev.id,
+                request_id=idem_req_id,
+            )
+            if existing_idem is not None and existing_idem.status in (
+                AIExecutionStatus.PENDING.value,
+                AIExecutionStatus.COMPLETED.value,
+            ):
+                session.rollback()
+                return (
+                    existing_idem.id,
+                    wp.id,
+                    wp.project_id,
+                    int(existing_idem.evaluation_sequence or seq),
+                    ev.sha256,
+                    act_code,
+                    req_code,
+                    catalog_supported,
+                    criteria_specs,
+                    existing_idem,
+                )
+
+        if hasattr(self._ai_finding_repo, "find_active_pending_for_evidence"):
+            active_pending = self._ai_finding_repo.find_active_pending_for_evidence(
+                session,
+                evidence_id=ev.id,
+                provider_id=provider.provider_id,
+                model_name=provider.model_id,
+                evidence_sha256=ev.sha256,
+            )
+            if active_pending is not None:
+                session.rollback()
+                return (
+                    active_pending.id,
+                    wp.id,
+                    wp.project_id,
+                    int(active_pending.evaluation_sequence or seq),
+                    ev.sha256,
+                    act_code,
+                    req_code,
+                    catalog_supported,
+                    criteria_specs,
+                    active_pending,
+                )
+
+        if skip_if_already_completed and hasattr(
+            self._ai_finding_repo, "find_latest_matching_completed"
+        ):
+            existing_done = self._ai_finding_repo.find_latest_matching_completed(
+                session,
+                evidence_id=ev.id,
+                provider_id=provider.provider_id,
+                model_name=provider.model_id,
+                policy_version=settings.AI_POLICY_VERSION,
+                prompt_version=prompt_version,
+                evidence_sha256=ev.sha256,
+            )
+            if existing_done is not None:
+                session.rollback()
+                return (
+                    existing_done.id,
+                    wp.id,
+                    wp.project_id,
+                    int(existing_done.evaluation_sequence or seq),
+                    ev.sha256,
+                    act_code,
+                    req_code,
+                    catalog_supported,
+                    criteria_specs,
+                    existing_done,
+                )
+
         started_at = utc_now()
         finding = self._ai_finding_repo.create_pending_finding(
             session,
@@ -315,7 +423,7 @@ class AIInspectionService:
             policy_version=settings.AI_POLICY_VERSION,
             prompt_version=prompt_version,
             evaluation_sequence=seq,
-            request_id=str(correlation_id),
+            request_id=idem_req_id or str(correlation_id),
             evidence_sha256=ev.sha256,
             started_at=started_at,
         )
@@ -336,12 +444,12 @@ class AIInspectionService:
                 "correlation_id": str(correlation_id),
                 "provider_id": provider.provider_id,
                 "model_name": provider.model_id,
+                "trigger_source": trigger_source,
                 "status": AIExecutionStatus.PENDING.value,
                 "is_advisory": True,
             },
         )
         session.commit()
-        act_code, req_code, catalog_supported, criteria_specs = self._resolve_criteria_specs(ev)
         return (
             finding.id,
             wp.id,
@@ -352,6 +460,7 @@ class AIInspectionService:
             req_code,
             catalog_supported,
             criteria_specs,
+            None,
         )
 
     def _prepare_evidence_bundle(
@@ -451,12 +560,15 @@ class AIInspectionService:
         session.commit()
         return AIScreeningExecutionResponse(
             ai_inspection_enabled=ai_inspection_enabled,
+            active_provider_id=provider.provider_id,
+            active_model_name=provider.model_id,
             activity_code=activity_code,
             requirement_code=requirement_code,
             criterion_catalog_supported=criterion_catalog_supported,
             criteria_specs=criteria_specs,
             evidence_id=evidence_id,
             work_package_id=work_package_id,
+            execution_reused=False,
             finding=self._to_finding_dto(finding),
         )
 
@@ -526,9 +638,14 @@ class AIInspectionService:
         evidence_id: uuid.UUID,
         settings: Settings,
         http_client: httpx.AsyncClient | None = None,
+        gemini_client: Any | None = None,
         http_request_id: str | None = None,
+        skip_if_already_completed: bool = False,
+        idempotency_key: str | None = None,
+        trigger_source: str = "MANUAL_OPERATOR",
+        allow_submission_auto_trigger: bool = False,
     ) -> AIScreeningExecutionResponse:
-        """Execute an explicit advisory AI screening request with two-phase persistence."""
+        """Execute an authorized advisory AI screening request with two-phase persistence."""
         if not settings.AI_INSPECTION_ENABLED:
             raise AppError(
                 code="AI_INSPECTION_DISABLED",
@@ -536,8 +653,9 @@ class AIInspectionService:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        if Permission.AI_SCREENING_RUN not in auth.permissions or (
-            Permission.EVIDENCE_READ not in auth.permissions
+        has_manual_perm = Permission.AI_SCREENING_RUN in auth.permissions
+        if Permission.EVIDENCE_READ not in auth.permissions or (
+            not has_manual_perm and not allow_submission_auto_trigger
         ):
             raise AppError(
                 code="PERMISSION_DENIED",
@@ -545,7 +663,11 @@ class AIInspectionService:
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
-        provider = self._resolve_provider(settings, http_client=http_client)
+        provider = self._resolve_provider(
+            settings,
+            http_client=http_client,
+            gemini_client=gemini_client,
+        )
         correlation_id = uuid.uuid4()
 
         (
@@ -558,6 +680,7 @@ class AIInspectionService:
             req_code,
             catalog_supported,
             criteria_specs,
+            reused_row,
         ) = await run_in_threadpool(
             self._create_pending_execution,
             session,
@@ -567,7 +690,25 @@ class AIInspectionService:
             settings=settings,
             correlation_id=correlation_id,
             http_request_id=http_request_id,
+            skip_if_already_completed=skip_if_already_completed,
+            idempotency_key=idempotency_key,
+            trigger_source=trigger_source,
         )
+
+        if reused_row is not None:
+            return AIScreeningExecutionResponse(
+                ai_inspection_enabled=settings.AI_INSPECTION_ENABLED,
+                active_provider_id=provider.provider_id,
+                active_model_name=provider.model_id,
+                activity_code=act_code,
+                requirement_code=req_code,
+                criterion_catalog_supported=catalog_supported,
+                criteria_specs=criteria_specs,
+                evidence_id=evidence_id,
+                work_package_id=wp_id,
+                execution_reused=True,
+                finding=self._to_finding_dto(reused_row),
+            )
 
         try:
             bundle = await run_in_threadpool(
@@ -757,8 +898,11 @@ class AIInspectionService:
         rows = self._ai_finding_repo.list_for_evidence(session, evidence_id=ev.id)
         dtos = [self._to_finding_dto(row) for row in rows]
         act_code, req_code, catalog_supported, criteria_specs = self._resolve_criteria_specs(ev)
+        active_provider_id, active_model_name = self._resolve_active_provider_metadata(settings)
         return AIScreeningHistoryResponse(
             ai_inspection_enabled=bool(settings.AI_INSPECTION_ENABLED) if settings else False,
+            active_provider_id=active_provider_id,
+            active_model_name=active_model_name,
             activity_code=act_code,
             requirement_code=req_code,
             criterion_catalog_supported=catalog_supported,
@@ -768,3 +912,184 @@ class AIInspectionService:
             latest_finding=dtos[-1] if dtos else None,
             findings=dtos,
         )
+
+    def list_work_package_screening_summary(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        work_package_id: uuid.UUID,
+        settings: Settings | None = None,
+    ) -> WorkPackageAIScreeningResponse:
+        """Return batched latest advisory AI findings across all stored evidence in a WP."""
+        if (
+            Permission.WORK_PACKAGE_READ not in auth.permissions
+            or Permission.EVIDENCE_READ not in auth.permissions
+        ):
+            raise AppError(
+                code="PERMISSION_DENIED",
+                message="Missing required permission 'evidence:read' for this project.",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=work_package_id,
+            project_id=auth.project_id,
+        )
+        if wp is None:
+            raise AppError(
+                code="WORK_PACKAGE_NOT_FOUND",
+                message="Work package was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        self._authz_service.enforce_contractor_scope(
+            auth,
+            resource_project_id=wp.project_id,
+            resource_contractor_id=wp.contractor_id,
+            resource_assigned_engineer_id=wp.assigned_engineer_id,
+            require_engineer_assignment=True,
+        )
+
+        stored_items = self._evidence_repo.list_stored_evidence_for_work_package_ai(
+            session,
+            work_package_id=wp.id,
+            project_id=auth.project_id,
+        )
+        evidence_ids = [ev.id for ev in stored_items]
+        if hasattr(self._ai_finding_repo, "list_for_evidence_ids"):
+            all_findings = self._ai_finding_repo.list_for_evidence_ids(
+                session,
+                evidence_ids=evidence_ids,
+            )
+        else:
+            all_findings = [
+                f
+                for eid in evidence_ids
+                for f in self._ai_finding_repo.list_for_evidence(session, evidence_id=eid)
+            ]
+
+        findings_by_ev: dict[uuid.UUID, list[AIFinding]] = defaultdict(list)
+        for row in all_findings:
+            findings_by_ev[row.evidence_id].append(row)
+
+        summary_items: list[WorkPackageEvidenceAISummaryItem] = []
+        has_pending_runs = False
+        for ev in stored_items:
+            ev_rows = findings_by_ev.get(ev.id, [])
+            latest_dto = self._to_finding_dto(ev_rows[-1]) if ev_rows else None
+            if latest_dto is not None and latest_dto.status == AIExecutionStatus.PENDING:
+                has_pending_runs = True
+            act_code, req_code, catalog_supported, specs = self._resolve_criteria_specs(ev)
+            summary_items.append(
+                WorkPackageEvidenceAISummaryItem(
+                    evidence_id=ev.id,
+                    submission_id=ev.submission_id,
+                    requirement_id=ev.requirement_id,
+                    activity_code=act_code,
+                    requirement_code=req_code,
+                    criterion_catalog_supported=catalog_supported,
+                    has_visual_criteria=any(
+                        s.verification_method.value == "VISUAL" for s in specs
+                    ),
+                    has_non_visual_criteria=any(
+                        s.verification_method.value != "VISUAL" for s in specs
+                    ),
+                    run_count=len(ev_rows),
+                    latest_finding=latest_dto,
+                )
+            )
+
+        active_provider_id, active_model_name = self._resolve_active_provider_metadata(settings)
+        return WorkPackageAIScreeningResponse(
+            ai_inspection_enabled=bool(settings.AI_INSPECTION_ENABLED) if settings else False,
+            active_provider_id=active_provider_id,
+            active_model_name=active_model_name,
+            work_package_id=wp.id,
+            has_pending_runs=has_pending_runs,
+            items=summary_items,
+        )
+
+    async def screen_submission_evidence_background(
+        self,
+        *,
+        session_factory: sessionmaker[Session],
+        auth: ProjectAuthContext,
+        work_package_id: uuid.UUID,
+        submission_id: uuid.UUID,
+        settings: Settings,
+        http_client: httpx.AsyncClient | None = None,
+        gemini_client: Any | None = None,
+        http_request_id: str | None = None,
+    ) -> None:
+        """Screen newly submitted visual evidence asynchronously without blocking submission."""
+        if not settings.AI_INSPECTION_ENABLED:
+            return
+        try:
+            self._resolve_provider(
+                settings,
+                http_client=http_client,
+                gemini_client=gemini_client,
+            )
+        except AppError as exc:
+            logger.warning(
+                "Skipping background submission AI screening work_package_id=%s: %s",
+                work_package_id,
+                exc.code,
+            )
+            return
+
+        def _collect_eligible_evidence_ids() -> list[uuid.UUID]:
+            with session_factory() as read_db:
+                try:
+                    stored = self._evidence_repo.list_stored_evidence_for_submission(
+                        read_db,
+                        work_package_id=work_package_id,
+                        submission_id=submission_id,
+                    )
+                    eligible: list[uuid.UUID] = []
+                    for ev in stored:
+                        _, _, catalog_supported, specs = self._resolve_criteria_specs(ev)
+                        if catalog_supported and any(
+                            s.verification_method.value == "VISUAL" for s in specs
+                        ):
+                            eligible.append(ev.id)
+                    return eligible
+                finally:
+                    read_db.rollback()
+
+        eligible_ids = await run_in_threadpool(_collect_eligible_evidence_ids)
+        if not eligible_ids:
+            return
+
+        sem = asyncio.Semaphore(max(1, settings.AI_MAX_CONCURRENCY))
+
+        async def _screen_one(ev_id: uuid.UUID) -> None:
+            async with sem:
+                with session_factory() as item_db:
+                    try:
+                        await self.trigger_screening(
+                            item_db,
+                            auth=auth,
+                            evidence_id=ev_id,
+                            settings=settings,
+                            http_client=http_client,
+                            gemini_client=gemini_client,
+                            http_request_id=http_request_id,
+                            skip_if_already_completed=True,
+                            trigger_source="SUBMISSION_AUTO_SCREENING",
+                            allow_submission_auto_trigger=True,
+                        )
+                    except AppError as exc:
+                        logger.warning(
+                            "Submission AI screening did not complete evidence_id=%s code=%s",
+                            ev_id,
+                            exc.code,
+                        )
+                    except Exception:  # noqa: BLE001
+                        logger.exception(
+                            "Unexpected error in background AI screening evidence_id=%s",
+                            ev_id,
+                        )
+
+        await asyncio.gather(*(_screen_one(eid) for eid in eligible_ids))

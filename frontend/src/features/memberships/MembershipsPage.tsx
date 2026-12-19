@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
-import { Icon } from '../../components/ui/Icon'
-import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
+import { Alert, Badge, Button, Card, Dialog, FormattedEmail, Input, Select, Table } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
 import { TableSkeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/ToastProvider'
 import { ApiError } from '../../services/apiClient'
 import { membershipApi } from '../../services/membershipApi'
+import { projectApi } from '../../services/projectApi'
 import {
   OFFICIAL_ROLE_OPTIONS,
   roleRequiresContractor,
@@ -15,6 +17,7 @@ import {
   type RoleCode,
 } from '../../types/membership'
 import { formatAppDateTime } from '../../utils/dateTime'
+import { booleanActiveVisual, roleLabelOrSystem } from '../coordination/statusHelpers'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -57,6 +60,7 @@ export function MembershipsPage() {
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null)
   const confirmDialogRef = useRef<HTMLDialogElement>(null)
+  const editDialogRef = useRef<HTMLDialogElement>(null)
 
   const membershipsQuery = useQuery({
     queryKey: ['project-memberships', projectId, includeInactive, roleFilter],
@@ -71,6 +75,12 @@ export function MembershipsPage() {
   })
 
   const canManageLookups = isValidProjectUuid && membershipsQuery.isSuccess
+
+  const projectQuery = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => projectApi.get(projectId),
+    enabled: canManageLookups,
+  })
 
   const usersQuery = useQuery({
     queryKey: ['assignable-users', projectId],
@@ -106,6 +116,28 @@ export function MembershipsPage() {
     }
   }, [pendingConfirm])
 
+  useEffect(() => {
+    const dialog = editDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (editingMembership) {
+      if (!dialog.open) {
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal()
+        } else {
+          dialog.setAttribute('open', '')
+        }
+      }
+    } else if (dialog.open) {
+      if (typeof dialog.close === 'function') {
+        dialog.close('')
+      } else {
+        dialog.removeAttribute('open')
+      }
+    }
+  }, [editingMembership])
+
   const assignMutation = useMutation({
     mutationFn: () =>
       membershipApi.assign(projectId, {
@@ -122,7 +154,7 @@ export function MembershipsPage() {
       setAssignContractorError(null)
       setAssignFormError(null)
       setActionError(null)
-      const msg = `Assigned ${created.user_display_name} as ${created.role_code}.`
+      const msg = `Assigned ${created.user_display_name} as ${roleLabelOrSystem(created.role_code)}.`
       setActionStatus(msg)
       pushToast({ tone: 'success', title: 'Membership assigned', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-memberships', projectId] })
@@ -131,7 +163,6 @@ export function MembershipsPage() {
       const msg = err instanceof ApiError ? err.message : 'Unable to assign project membership.'
       setActionStatus(null)
       setAssignFormError(msg)
-      pushToast({ tone: 'error', title: 'Assignment failed', description: msg })
     },
   })
 
@@ -154,7 +185,7 @@ export function MembershipsPage() {
       setPendingConfirm(null)
       setActionError(null)
       const msg = updated.is_active
-        ? `Updated membership for ${updated.user_display_name} (${updated.role_code}).`
+        ? `Updated membership for ${updated.user_display_name} (${roleLabelOrSystem(updated.role_code)}).`
         : `Deactivated membership for ${updated.user_display_name}.`
       setActionStatus(msg)
       pushToast({ tone: 'success', title: 'Membership updated', description: msg })
@@ -169,7 +200,6 @@ export function MembershipsPage() {
         setActionError(msg)
       }
       setPendingConfirm(null)
-      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
@@ -178,7 +208,7 @@ export function MembershipsPage() {
     onSuccess: (updated) => {
       setPendingConfirm(null)
       setActionError(null)
-      const msg = `Deactivated ${updated.role_code} membership for ${updated.user_display_name}.`
+      const msg = `Deactivated ${roleLabelOrSystem(updated.role_code)} membership for ${updated.user_display_name}.`
       setActionStatus(msg)
       pushToast({ tone: 'warning', title: 'Membership deactivated', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['project-memberships', projectId] })
@@ -188,7 +218,6 @@ export function MembershipsPage() {
       setPendingConfirm(null)
       setActionStatus(null)
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Deactivation failed', description: msg })
     },
   })
 
@@ -365,33 +394,38 @@ export function MembershipsPage() {
     }
   }
 
+  const project = projectQuery.data
+
   return (
     <section
       aria-labelledby="memberships-heading"
-      className="atlas-page flex flex-1 flex-col"
+      className="atlas-page flex flex-1 flex-col gap-5"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+      {project && <ProjectSubNav project={project} activeSection="team" />}
+
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
         <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              { label: 'Projects', to: '/projects' },
-              { label: 'Project', to: `/projects/${projectId}` },
-              { label: 'Memberships' },
-            ]}
-          />
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-            Project Access Control · RBAC Administration
-          </p>
-          <h1 id="memberships-heading" className="mt-1 text-graphite-900">
+          {!project && (
+            <Breadcrumbs
+              items={[
+                { label: 'Projects', to: '/projects' },
+                { label: 'Project', to: `/projects/${projectId}` },
+                { label: 'Team Members' },
+              ]}
+            />
+          )}
+          <h1 id="memberships-heading" className="text-graphite-900">
             Project Memberships
           </h1>
-          <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
-            PROJECT ID: {projectId}
+          <p className="mt-1 text-[13px] text-graphite-600">
+            {project
+              ? `Assigned users, roles, and contractor scope for ${project.name}.`
+              : 'Project roles and contractor scope are enforced server-side.'}
           </p>
         </div>
 
-        <Link to="/" className="ui-button ui-button--secondary">
-          Back to workspace
+        <Link to={`/projects/${projectId}`} className="ui-button ui-button--secondary">
+          Project Overview
         </Link>
       </header>
 
@@ -413,32 +447,28 @@ export function MembershipsPage() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Card className="border border-line-200 bg-drafting-0 p-5 xl:col-span-2">
+      <div className="flex flex-col gap-6">
+        <Card className="border border-line-200 bg-drafting-0 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-4">
             <div>
               <h2 id="memberships-table-caption" className="text-[18px] font-semibold text-graphite-900">
                 Assigned Project Members ({membershipsQuery.data?.total ?? 0})
               </h2>
               <p className="text-[13px] text-graphite-500">
-                Permissions and contractor scope are enforced server-side in PostgreSQL.
+                Permissions and contractor scope are enforced server-side for every action.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative">
-                <Input
-                  type="search"
-                  aria-label="Search members"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search user or email..."
-                  className="min-h-9 w-[170px] pl-8 text-[12.5px]"
-                />
-                <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-graphite-500">
-                  <Icon name="search" size={13} />
-                </span>
-              </div>
+            <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-3 sm:w-auto">
+              <SearchField
+                aria-label="Search members"
+                value={searchTerm}
+                onChange={setSearchTerm}
+                placeholder="Search user or email..."
+                clearLabel="Clear member search"
+                className="w-full min-w-0 sm:w-[220px]"
+                inputClassName="min-h-9 text-[12.5px]"
+              />
 
               <label className="inline-flex min-h-9 items-center gap-2 text-[13px] text-graphite-900">
                 <Input
@@ -449,7 +479,7 @@ export function MembershipsPage() {
                 Include inactive
               </label>
 
-              <div>
+              <div className="w-full min-w-0 max-w-full sm:w-auto">
                 <label htmlFor="filter-role" className="visually-hidden">
                   Filter by project role
                 </label>
@@ -457,12 +487,12 @@ export function MembershipsPage() {
                   id="filter-role"
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value as RoleCode | '')}
-                  className="min-h-9 text-[13px]"
+                  className="min-h-9 w-full max-w-full min-w-0 text-[13px] sm:w-auto"
                 >
                   <option value="">All roles</option>
                   {OFFICIAL_ROLE_OPTIONS.map((role) => (
                     <option key={role.code} value={role.code}>
-                      {role.code}
+                      {role.label}
                     </option>
                   ))}
                 </Select>
@@ -501,36 +531,33 @@ export function MembershipsPage() {
                 <tbody>
                   {filteredMemberships.map((item) => (
                     <tr key={item.id}>
-                      <th scope="row" className="font-semibold text-graphite-900">
+                      <th scope="row" className="min-w-[140px] font-semibold text-graphite-900">
                         {item.user_display_name}
                       </th>
-                      <td data-label="Email" className="tabular-nums-mono text-[12px] text-graphite-500">
-                        {item.user_email}
+                      <td
+                        data-label="Email"
+                        className="tabular-nums-mono text-[12px] text-graphite-600"
+                      >
+                        <FormattedEmail email={item.user_email} />
                       </td>
                       <td data-label="Project Role">
-                        <Badge className="border border-line-200 bg-survey-50 tabular-nums-mono text-graphite-900">
-                          {item.role_code}
+                        <Badge className="whitespace-nowrap border border-line-200 bg-survey-50 text-graphite-900">
+                          {roleLabelOrSystem(item.role_code)}
                         </Badge>
                       </td>
-                      <td data-label="Contractor" className="text-graphite-700">
+                      <td data-label="Contractor" className="min-w-[120px] text-graphite-700">
                         {item.contractor_name ?? '—'}
                       </td>
                       <td data-label="Status">
-                        {item.is_active ? (
-                          <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
-                            ACTIVE
-                          </Badge>
-                        ) : (
-                          <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
-                            INACTIVE
-                          </Badge>
-                        )}
+                        <Badge className={`whitespace-nowrap border ${booleanActiveVisual(item.is_active).classes}`}>
+                          {booleanActiveVisual(item.is_active).label}
+                        </Badge>
                       </td>
-                      <td data-label="Assigned (IST)" className="tabular-nums-mono text-[12px] text-graphite-500">
+                      <td data-label="Assigned (IST)" className="whitespace-nowrap tabular-nums-mono text-[12px] text-graphite-500">
                         {formatAppDateTime(item.created_at)}
                       </td>
                       <td data-label="Actions" className="text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-2">
+                        <div className="inline-flex flex-wrap justify-end gap-2 sm:flex-nowrap">
                           <Button
                             type="button"
                             onClick={() => startEditing(item)}
@@ -568,126 +595,138 @@ export function MembershipsPage() {
             </div>
           )}
 
-          {editingMembership && (
-            <div className="mt-5 rounded-control border border-survey-blue-700 bg-survey-50 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 id="edit-membership-heading" className="text-[16px] font-semibold text-graphite-900">
-                    Edit Membership — {editingMembership.user_display_name}
-                  </h3>
-                  <p className="tabular-nums-mono text-[12px] text-graphite-500">
-                    {editingMembership.user_email}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  onClick={() => setEditingMembership(null)}
-                  variant="secondary"
-                >
-                  Close editor
-                </Button>
-              </div>
-
-              {editFormError && (
-                <Alert
-                  role="alert"
-                  className="mt-3 border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
-                >
-                  {editFormError}
-                </Alert>
-              )}
-
-              <form
-                onSubmit={handleEditSubmit}
-                noValidate
-                aria-labelledby="edit-membership-heading"
-                className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
-              >
-                <div>
-                  <label
-                    htmlFor="edit-role"
-                    className="block text-[12px] font-semibold text-graphite-700"
-                  >
-                    Project role <span aria-hidden="true">*</span>
-                  </label>
-                  <Select
-                    id="edit-role"
-                    name="role_code"
-                    required
-                    value={editRoleCode}
-                    onChange={(e) => {
-                      const nextRole = e.target.value as RoleCode
-                      setEditRoleCode(nextRole)
-                      setEditContractorError(null)
-                      if (!roleRequiresContractor(nextRole)) {
-                        setEditContractorId('')
-                      }
-                    }}
-                    className="mt-1 block w-full"
-                  >
-                    {OFFICIAL_ROLE_OPTIONS.map((role) => (
-                      <option key={role.code} value={role.code}>
-                        {role.label}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                {needsContractorForEdit && (
+          <Dialog
+            ref={editDialogRef}
+            aria-labelledby="edit-membership-heading"
+            onCancel={(e) => {
+              e.preventDefault()
+              setEditingMembership(null)
+            }}
+            className="m-auto w-full max-w-lg rounded-record border border-line-300 bg-drafting-0 p-5 text-graphite-900"
+          >
+            {editingMembership && (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-3">
                   <div>
-                    <label
-                      htmlFor="edit-contractor"
-                      className="block text-[12px] font-semibold text-graphite-700"
-                    >
-                      Contractor organisation <span aria-hidden="true">*</span>
-                    </label>
-                    <Select
-                      ref={editContractorRef}
-                      id="edit-contractor"
-                      name="contractor_id"
-                      required
-                      value={editContractorId}
-                      onChange={(e) => {
-                        setEditContractorId(e.target.value)
-                        if (editContractorError) setEditContractorError(null)
-                      }}
-                      aria-invalid={editContractorError ? 'true' : 'false'}
-                      aria-describedby={editContractorError ? 'edit-contractor-error' : undefined}
-                      className="mt-1 block w-full"
-                    >
-                      <option value="">Select an active contractor...</option>
-                      {assignableContractors.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Select>
-                    {editContractorError && (
-                      <p
-                        id="edit-contractor-error"
-                        className="mt-1 text-[12px] text-hazard-crimson-700"
-                      >
-                        {editContractorError}
-                      </p>
-                    )}
+                    <h3 id="edit-membership-heading" className="text-[17px] font-semibold text-graphite-900">
+                      Edit Membership — {editingMembership.user_display_name}
+                    </h3>
+                    <p className="tabular-nums-mono text-[12px] text-graphite-600">
+                      {editingMembership.user_email}
+                    </p>
                   </div>
-                )}
-
-                <div className="flex flex-wrap gap-3 sm:col-span-2">
-                  <Button type="submit" disabled={updateMutation.isPending} variant="primary">
-                    {updateMutation.isPending ? 'Saving changes...' : 'Save membership changes'}
-                  </Button>
                   <Button
                     type="button"
+                    size="compact"
                     onClick={() => setEditingMembership(null)}
                     variant="secondary"
                   >
-                    Cancel
+                    Close editor
                   </Button>
                 </div>
-              </form>
-            </div>
-          )}
+
+                {editFormError && (
+                  <Alert
+                    role="alert"
+                    className="mt-3 border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-3 py-2 text-[13px] text-hazard-crimson-700"
+                  >
+                    {editFormError}
+                  </Alert>
+                )}
+
+                <form
+                  onSubmit={handleEditSubmit}
+                  noValidate
+                  aria-labelledby="edit-membership-heading"
+                  className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+                >
+                  <div>
+                    <label
+                      htmlFor="edit-role"
+                      className="block text-[12px] font-semibold text-graphite-700"
+                    >
+                      Project role <span aria-hidden="true">*</span>
+                    </label>
+                    <Select
+                      id="edit-role"
+                      name="role_code"
+                      autoFocus
+                      required
+                      value={editRoleCode}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as RoleCode
+                        setEditRoleCode(nextRole)
+                        setEditContractorError(null)
+                        if (!roleRequiresContractor(nextRole)) {
+                          setEditContractorId('')
+                        }
+                      }}
+                      className="mt-1 block w-full"
+                    >
+                      {OFFICIAL_ROLE_OPTIONS.map((role) => (
+                        <option key={role.code} value={role.code}>
+                          {role.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  {needsContractorForEdit && (
+                    <div>
+                      <label
+                        htmlFor="edit-contractor"
+                        className="block text-[12px] font-semibold text-graphite-700"
+                      >
+                        Contractor organisation <span aria-hidden="true">*</span>
+                      </label>
+                      <Select
+                        ref={editContractorRef}
+                        id="edit-contractor"
+                        name="contractor_id"
+                        required
+                        value={editContractorId}
+                        onChange={(e) => {
+                          setEditContractorId(e.target.value)
+                          if (editContractorError) setEditContractorError(null)
+                        }}
+                        aria-invalid={editContractorError ? 'true' : 'false'}
+                        aria-describedby={editContractorError ? 'edit-contractor-error' : undefined}
+                        className="mt-1 block w-full"
+                      >
+                        <option value="">Select an active contractor...</option>
+                        {assignableContractors.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </Select>
+                      {editContractorError && (
+                        <p
+                          id="edit-contractor-error"
+                          className="mt-1 text-[12px] text-hazard-crimson-700"
+                        >
+                          {editContractorError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap justify-end gap-3 border-t border-line-200 pt-3 sm:col-span-2">
+                    <Button
+                      type="button"
+                      onClick={() => setEditingMembership(null)}
+                      variant="secondary"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={updateMutation.isPending} variant="primary">
+                      {updateMutation.isPending ? 'Saving changes...' : 'Save membership changes'}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </Dialog>
         </Card>
 
         <Card className="border border-line-200 bg-drafting-0 p-5">
@@ -797,6 +836,26 @@ export function MembershipsPage() {
                 >
                   Contractor organisation <span aria-hidden="true">*</span>
                 </label>
+                {assignableContractors.length === 0 ? (
+                  <Alert
+                    role="status"
+                    className="mt-1.5 rounded-control border border-fault-rust-700 bg-fault-rust-100 p-3 text-[12.5px] text-graphite-900"
+                  >
+                    <p className="font-semibold text-fault-rust-700">
+                      Register a contractor first
+                    </p>
+                    <p className="mt-0.5 text-graphite-800">
+                      Contractor Supervisors and Field Engineers must belong to an active contractor
+                      organisation on this project.
+                    </p>
+                    <Link
+                      to={`/projects/${projectId}/contractors`}
+                      className="ui-button ui-button--secondary ui-button--compact mt-2 inline-flex"
+                    >
+                      Register Contractors
+                    </Link>
+                  </Alert>
+                ) : null}
                 <Select
                   ref={assignContractorRef}
                   id="assign-contractor"
@@ -854,15 +913,15 @@ export function MembershipsPage() {
       >
         {pendingConfirm && (
           <div>
-            <h1 id="confirm-dialog-title" className="text-[20px] leading-[28px] font-semibold text-graphite-900">
+            <h2 id="confirm-dialog-title" className="text-[20px] leading-[28px] font-semibold text-graphite-900">
               {pendingConfirm.mode === 'deactivate'
                 ? 'Deactivate Project Membership?'
                 : 'Reactivate Project Membership?'}
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
               {pendingConfirm.mode === 'deactivate'
-                ? `Deactivating ${pendingConfirm.membership.user_display_name} (${pendingConfirm.membership.role_code}) immediately revokes project authorization for this role while preserving historical audit records.`
-                : `Reactivating ${pendingConfirm.membership.user_display_name} (${pendingConfirm.membership.role_code}) restores their project access under the configured role and contractor link.`}
+                ? `Deactivating ${pendingConfirm.membership.user_display_name} (${roleLabelOrSystem(pendingConfirm.membership.role_code)}) immediately revokes project authorization for this role while preserving historical audit records.`
+                : `Reactivating ${pendingConfirm.membership.user_display_name} (${roleLabelOrSystem(pendingConfirm.membership.role_code)}) restores their project access under the configured role and contractor link.`}
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-3">
               <Button

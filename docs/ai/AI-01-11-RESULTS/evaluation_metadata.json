@@ -1,0 +1,48 @@
+{
+  "script": "backend/scripts/ai_01_11_dual_provider_evaluation.py",
+  "executed_at_utc": "2026-12-16T18:22:10.006613+00:00",
+  "app_default_flags_preserved": {
+    "AI_INSPECTION_ENABLED": false,
+    "VISION_ENABLED": false,
+    "AI_PROVIDER": "cloudflare",
+    "AI_MODEL_ID": "@cf/cloudflare/clef-flash",
+    "GEMINI_MODEL": "gemini-decision-2"
+  },
+  "gemini_config": {
+    "provider_id": "google_gemini",
+    "model_id": "gemini-decision-2",
+    "api_version": "v1beta",
+    "prompt_version": "gemini-decision-prompt-v2",
+    "credential_configured": true
+  },
+  "cloudflare_config": {
+    "provider_id": "cloudflare_workers_ai",
+    "model_id": "@cf/cloudflare/clef-flash",
+    "prompt_version": "clef-prompt-v2",
+    "credential_configured": true
+  },
+  "provider_execution_metadata": {
+    "gemini": {
+      "provider_name": "google_gemini",
+      "provider_id": "google_gemini",
+      "model_id": "gemini-decision-2",
+      "prompt_version": "gemini-decision-prompt-v2",
+      "attempts": 15,
+      "completed": 15,
+      "failed": 0,
+      "not_run": 0,
+      "missing_reason": null
+    },
+    "cloudflare": {
+      "provider_name": "cloudflare_workers_ai",
+      "provider_id": "cloudflare_workers_ai",
+      "model_id": "@cf/cloudflare/clef-flash",
+      "prompt_version": "clef-prompt-v2",
+      "attempts": 15,
+      "completed": 15,
+      "failed": 0,
+      "not_run": 0,
+      "missing_reason": null
+    }
+  }
+}

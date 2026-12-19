@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ai.domain.vocabulary import (
     AIExecutionStatus,
@@ -22,9 +22,22 @@ ADVISORY_SCREENING_NOTICE = (
 
 
 class AIScreeningTriggerRequest(BaseModel):
-    """Strict empty trigger payload rejecting client-supplied provider/image/prompt overrides."""
+    """Strict trigger payload rejecting client-supplied provider/image/prompt overrides."""
 
     model_config = ConfigDict(extra="forbid")
+
+    skip_if_already_completed: bool = False
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @field_validator("idempotency_key", mode="before")
+    @classmethod
+    def _clean_idempotency_key(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped if stripped else None
+        return value
 
 
 class InspectionCriterionSpecRead(BaseModel):
@@ -75,12 +88,15 @@ class AIScreeningExecutionResponse(BaseModel):
     is_advisory: Literal[True] = True
     advisory_notice: str = ADVISORY_SCREENING_NOTICE
     ai_inspection_enabled: bool = False
+    active_provider_id: str | None = None
+    active_model_name: str | None = None
     activity_code: str = ""
     requirement_code: str = ""
     criterion_catalog_supported: bool = True
     criteria_specs: list[InspectionCriterionSpecRead] = Field(default_factory=list)
     evidence_id: uuid.UUID
     work_package_id: uuid.UUID
+    execution_reused: bool = False
     finding: AIFindingRead
 
 
@@ -92,6 +108,8 @@ class AIScreeningHistoryResponse(BaseModel):
     is_advisory: Literal[True] = True
     advisory_notice: str = ADVISORY_SCREENING_NOTICE
     ai_inspection_enabled: bool = False
+    active_provider_id: str | None = None
+    active_model_name: str | None = None
     activity_code: str = ""
     requirement_code: str = ""
     criterion_catalog_supported: bool = True
@@ -100,3 +118,35 @@ class AIScreeningHistoryResponse(BaseModel):
     work_package_id: uuid.UUID
     latest_finding: AIFindingRead | None
     findings: list[AIFindingRead]
+
+
+class WorkPackageEvidenceAISummaryItem(BaseModel):
+    """Compact advisory AI status & latest finding summary for one evidence record."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    evidence_id: uuid.UUID
+    submission_id: uuid.UUID
+    requirement_id: uuid.UUID
+    activity_code: str
+    requirement_code: str
+    criterion_catalog_supported: bool
+    has_visual_criteria: bool
+    has_non_visual_criteria: bool
+    run_count: int = 0
+    latest_finding: AIFindingRead | None = None
+
+
+class WorkPackageAIScreeningResponse(BaseModel):
+    """Batched advisory AI status across stored evidence items in a work package."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    is_advisory: Literal[True] = True
+    advisory_notice: str = ADVISORY_SCREENING_NOTICE
+    ai_inspection_enabled: bool = False
+    active_provider_id: str | None = None
+    active_model_name: str | None = None
+    work_package_id: uuid.UUID
+    has_pending_runs: bool = False
+    items: list[WorkPackageEvidenceAISummaryItem] = Field(default_factory=list)

@@ -235,7 +235,7 @@ async function signInAtSpatialWorkspace(
       </ToastProvider>
     </QueryClientProvider>,
   )
-  await user.type(screen.getByLabelText(/email address/i), USER.email)
+  await user.type(await screen.findByLabelText(/email address/i), USER.email)
   await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
   await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 }
@@ -275,7 +275,7 @@ describe('GIS-05 Unified Spatial Analysis Workspace', () => {
     )
 
     expect(
-      await screen.findByRole('heading', { name: 'Unified Spatial Analysis Workspace' }),
+      await screen.findByRole('heading', { name: 'Spatial Analysis Workspace' }),
     ).toBeInTheDocument()
     const map = screen.getByTestId('mock-spatial-map')
     expect(map).toHaveAttribute('data-selected-zone', ZONE_A_ID)
@@ -328,7 +328,7 @@ describe('GIS-05 Unified Spatial Analysis Workspace', () => {
       user,
       `/projects/${PROJECT_A_ID}/spatial-analysis?zoneId=${ZONE_B_ID}`,
     )
-    await screen.findByRole('heading', { name: 'Unified Spatial Analysis Workspace' })
+    await screen.findByRole('heading', { name: 'Spatial Analysis Workspace' })
 
     // Trigger intersection, then immediately switch to Proximity before it resolves
     await user.click(screen.getByRole('button', { name: 'Run Intersection Analysis' }))
@@ -404,7 +404,7 @@ describe('GIS-05 Unified Spatial Analysis Workspace', () => {
 
     const user = userEvent.setup()
     await signInAtSpatialWorkspace(user, `/projects/${PROJECT_A_ID}/spatial-analysis`)
-    await screen.findByRole('heading', { name: 'Unified Spatial Analysis Workspace' })
+    await screen.findByRole('heading', { name: 'Spatial Analysis Workspace' })
 
     await user.click(screen.getByRole('button', { name: 'Run Intersection Analysis' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('PostGIS worker busy')
@@ -425,14 +425,16 @@ describe('GIS-05 Unified Spatial Analysis Workspace', () => {
       user,
       `/projects/${PROJECT_A_ID}/spatial-analysis?zoneId=${ZONE_A_ID}`,
     )
-    await screen.findByRole('heading', { name: 'Unified Spatial Analysis Workspace' })
+    await screen.findByRole('heading', { name: 'Spatial Analysis Workspace' })
 
     await user.click(screen.getByRole('button', { name: 'Run Intersection Analysis' }))
     expect(await screen.findByText('PARTIAL OVERLAP')).toBeInTheDocument()
 
     await user.selectOptions(screen.getByLabelText('Project'), PROJECT_B_ID)
     await waitFor(() => {
-      expect(screen.getByText(/Project:/)).toHaveTextContent(PROJECT_B.name)
+      expect(
+        screen.getByLabelText('Project workspace navigation'),
+      ).toHaveTextContent(PROJECT_B.name)
     })
     expect(screen.queryByText('PARTIAL OVERLAP')).not.toBeInTheDocument()
     expect(screen.getByTestId('mock-spatial-map')).toHaveAttribute('data-overlay-tool', 'none')

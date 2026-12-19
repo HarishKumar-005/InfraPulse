@@ -10,6 +10,8 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai.providers.errors import VisionProviderError
+from app.ai.providers.gemini_decision import build_gemini_sdk_client
 from app.api.v1.error_handlers import register_exception_handlers
 from app.api.v1.routers import api_v1_router
 from app.core.config import Settings, get_settings
@@ -35,18 +37,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
         app_instance.state.http_client = http_client
+        gemini_client = None
+        if (
+            resolved_settings.AI_PROVIDER == "gemini"
+            and resolved_settings.GEMINI_API_KEY is not None
+        ):
+            try:
+                gemini_client = build_gemini_sdk_client(api_key=resolved_settings.GEMINI_API_KEY)
+            except VisionProviderError as exc:
+                logger.warning("Gemini SDK client not initialized: %s", exc.message)
+        app_instance.state.gemini_client = gemini_client
         try:
             yield
         finally:
-            await http_client.aclose()
+            try:
+                if gemini_client is not None:
+                    await gemini_client.aio.aclose()
+            finally:
+                await http_client.aclose()
 
+    is_production = resolved_settings.APP_ENV == "production"
     application = FastAPI(
         title="InfraPulse API",
         description="Work-zone coordination and evidence-linked quality assurance",
         version="0.1.0",
-        docs_url="/api/v1/docs",
-        redoc_url="/api/v1/redoc",
-        openapi_url="/api/v1/openapi.json",
+        docs_url=None if is_production else "/api/v1/docs",
+        redoc_url=None if is_production else "/api/v1/redoc",
+        openapi_url=None if is_production else "/api/v1/openapi.json",
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
@@ -72,6 +89,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             response = await call_next(request)
             response.headers["X-Request-ID"] = request_id
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("Referrer-Policy", "same-origin")
             return response
         finally:
             request_id_ctx.reset(token)

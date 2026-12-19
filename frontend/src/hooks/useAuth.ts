@@ -5,6 +5,7 @@ export interface AuthContextValue {
   user: UserPublic | null
   accessToken: string | null
   isAuthenticated: boolean
+  isInitializing: boolean
   sessionNotice: string | null
   login: (credentials: LoginRequest) => Promise<void>
   establishSession: (accessToken: string, user: UserPublic) => void

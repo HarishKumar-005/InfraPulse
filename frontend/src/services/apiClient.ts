@@ -36,13 +36,59 @@ export class ApiError extends Error {
 
 let tokenGetter: () => string | null = () => null
 let unauthorizedHandler: (() => void) | null = null
+let refreshTokenHandler: (() => Promise<string | null>) | null = null
 
 export function configureApiAuth(
   getToken: () => string | null,
   onUnauthorized: () => void,
+  onRefreshToken?: () => Promise<string | null>,
 ): void {
   tokenGetter = getToken
   unauthorizedHandler = onUnauthorized
+  refreshTokenHandler = onRefreshToken ?? null
+}
+
+function shouldAttemptTokenRefresh(path: string, skipAuth: boolean, hasRetried: boolean): boolean {
+  if (skipAuth || hasRetried || !refreshTokenHandler) {
+    return false
+  }
+  return !path.startsWith('/auth/login') && !path.startsWith('/auth/refresh') && !path.startsWith('/auth/logout')
+}
+
+async function fetchWithOptionalRefresh(
+  path: string,
+  rest: RequestInit,
+  mergedHeaders: Headers,
+  skipAuth: boolean,
+  ignoreUnauthorized: boolean,
+): Promise<Response> {
+  const executeFetch = async (): Promise<Response> => {
+    try {
+      return await fetch(`${API_BASE_URL}${path}`, {
+        ...rest,
+        credentials: 'include',
+        headers: mergedHeaders,
+      })
+    } catch {
+      throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the InfraPulse API server.')
+    }
+  }
+
+  let response = await executeFetch()
+
+  if (response.status === 401 && shouldAttemptTokenRefresh(path, skipAuth, false)) {
+    const nextToken = await refreshTokenHandler?.()
+    if (nextToken) {
+      mergedHeaders.set('Authorization', `Bearer ${nextToken}`)
+      response = await executeFetch()
+    }
+  }
+
+  if (response.status === 401 && !skipAuth && !ignoreUnauthorized) {
+    unauthorizedHandler?.()
+  }
+
+  return response
 }
 
 export async function apiRequest<T>(
@@ -63,19 +109,13 @@ export async function apiRequest<T>(
     }
   }
 
-  let response: Response
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...rest,
-      headers: mergedHeaders,
-    })
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the InfraPulse API server.')
-  }
-
-  if (response.status === 401 && !skipAuth && !ignoreUnauthorized) {
-    unauthorizedHandler?.()
-  }
+  const response = await fetchWithOptionalRefresh(
+    path,
+    rest,
+    mergedHeaders,
+    skipAuth,
+    ignoreUnauthorized,
+  )
 
   const contentType = response.headers.get('content-type') || ''
   const isJson = contentType.includes('application/json')
@@ -106,19 +146,13 @@ export async function apiRequestBlob(
     }
   }
 
-  let response: Response
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...rest,
-      headers: mergedHeaders,
-    })
-  } catch {
-    throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the InfraPulse API server.')
-  }
-
-  if (response.status === 401 && !skipAuth && !ignoreUnauthorized) {
-    unauthorizedHandler?.()
-  }
+  const response = await fetchWithOptionalRefresh(
+    path,
+    rest,
+    mergedHeaders,
+    skipAuth,
+    ignoreUnauthorized,
+  )
 
   if (!response.ok) {
     const contentType = response.headers.get('content-type') || ''

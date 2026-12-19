@@ -257,7 +257,7 @@ describe('ActivityCompatibilityPage', () => {
     expect(
       await screen.findByText(/3 total symmetric pairs/i),
     ).toBeInTheDocument()
-    expect(screen.getAllByText('UNCONFIGURED (FAIL CLOSED)').length).toBe(2)
+    expect(screen.getAllByText('Not configured — blocked').length).toBe(2)
 
     // Add Compatibility Rule modal prevents duplicate creation on reversed/existing pair (B, A)
     await user.click(screen.getByRole('button', { name: /add compatibility rule/i }))
@@ -285,13 +285,13 @@ describe('ActivityCompatibilityPage', () => {
       screen.getByText(/Existing Reservation Overlap Notice/i),
     ).toBeInTheDocument()
 
-    // Revert rule via confirmation dialog
-    await user.click(screen.getByRole('button', { name: /revert to default/i }))
+    // Clear custom rule via confirmation dialog
+    await user.click(screen.getByRole('button', { name: /clear rule \(block overlap\)/i }))
     const confirmDlg = await screen.findByRole('dialog')
     expect(
       await within(confirmDlg).findByText(/1 existing confirmed reservation pair/i),
     ).toBeInTheDocument()
-    await user.click(within(confirmDlg).getByRole('button', { name: /revert to default/i }))
+    await user.click(within(confirmDlg).getByRole('button', { name: /clear rule \(block overlap\)/i }))
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledTimes(1))
     expect(
       await screen.findByText(/reverted road_cutting ↔ underground_cable_installation to unconfigured fail-closed default\./i),
@@ -311,7 +311,7 @@ describe('ActivityCompatibilityPage', () => {
     expect(
       await screen.findByText(/Only Project Administrators can create, edit, or revert/i),
     ).toBeInTheDocument()
-    expect(screen.getByText('CONTRACTOR_SUPERVISOR')).toBeInTheDocument()
+    expect(screen.getAllByText(/Contractor Supervisor/i).length).toBeGreaterThanOrEqual(1)
     expect(
       await screen.findByText(/Temporary compatibility read error\./i),
     ).toBeInTheDocument()

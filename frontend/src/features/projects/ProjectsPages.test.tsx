@@ -97,7 +97,7 @@ async function signInAtRoute(
       </AuthProvider>
     </QueryClientProvider>,
   )
-  await user.type(screen.getByLabelText(/email address/i), OPERATOR_USER.email)
+  await user.type(await screen.findByLabelText(/email address/i), OPERATOR_USER.email)
   await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
   await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 }
@@ -382,7 +382,7 @@ describe('InfraPulse Phase 1 / Week 1 / Day 6 Projects & Contractors UI', () => 
       })
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}`)
-    expect(await screen.findByText(/ZONE MODE: DYNAMIC/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Dynamic zone mode/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Static Zones$/i }))
 
     await waitFor(() => {
@@ -391,6 +391,6 @@ describe('InfraPulse Phase 1 / Week 1 / Day 6 Projects & Contractors UI', () => 
         confirm_active_allocations: false,
       })
     })
-    expect(await screen.findByText(/ZONE MODE: STATIC/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Static zone mode/i)).toBeInTheDocument()
   })
 })

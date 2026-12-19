@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import { WorkZoneMap } from '../../components/maps/WorkZoneMap'
-import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
 import { Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button, Card, Input, Select } from '../../components/ui/Primitives'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import { workZoneApi } from '../../services/workZoneApi'
+import { zoneStatusVisual } from '../coordination/statusHelpers'
 import type {
   GeoJsonZoneGeometry,
   ProximityAnalysisResponse,
@@ -43,7 +44,7 @@ const ANALYSIS_TOOLS: readonly ToolSpec[] = [
     id: 'intersection',
     label: 'Intersection & Overlap',
     shortLabel: 'Intersection',
-    description: 'PostGIS containment, boundary contact, shared area, and overlap percentages.',
+    description: 'Containment, boundary contact, shared area, and overlap percentages.',
   },
   {
     id: 'proximity',
@@ -55,7 +56,7 @@ const ANALYSIS_TOOLS: readonly ToolSpec[] = [
     id: 'distance',
     label: 'Distance Measurement',
     shortLabel: 'Distance',
-    description: 'Measure shortest boundary-to-boundary distance via PostGIS geography.',
+    description: 'Measure shortest boundary-to-boundary distance between work zones.',
   },
   {
     id: 'buffer',
@@ -123,6 +124,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
   const [bufferUnit, setBufferUnit] = useState<DistanceUnit>('m')
   const [bufferError, setBufferError] = useState<string | null>(null)
   const [bufferVisible, setBufferVisible] = useState(true)
+  const [mobilePane, setMobilePane] = useState<'tools' | 'map' | 'results'>('map')
 
   // Active verified API results
   const [intersectionData, setIntersectionData] = useState<SpatialAnalysisResponse | null>(null)
@@ -656,26 +658,22 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-survey-50">
-      <header className="workspace-heading flex flex-wrap items-center justify-between gap-4">
+      <div className="border-b border-line-200 bg-drafting-0 px-4 py-2 sm:px-6">
+        <ProjectSubNav project={project} activeSection="zones" compact />
+      </div>
+
+      <header className="workspace-heading flex flex-wrap items-center justify-between gap-3 !py-2.5 !px-4 sm:!px-6">
         <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              { label: 'Projects', to: '/projects' },
-              { label: project.name, to: `/projects/${project.id}` },
-              { label: 'Spatial Analysis' },
-            ]}
-          />
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-graphite-900">Unified Spatial Analysis Workspace</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="!text-[22px] !leading-[28px] text-graphite-900 sm:!text-[24px] sm:!leading-[30px]">
+              Spatial Analysis Workspace
+            </h1>
             <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
               {currentToolSpec.label}
             </Badge>
-            <Badge className="tabular-nums-mono border border-line-300 bg-drafting-0 text-graphite-700">
-              ZONE MODE: {project.zone_mode ?? 'DYNAMIC'}
-            </Badge>
           </div>
-          <p className="mt-1 text-[12.5px] text-graphite-700">
-            Project: <strong className="text-graphite-900">{project.name}</strong> · Selected zone:{' '}
+          <p className="mt-0.5 text-[12.5px] text-graphite-700">
+            Selected zone:{' '}
             <strong className="text-graphite-900">
               {selectedZone ? selectedZone.properties.name : 'None'}
             </strong>
@@ -699,7 +697,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
               >
                 {projectsList.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({p.status})
+                    {p.name} ({p.status === 'ACTIVE' ? 'Active' : 'Archived'})
                   </option>
                 ))}
               </Select>
@@ -725,7 +723,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
               ) : (
                 zones.map((z) => (
                   <option key={z.id} value={z.id}>
-                    {z.properties.name} ({z.properties.status})
+                    {z.properties.name} ({zoneStatusVisual(z.properties.status).label})
                   </option>
                 ))
               )}
@@ -751,18 +749,42 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
             <Icon name="x" size={14} />
             <span>Clear analysis</span>
           </Button>
-
-          <Link to={`/projects/${project.id}/work-zones`} className="ui-button ui-button--secondary">
-            Work Zones
-          </Link>
         </div>
       </header>
+
+      <div
+        role="group"
+        aria-label="Mobile spatial workspace view"
+        className="flex border-b border-line-200 bg-drafting-0 px-4 py-2 lg:hidden"
+      >
+        <div className="inline-flex w-full overflow-hidden rounded-control border border-line-300">
+          {(['tools', 'map', 'results'] as const).map((pane, idx) => (
+            <button
+              key={pane}
+              type="button"
+              aria-pressed={mobilePane === pane}
+              onClick={() => setMobilePane(pane)}
+              className={`min-h-[40px] flex-1 px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                idx > 0 ? 'border-l border-line-300' : ''
+              } ${
+                mobilePane === pane
+                  ? 'bg-survey-blue-700 text-drafting-0'
+                  : 'bg-drafting-0 text-graphite-700 hover:bg-survey-50'
+              }`}
+            >
+              {pane === 'tools' ? 'Tools' : pane === 'map' ? 'Map' : 'Results'}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="spatial-workspace-layout">
         {/* Left Panel — Analysis Tools */}
         <aside
           aria-label="Spatial analysis tools"
-          className="spatial-tools-panel flex min-w-0 flex-col gap-4 bg-drafting-0 p-4"
+          className={`spatial-tools-panel flex min-w-0 flex-col gap-4 bg-drafting-0 p-4 ${
+            mobilePane === 'tools' ? 'flex' : 'hidden lg:flex'
+          }`}
         >
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
@@ -1134,7 +1156,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
                   </div>
                 </div>
                 <p id="sa-buf-help" className="text-[11.5px] text-graphite-700">
-                  Temporary PostGIS buffer (1 m to 10 km). Not persisted to the database.
+                  Temporary preview buffer (1 m to 10 km). Not saved to the project.
                 </p>
 
                 {bufferError && (
@@ -1185,7 +1207,11 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
         </aside>
 
         {/* Center — Interactive GIS Map */}
-        <div className="spatial-map-column">
+        <div
+          className={`spatial-map-column ${
+            mobilePane === 'map' ? 'flex' : 'hidden lg:flex'
+          }`}
+        >
           <Card className="flex min-h-[440px] min-w-0 flex-1 flex-col overflow-hidden border border-line-300 bg-drafting-0">
             <WorkZoneMap
               key={project.id}
@@ -1206,7 +1232,14 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
         </div>
 
         {/* Right Panel — Results & Details */}
-        <SpatialAnalysisResultsPanel
+        <div
+          className={
+            mobilePane === 'results'
+              ? 'flex min-h-0 flex-col'
+              : 'hidden lg:flex lg:min-h-0 lg:shrink-0'
+          }
+        >
+          <SpatialAnalysisResultsPanel
           activeTool={activeTool}
           selectedZoneId={effectiveSelectedZoneId}
           selectedZoneName={selectedZone?.properties.name ?? null}
@@ -1223,7 +1256,8 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
           onSelectResultZone={handleSelectResultZone}
           onClearHighlight={() => setHighlightedZoneId(null)}
           onClearAnalysis={clearAllResultsAndOverlays}
-        />
+          />
+        </div>
       </div>
     </div>
   )

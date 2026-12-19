@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
-import { Icon } from '../../components/ui/Icon'
-import { Alert, Badge, Button, Card, Dialog, Input, Select, Table } from '../../components/ui/Primitives'
+import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
+import { Alert, Badge, Button, Card, Dialog, FormattedEmail, Input, Select, Table } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
 import { TableSkeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/ToastProvider'
+import { booleanActiveVisual, roleLabelOrSystem } from '../coordination/statusHelpers'
 import { ApiError } from '../../services/apiClient'
 import { contractorApi } from '../../services/contractorApi'
 import { projectApi } from '../../services/projectApi'
@@ -41,8 +42,12 @@ export function ProjectContractorsPage() {
   const [contactEmail, setContactEmail] = useState('')
   const [contactPhone, setContactPhone] = useState('')
   const [newNameError, setNewNameError] = useState<string | null>(null)
+  const [contactEmailError, setContactEmailError] = useState<string | null>(null)
+  const [contactPhoneError, setContactPhoneError] = useState<string | null>(null)
   const [createFormError, setCreateFormError] = useState<string | null>(null)
   const newNameRef = useRef<HTMLInputElement>(null)
+  const contactEmailRef = useRef<HTMLInputElement>(null)
+  const contactPhoneRef = useRef<HTMLInputElement>(null)
 
   const [pendingConfirm, setPendingConfirm] = useState<PendingLinkConfirm | null>(null)
   const confirmDialogRef = useRef<HTMLDialogElement>(null)
@@ -115,7 +120,6 @@ export function ProjectContractorsPage() {
       const msg = err instanceof ApiError ? err.message : 'Unable to attach contractor.'
       setStatusMessage(null)
       setAttachFormError(msg)
-      pushToast({ tone: 'error', title: 'Attachment failed', description: msg })
     },
   })
 
@@ -133,6 +137,8 @@ export function ProjectContractorsPage() {
       setContactEmail('')
       setContactPhone('')
       setNewNameError(null)
+      setContactEmailError(null)
+      setContactPhoneError(null)
       setCreateFormError(null)
       setActionError(null)
       const msg = `Created contractor '${created.contractor_name}' and associated it with this project.`
@@ -146,7 +152,6 @@ export function ProjectContractorsPage() {
       const msg = err instanceof ApiError ? err.message : 'Unable to create contractor.'
       setStatusMessage(null)
       setCreateFormError(msg)
-      pushToast({ tone: 'error', title: 'Creation failed', description: msg })
     },
   })
 
@@ -179,7 +184,6 @@ export function ProjectContractorsPage() {
       setPendingConfirm(null)
       setStatusMessage(null)
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Update failed', description: msg })
     },
   })
 
@@ -271,46 +275,84 @@ export function ProjectContractorsPage() {
     attachMutation.mutate()
   }
 
+  function validateContractorName(raw: string): string | null {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      return 'Contractor organisation name is required.'
+    }
+    if (trimmed.length < 2) {
+      return 'Contractor organisation name must be at least 2 characters.'
+    }
+    return null
+  }
+
+  function validateContactEmail(raw: string): string | null {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      return null
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+      return 'Enter a valid contact email address (e.g. dispatch@contractor.com).'
+    }
+    return null
+  }
+
+  function validateContactPhone(raw: string): string | null {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      return null
+    }
+    const digits = trimmed.replace(/\D/g, '')
+    if (/[^0-9+\-()\s.]/.test(trimmed) || digits.length < 7) {
+      return 'Enter a valid phone number with at least 7 digits.'
+    }
+    return null
+  }
+
   function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setCreateFormError(null)
-    if (!newName.trim()) {
-      setNewNameError('Contractor organisation name is required.')
-      newNameRef.current?.focus()
+    const nameErr = validateContractorName(newName)
+    const emailErr = validateContactEmail(contactEmail)
+    const phoneErr = validateContactPhone(contactPhone)
+
+    setNewNameError(nameErr)
+    setContactEmailError(emailErr)
+    setContactPhoneError(phoneErr)
+
+    const issues = [nameErr, emailErr, phoneErr].filter((err): err is string => Boolean(err))
+    if (issues.length > 0) {
+      if (issues.length > 1) {
+        setCreateFormError(`Please fix ${issues.length} validation errors before submitting.`)
+      }
+      if (nameErr) {
+        newNameRef.current?.focus()
+      } else if (emailErr) {
+        contactEmailRef.current?.focus()
+      } else if (phoneErr) {
+        contactPhoneRef.current?.focus()
+      }
       return
     }
-    setNewNameError(null)
     createMutation.mutate()
   }
 
   return (
     <section
       aria-labelledby="contractors-heading"
-      className="atlas-page flex flex-1 flex-col"
+      className="atlas-page flex flex-1 flex-col gap-5"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
+      <ProjectSubNav project={project} activeSection="team" />
+
+      <header className="border-b border-line-200 pb-5">
         <div className="min-w-0">
-          <Breadcrumbs
-            items={[
-              { label: 'Projects', to: '/projects' },
-              { label: project.name, to: `/projects/${project.id}` },
-              { label: 'Contractors' },
-            ]}
-          />
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-            Project Contractor Roster · {project.name}
-          </p>
-          <h1 id="contractors-heading" className="mt-1 text-graphite-900">
+          <h1 id="contractors-heading" className="text-graphite-900">
             Contractors
           </h1>
-          <p className="mt-1 tabular-nums-mono text-[12px] text-graphite-700">
-            YOUR ROLE: {project.my_role_code} · PROJECT STATUS: {project.status}
+          <p className="mt-1 text-[13px] text-graphite-600">
+            Participating contractor organisations for {project.name} ({roleLabelOrSystem(project.my_role_code)} view).
           </p>
         </div>
-
-        <Link to={`/projects/${project.id}`} className="ui-button ui-button--secondary">
-          Back to project
-        </Link>
       </header>
 
       {(project.my_role_code === 'CONTRACTOR_SUPERVISOR' ||
@@ -342,12 +384,8 @@ export function ProjectContractorsPage() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Card
-          className={`border border-line-300 bg-drafting-0 p-5 ${
-            isProjectAdmin && isProjectWritable ? 'xl:col-span-2' : 'xl:col-span-3'
-          }`}
-        >
+      <div className="flex flex-col gap-6">
+        <Card className="border border-line-300 bg-drafting-0 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-200 pb-4">
             <div>
               <h2 id="contractors-table-caption" className="text-[18px] font-semibold text-graphite-900">
@@ -360,19 +398,15 @@ export function ProjectContractorsPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               {rosterItems.length > 0 && (
-                <div className="relative">
-                  <Input
-                    type="search"
-                    aria-label="Search contractors"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search contractor..."
-                    className="min-h-9 w-[180px] pl-8 text-[12.5px]"
-                  />
-                  <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-graphite-500">
-                    <Icon name="search" size={13} />
-                  </span>
-                </div>
+                <SearchField
+                  aria-label="Search contractors"
+                  value={searchTerm}
+                  onChange={setSearchTerm}
+                  placeholder="Search contractor..."
+                  clearLabel="Clear contractor search"
+                  className="w-full sm:w-[220px]"
+                  inputClassName="min-h-9 text-[12.5px]"
+                />
               )}
 
               {isProjectAdmin && (
@@ -421,26 +455,23 @@ export function ProjectContractorsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRoster.map((item) => (
+                  {filteredRoster.map((item) => {
+                    const globalVisual = booleanActiveVisual(item.contractor_status === 'ACTIVE')
+                    const linkVisual = booleanActiveVisual(item.is_active)
+                    return (
                     <tr key={item.association_id}>
-                      <th scope="row" className="font-semibold text-graphite-900">
+                      <th scope="row" className="min-w-[160px] font-semibold text-graphite-900">
                         {item.contractor_name}
                       </th>
                       <td data-label="Global Status">
-                        <Badge className="border border-line-300 bg-survey-50 text-graphite-700">
-                          {item.contractor_status}
+                        <Badge className={`whitespace-nowrap border ${globalVisual.classes}`}>
+                          {item.contractor_status === 'ACTIVE' ? 'Active' : 'Suspended'}
                         </Badge>
                       </td>
                       <td data-label="Project Link">
-                        {item.is_active ? (
-                          <Badge className="border border-survey-blue-700/30 bg-survey-blue-100 text-survey-blue-700">
-                            ACTIVE
-                          </Badge>
-                        ) : (
-                          <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
-                            INACTIVE
-                          </Badge>
-                        )}
+                        <Badge className={`whitespace-nowrap border ${linkVisual.classes}`}>
+                          {item.is_active ? 'Linked' : 'Inactive'}
+                        </Badge>
                       </td>
                       <td data-label="Contact" className="text-[12px] text-graphite-700">
                         {item.contact_name || item.contact_email || item.contact_phone ? (
@@ -448,11 +479,11 @@ export function ProjectContractorsPage() {
                             {item.contact_name && <div className="font-medium">{item.contact_name}</div>}
                             {item.contact_email && (
                               <div className="tabular-nums-mono text-graphite-500">
-                                {item.contact_email}
+                                <FormattedEmail email={item.contact_email} />
                               </div>
                             )}
                             {item.contact_phone && (
-                              <div className="tabular-nums-mono text-graphite-500">
+                              <div className="whitespace-nowrap tabular-nums-mono text-graphite-500">
                                 {item.contact_phone}
                               </div>
                             )}
@@ -461,14 +492,15 @@ export function ProjectContractorsPage() {
                           '—'
                         )}
                       </td>
-                      <td data-label="Linked (IST)" className="tabular-nums-mono text-[12px] text-graphite-500">
+                      <td data-label="Linked (IST)" className="whitespace-nowrap tabular-nums-mono text-[12px] text-graphite-500">
                         {formatAppDateTime(item.created_at)}
                       </td>
                       {isProjectAdmin && isProjectWritable && (
-                        <td data-label="Actions" className="text-right">
+                        <td data-label="Actions" className="whitespace-nowrap text-right">
                           {item.is_active ? (
                             <Button
                               type="button"
+                              size="compact"
                               onClick={() => setPendingConfirm({ mode: 'deactivate', item })}
                               variant="danger-outline"
                             >
@@ -477,6 +509,7 @@ export function ProjectContractorsPage() {
                           ) : (
                             <Button
                               type="button"
+                              size="compact"
                               onClick={() => setPendingConfirm({ mode: 'reactivate', item })}
                               variant="outline"
                             >
@@ -486,7 +519,8 @@ export function ProjectContractorsPage() {
                         </td>
                       )}
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </Table>
             </div>
@@ -494,7 +528,7 @@ export function ProjectContractorsPage() {
         </Card>
 
         {isProjectAdmin && isProjectWritable && (
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card className="border border-line-200 bg-drafting-0 p-5">
               <h2 id="attach-contractor-heading" className="text-[16px] font-semibold text-graphite-900">
                 Attach Existing Contractor
@@ -651,14 +685,39 @@ export function ProjectContractorsPage() {
                     Contact email
                   </label>
                   <Input
+                    ref={contactEmailRef}
                     id="new-contractor-contact-email"
                     name="contact_email"
                     type="email"
                     maxLength={320}
                     value={contactEmail}
-                    onChange={(e) => setContactEmail(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setContactEmail(next)
+                      if (contactEmailError) {
+                        setContactEmailError(validateContactEmail(next))
+                      }
+                      if (createFormError) setCreateFormError(null)
+                    }}
+                    onBlur={() => {
+                      if (contactEmail.trim()) {
+                        setContactEmailError(validateContactEmail(contactEmail))
+                      }
+                    }}
+                    aria-invalid={contactEmailError ? 'true' : 'false'}
+                    aria-describedby={
+                      contactEmailError ? 'new-contractor-contact-email-error' : undefined
+                    }
                     className="mt-1 block w-full"
                   />
+                  {contactEmailError && (
+                    <p
+                      id="new-contractor-contact-email-error"
+                      className="mt-1 text-[12px] text-hazard-crimson-700"
+                    >
+                      {contactEmailError}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -669,14 +728,39 @@ export function ProjectContractorsPage() {
                     Contact phone
                   </label>
                   <Input
+                    ref={contactPhoneRef}
                     id="new-contractor-contact-phone"
                     name="contact_phone"
                     type="tel"
                     maxLength={40}
                     value={contactPhone}
-                    onChange={(e) => setContactPhone(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setContactPhone(next)
+                      if (contactPhoneError) {
+                        setContactPhoneError(validateContactPhone(next))
+                      }
+                      if (createFormError) setCreateFormError(null)
+                    }}
+                    onBlur={() => {
+                      if (contactPhone.trim()) {
+                        setContactPhoneError(validateContactPhone(contactPhone))
+                      }
+                    }}
+                    aria-invalid={contactPhoneError ? 'true' : 'false'}
+                    aria-describedby={
+                      contactPhoneError ? 'new-contractor-contact-phone-error' : undefined
+                    }
                     className="mt-1 block w-full"
                   />
+                  {contactPhoneError && (
+                    <p
+                      id="new-contractor-contact-phone-error"
+                      className="mt-1 text-[12px] text-hazard-crimson-700"
+                    >
+                      {contactPhoneError}
+                    </p>
+                  )}
                 </div>
 
                 <Button
@@ -706,14 +790,14 @@ export function ProjectContractorsPage() {
       >
         {pendingConfirm && (
           <div>
-            <h1
+            <h2
               id="contractor-confirm-dialog-title"
               className="text-[20px] leading-[28px] font-semibold text-graphite-900"
             >
               {pendingConfirm.mode === 'deactivate'
                 ? 'Deactivate Project Participation?'
                 : 'Reactivate Project Participation?'}
-            </h1>
+            </h2>
             <p className="mt-2 text-[14px] leading-[20px] text-graphite-700">
               {pendingConfirm.mode === 'deactivate'
                 ? `Deactivating '${pendingConfirm.item.contractor_name}' on this project blocks contractor-scoped access and new assignments here while preserving the global contractor master record, other projects' links, and historical work.`

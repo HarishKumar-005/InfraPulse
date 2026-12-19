@@ -128,6 +128,8 @@ services:
       AI_IMAGE_JPEG_QUALITY: ${AI_IMAGE_JPEG_QUALITY:-88}
       CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-decision-2}
     ports:
       - "8000:8000"
     depends_on:

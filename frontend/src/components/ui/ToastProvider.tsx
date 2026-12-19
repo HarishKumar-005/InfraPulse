@@ -102,9 +102,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div
+        role="region"
         aria-live="polite"
         aria-label="Notifications"
-        className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2 px-2 sm:px-0"
+        className="pointer-events-none fixed top-16 right-3 z-50 flex w-[calc(100vw-1.5rem)] max-w-sm flex-col gap-2 pt-[env(safe-area-inset-top,0px)] sm:top-4 sm:right-4 sm:w-full sm:pt-0"
       >
         {toasts.map((toast) => {
           const style = TONE_STYLES[toast.tone]
@@ -118,7 +119,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               >
                 <Icon name={style.icon} size={16} />
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 [overflow-wrap:break-word]">
                 <p className="text-[13px] font-semibold text-graphite-900">{toast.title}</p>
                 {toast.description && (
                   <p className="mt-0.5 text-[12px] leading-[18px] text-graphite-700">

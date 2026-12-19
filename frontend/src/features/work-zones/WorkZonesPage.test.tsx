@@ -147,7 +147,7 @@ async function signInAtWorkZones(user: ReturnType<typeof userEvent.setup>) {
       </AuthProvider>
     </QueryClientProvider>,
   )
-  await user.type(screen.getByLabelText(/email address/i), PA_USER.email)
+  await user.type(await screen.findByLabelText(/email address/i), PA_USER.email)
   await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
   await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 }
@@ -313,7 +313,7 @@ describe('InfraPulse Phase 1 / Week 1 / Day 7 Work Zones Map UI', () => {
         </AuthProvider>
       </QueryClientProvider>,
     )
-    const emailInputs = screen.getAllByLabelText(/email address/i)
+    const emailInputs = await screen.findAllByLabelText(/email address/i)
     const passInputs = screen.getAllByLabelText(/^password/i)
     const signButtons = screen.getAllByRole('button', { name: /^sign in$/i })
     await user.type(emailInputs[emailInputs.length - 1], PA_USER.email)
@@ -553,7 +553,7 @@ describe('InfraPulse Phase 1 / Week 1 / Day 7 Work Zones Map UI', () => {
         </AuthProvider>
       </QueryClientProvider>,
     )
-    const emailInputs = screen.getAllByLabelText(/email address/i)
+    const emailInputs = await screen.findAllByLabelText(/email address/i)
     const passInputs = screen.getAllByLabelText(/^password/i)
     const signButtons = screen.getAllByRole('button', { name: /^sign in$/i })
     await user.type(emailInputs[emailInputs.length - 1], PA_USER.email)

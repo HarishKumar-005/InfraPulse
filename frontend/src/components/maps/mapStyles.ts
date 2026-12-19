@@ -47,10 +47,11 @@ export function zoneStyle(status: WorkZoneStatus, selected = false): PathOptions
   }
 }
 
-export function selectionOutlineStyle(): PathOptions {
+export function selectionOutlineStyle(status?: WorkZoneStatus): PathOptions {
   return {
     color: mapColor('navigation', '#172F3D'),
     weight: 8,
+    dashArray: status === 'DRAFT' ? '8 5' : undefined,
     opacity: 0.9,
     fill: false,
     interactive: false,
@@ -95,9 +96,17 @@ export function zoneDescription(
       : !conflict && conflictStatus === 'NOT_ANALYSED'
         ? 'Not analysed'
         : null
+  const readableStatus =
+    status === 'DRAFT'
+      ? 'Draft'
+      : status === 'ACTIVE'
+        ? 'Active'
+        : status === 'SUSPENDED'
+          ? 'Suspended'
+          : 'Archived'
   return [
     name,
-    status,
+    readableStatus,
     conflict && 'Conflicting Work Zone',
     blocked && 'Blocked package',
     analysisNote,

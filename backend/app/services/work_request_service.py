@@ -52,6 +52,7 @@ from app.schemas.work_package import (
     WorkPackageCreateRequest,
     WorkPackageListResponse,
     WorkPackageRead,
+    WorkPackageReserveSlotRequest,
     WorkPackageStatus,
     WorkPackageSubmissionResponse,
     ZoneMode,
@@ -498,20 +499,6 @@ class WorkRequestService:
                 planned_end_at=payload.planned_end_at,
                 created_by=auth.user_id,
             )
-            snapshot_geom = WKBElement(raw_geom_bytes, srid=4326)
-            reservation = self._reservation_repo.create_confirmed(
-                session,
-                project_id=auth.project_id,
-                work_package_id=work_package.id,
-                assigned_zone_mode=zone.zone_mode,
-                work_zone_id=zone.zone_id if zone.zone_mode == "DYNAMIC" else None,
-                static_zone_id=zone.zone_id if zone.zone_mode == "STATIC" else None,
-                activity_type_id=activity.id,
-                reserved_geometry=snapshot_geom,
-                start_at=payload.planned_start_at,
-                end_at=payload.planned_end_at,
-                created_by=auth.user_id,
-            )
             self._audit_repo.create_event(
                 session,
                 project_id=auth.project_id,
@@ -541,57 +528,18 @@ class WorkRequestService:
                     "reservation_outcome": "CLEAR",
                 },
             )
-            self._audit_repo.create_event(
+            return self._record_confirmed_reservation_and_readiness(
                 session,
-                project_id=auth.project_id,
-                actor_user_id=auth.user_id,
-                actor_role_code=auth.role_code.value,
-                action="RESERVATION_CONFIRMED",
-                entity_type="reservation",
-                entity_id=str(reservation.id),
-                request_id=request_id,
-                details={
-                    "work_package_id": str(work_package.id),
-                    "contractor_id": str(contractor_id),
-                    "assigned_zone_mode": zone.zone_mode,
-                    "work_zone_id": str(zone.zone_id),
-                    "zone_code": zone.zone_code,
-                    "activity_type_id": str(activity.id),
-                    "activity_code": activity.code,
-                    "start_at": payload.planned_start_at.isoformat(),
-                    "end_at": payload.planned_end_at.isoformat(),
-                },
-            )
-            self._dependency_service.evaluate_work_package_readiness(
-                session,
+                auth=auth,
+                contractor_id=contractor_id,
                 work_package=work_package,
-                actor_user_id=auth.user_id,
-                actor_role_code=auth.role_code.value,
+                zone=zone,
+                raw_geom_bytes=raw_geom_bytes,
+                activity=activity,
+                start_at=payload.planned_start_at,
+                end_at=payload.planned_end_at,
                 request_id=request_id,
-                trigger="WORK_REQUEST_SUBMISSION",
-            )
-            session.commit()
-
-            loaded_wp = self._work_package_repo.get_by_id_in_project(
-                session, work_package_id=work_package.id, project_id=auth.project_id
-            )
-            loaded_res = self._reservation_repo.get_by_id_in_project(
-                session, reservation_id=reservation.id, project_id=auth.project_id
-            )
-            if loaded_wp is None or loaded_res is None:
-                raise AppError(
-                    code="INTERNAL_PERSISTENCE_ERROR",
-                    message="Failed to reload persisted work package or reservation.",
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
-            return WorkPackageSubmissionResponse(
-                work_package=self.to_work_package_dto(loaded_wp),
-                reservation=self.to_reservation_dto(loaded_res),
-                conflict_check=ConflictCheckSummary(
-                    outcome="CLEAR",
-                    reason_code=None,
-                    conflicts=[],
-                ),
+                readiness_trigger="WORK_REQUEST_SUBMISSION",
             )
 
         assert primary_reason is not None
@@ -682,6 +630,280 @@ class WorkRequestService:
 
         loaded_wp = self._work_package_repo.get_by_id_in_project(
             session, work_package_id=work_package.id, project_id=auth.project_id
+        )
+        if loaded_wp is None:
+            raise AppError(
+                code="INTERNAL_PERSISTENCE_ERROR",
+                message="Failed to reload persisted work package.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return WorkPackageSubmissionResponse(
+            work_package=self.to_work_package_dto(loaded_wp),
+            reservation=None,
+            conflict_check=ConflictCheckSummary(
+                outcome="BLOCKED",
+                reason_code=primary_reason,
+                conflicts=conflicts,
+            ),
+        )
+
+    def _record_confirmed_reservation_and_readiness(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        contractor_id: uuid.UUID,
+        work_package: WorkPackage,
+        zone: ResolvedZone,
+        raw_geom_bytes: bytes,
+        activity: ActivityType,
+        start_at: datetime,
+        end_at: datetime,
+        request_id: str | None,
+        readiness_trigger: str,
+        recovery_mode: bool = False,
+    ) -> WorkPackageSubmissionResponse:
+        snapshot_geom = WKBElement(raw_geom_bytes, srid=4326)
+        reservation = self._reservation_repo.create_confirmed(
+            session,
+            project_id=auth.project_id,
+            work_package_id=work_package.id,
+            assigned_zone_mode=zone.zone_mode,
+            work_zone_id=zone.zone_id if zone.zone_mode == "DYNAMIC" else None,
+            static_zone_id=zone.zone_id if zone.zone_mode == "STATIC" else None,
+            activity_type_id=activity.id,
+            reserved_geometry=snapshot_geom,
+            start_at=start_at,
+            end_at=end_at,
+            created_by=auth.user_id,
+        )
+        details: dict[str, object] = {
+            "work_package_id": str(work_package.id),
+            "contractor_id": str(contractor_id),
+            "assigned_zone_mode": zone.zone_mode,
+            "work_zone_id": str(zone.zone_id),
+            "zone_code": zone.zone_code,
+            "activity_type_id": str(activity.id),
+            "activity_code": activity.code,
+            "start_at": start_at.isoformat(),
+            "end_at": end_at.isoformat(),
+        }
+        if recovery_mode:
+            details["existing_work_package_recovery"] = True
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action="RESERVATION_CONFIRMED",
+            entity_type="reservation",
+            entity_id=str(reservation.id),
+            request_id=request_id,
+            details=details,
+        )
+        self._dependency_service.evaluate_work_package_readiness(
+            session,
+            work_package=work_package,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            request_id=request_id,
+            trigger=readiness_trigger,
+        )
+        session.commit()
+
+        loaded_wp = self._work_package_repo.get_by_id_in_project(
+            session, work_package_id=work_package.id, project_id=auth.project_id
+        )
+        loaded_res = self._reservation_repo.get_by_id_in_project(
+            session, reservation_id=reservation.id, project_id=auth.project_id
+        )
+        if loaded_wp is None or loaded_res is None:
+            raise AppError(
+                code="INTERNAL_PERSISTENCE_ERROR",
+                message="Failed to reload persisted work package or reservation.",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return WorkPackageSubmissionResponse(
+            work_package=self.to_work_package_dto(loaded_wp),
+            reservation=self.to_reservation_dto(loaded_res),
+            conflict_check=ConflictCheckSummary(
+                outcome="CLEAR",
+                reason_code=None,
+                conflicts=[],
+            ),
+        )
+
+    def reserve_existing_work_package(
+        self,
+        session: Session,
+        *,
+        auth: ProjectAuthContext,
+        work_package_id: uuid.UUID,
+        payload: WorkPackageReserveSlotRequest,
+        request_id: str | None = None,
+    ) -> WorkPackageSubmissionResponse:
+        """Reserve an alternative non-conflicting slot for an existing REQUESTED work package."""
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_RESERVATION,
+            project_id=auth.project_id,
+        )
+        acquire_project_advisory_lock(
+            session,
+            namespace=LOCK_NAMESPACE_DEPENDENCY,
+            project_id=auth.project_id,
+        )
+        session.expire_all()
+
+        project = self._require_writable_project(session, auth.project_id)
+        contractor_id = self._require_active_supervisor_contractor(session, auth=auth)
+
+        wp = self._work_package_repo.get_by_id_in_project(
+            session,
+            work_package_id=work_package_id,
+            project_id=auth.project_id,
+            for_update=True,
+        )
+        if wp is None:
+            raise AppError(
+                code="WORK_PACKAGE_NOT_FOUND",
+                message="Work package was not found in this project.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        self._authz_service.enforce_contractor_scope(
+            auth,
+            resource_project_id=wp.project_id,
+            resource_contractor_id=wp.contractor_id,
+        )
+
+        if self._reservation_repo.has_confirmed_reservation(session, work_package_id=wp.id):
+            raise AppError(
+                code="WORK_PACKAGE_ALREADY_RESERVED",
+                message="Work package already holds a confirmed reservation.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        if wp.status != "REQUESTED":
+            raise AppError(
+                code="WORK_PACKAGE_NOT_RESERVABLE",
+                message=(
+                    f"Only work packages in REQUESTED status can reserve a slot "
+                    f"(current status: {wp.status})."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        package_zone_mode = coerce_zone_mode(wp.assigned_zone_mode)
+        expected_zone_id = (
+            wp.static_zone_id if package_zone_mode == "STATIC" else wp.work_zone_id
+        )
+        if expected_zone_id is None:
+            raise AppError(
+                code="WORK_PACKAGE_ZONE_MISSING",
+                message="Existing work package has no valid assigned zone reference.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        if payload.zone_mode is not None and payload.zone_mode != package_zone_mode:
+            raise AppError(
+                code="WORK_PACKAGE_CONTEXT_MISMATCH",
+                message=(
+                    "Cannot change the zone mode of an existing work package while reserving."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if payload.resolved_zone_id is not None and payload.resolved_zone_id != expected_zone_id:
+            raise AppError(
+                code="WORK_PACKAGE_CONTEXT_MISMATCH",
+                message=(
+                    "Cannot change the zone assigned to an existing work package while reserving."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if payload.activity_type_id is not None and payload.activity_type_id != wp.activity_type_id:
+            raise AppError(
+                code="WORK_PACKAGE_CONTEXT_MISMATCH",
+                message=(
+                    "Cannot change the activity assigned to an existing work package "
+                    "while reserving."
+                ),
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+        zone, raw_geom_bytes, activity, conflicts, primary_reason = (
+            self._evaluate_reservation_conflicts(
+                session,
+                project=project,
+                zone_id=expected_zone_id,
+                requested_zone_mode=package_zone_mode,
+                activity_type_id=wp.activity_type_id,
+                planned_start_at=payload.planned_start_at,
+                planned_end_at=payload.planned_end_at,
+                for_update_zone=True,
+            )
+        )
+
+        if not conflicts:
+            wp.planned_start_at = payload.planned_start_at
+            wp.planned_end_at = payload.planned_end_at
+            wp.status = "RESERVED"
+            session.flush()
+            return self._record_confirmed_reservation_and_readiness(
+                session,
+                auth=auth,
+                contractor_id=contractor_id,
+                work_package=wp,
+                zone=zone,
+                raw_geom_bytes=raw_geom_bytes,
+                activity=activity,
+                start_at=payload.planned_start_at,
+                end_at=payload.planned_end_at,
+                request_id=request_id,
+                readiness_trigger="WORK_PACKAGE_SLOT_RESERVED",
+                recovery_mode=True,
+            )
+
+        assert primary_reason is not None
+        self._audit_repo.create_event(
+            session,
+            project_id=auth.project_id,
+            actor_user_id=auth.user_id,
+            actor_role_code=auth.role_code.value,
+            action="RESERVATION_BLOCKED",
+            entity_type="work_package",
+            entity_id=str(wp.id),
+            request_id=request_id,
+            details={
+                "contractor_id": str(contractor_id),
+                "assigned_zone_mode": zone.zone_mode,
+                "work_zone_id": str(zone.zone_id),
+                "zone_code": zone.zone_code,
+                "activity_type_id": str(activity.id),
+                "activity_code": activity.code,
+                "requested_start_at": payload.planned_start_at.isoformat(),
+                "requested_end_at": payload.planned_end_at.isoformat(),
+                "reason_code": primary_reason,
+                "existing_work_package_recovery": True,
+                "conflicts": [
+                    {
+                        "reservation_id": str(c.reservation_id),
+                        "work_package_id": str(c.work_package_id),
+                        "work_zone_id": str(c.work_zone_id),
+                        "activity_code": c.activity_code,
+                        "reason_code": c.reason_code,
+                        "start_at": c.start_at.isoformat(),
+                        "end_at": c.end_at.isoformat(),
+                    }
+                    for c in conflicts
+                ],
+            },
+        )
+        session.commit()
+        session.expire_all()
+
+        loaded_wp = self._work_package_repo.get_by_id_in_project(
+            session, work_package_id=wp.id, project_id=auth.project_id
         )
         if loaded_wp is None:
             raise AppError(

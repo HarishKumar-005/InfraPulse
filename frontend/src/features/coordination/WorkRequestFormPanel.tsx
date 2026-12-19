@@ -8,11 +8,12 @@ import type {
   AssignableEngineerRead,
   ReservationCheckRequest,
   ReservationCheckResponse,
+  ReservationRead,
   WorkPackageCreateRequest,
   WorkPackageSubmissionResponse,
 } from '../../types/workPackage'
 import type { WorkZoneFeature, ZoneMode } from '../../types/workZone'
-import { appDateTimeInputToUtcIso, formatAppDateTime, formatExplicitUtc } from './statusHelpers'
+import { appDateTimeInputToUtcIso, formatAppDateTime } from './statusHelpers'
 
 interface FieldErrors {
   title?: string
@@ -45,6 +46,9 @@ export interface WorkRequestFormPanelProps {
   assignableEngineersLoading?: boolean
   assignableEngineersError?: unknown
   onRetryAssignableEngineers?: () => void
+  zoneReservations?: readonly ReservationRead[]
+  zoneReservationsScopeLabel?: string
+  hideHeader?: boolean
   onPreviewed: (preview: AvailabilityPreviewContext) => void
   onSubmitted: (result: WorkPackageSubmissionResponse) => void
 }
@@ -61,6 +65,9 @@ export function WorkRequestFormPanel({
   assignableEngineersLoading = false,
   assignableEngineersError = null,
   onRetryAssignableEngineers,
+  zoneReservations = [],
+  zoneReservationsScopeLabel = 'Confirmed bookings in this zone',
+  hideHeader = false,
   onPreviewed,
   onSubmitted,
 }: WorkRequestFormPanelProps) {
@@ -294,33 +301,40 @@ export function WorkRequestFormPanel({
 
   const startUtcPreview = appDateTimeInputToUtcIso(plannedStart)
   const endUtcPreview = appDateTimeInputToUtcIso(plannedEnd)
+  const selectedZoneConfirmedBookings = workZoneId
+    ? zoneReservations
+        .filter((res) => res.work_zone_id === workZoneId && res.status === 'CONFIRMED')
+        .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime())
+        .slice(0, 5)
+    : []
 
   return (
     <section
       aria-labelledby={`${formId}-heading`}
       className="atlas-panel rounded-record border border-line-300 bg-drafting-0 p-4"
     >
-      <div className="section-label"><span>01</span>Plan & reserve</div>
-      <div className="border-b border-line-200 pb-2.5">
-        <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-          Contractor Supervisor Action
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            id={`${formId}-heading`}
-            className="text-[16px] leading-[24px] font-semibold text-graphite-900"
-          >
-            Submit Work Request
-          </h2>
-          <span className="tabular-nums-mono rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
-            ZONE MODE: {projectZoneMode}
-          </span>
+      {hideHeader ? (
+        <h2 id={`${formId}-heading`} className="visually-hidden">
+          Submit Work Request
+        </h2>
+      ) : (
+        <div className="border-b border-line-200 pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id={`${formId}-heading`}
+              className="text-[16px] leading-[24px] font-semibold text-graphite-900"
+            >
+              Submit Work Request
+            </h2>
+            <span className="rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+              {projectZoneMode === 'STATIC' ? 'Static grid zones' : 'Dynamic zones'}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[12px] text-graphite-700">
+            Check availability first or submit directly for atomic zone and schedule validation.
+          </p>
         </div>
-        <p className="mt-0.5 text-[12px] text-graphite-700">
-          Preview availability non-destructively or submit directly for atomic conflict check (
-          {projectZoneMode === 'STATIC' ? 'predefined static zones active' : 'dynamic work zones active'}).
-        </p>
-      </div>
+      )}
 
       {activitiesError != null && (
         <Alert
@@ -456,10 +470,10 @@ export function WorkRequestFormPanel({
             onBlur={() => handleBlur('workZoneId')}
             aria-invalid={fieldErrors.workZoneId ? 'true' : 'false'}
             aria-describedby={fieldErrors.workZoneId ? `${formId}-zone-err` : undefined}
-            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900"
+            className="mt-1 block min-h-11 w-full text-[14px]"
           >
             <option value="">
-              {activeZones.length === 0 ? 'No ACTIVE zones available' : 'Select active work zone'}
+              {activeZones.length === 0 ? 'No active zones available' : 'Select active work zone'}
             </option>
             {activeZones.map((zone) => (
               <option key={zone.id} value={zone.id}>
@@ -473,6 +487,21 @@ export function WorkRequestFormPanel({
             <p id={`${formId}-zone-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
               {fieldErrors.workZoneId}
             </p>
+          )}
+          {selectedZoneConfirmedBookings.length > 0 && (
+            <div className="mt-2 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px]">
+              <p className="font-semibold text-graphite-900">{zoneReservationsScopeLabel}</p>
+              <ul className="mt-1 space-y-0.5 tabular-nums-mono text-[11.5px] text-graphite-700">
+                {selectedZoneConfirmedBookings.map((booking) => (
+                  <li key={booking.id}>
+                    {formatAppDateTime(booking.start_at)} → {formatAppDateTime(booking.end_at)} ·{' '}
+                    <span className="font-sans font-medium text-graphite-900">
+                      {booking.activity_name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
 
@@ -503,7 +532,7 @@ export function WorkRequestFormPanel({
             onBlur={() => handleBlur('activityTypeId')}
             aria-invalid={fieldErrors.activityTypeId ? 'true' : 'false'}
             aria-describedby={fieldErrors.activityTypeId ? `${formId}-activity-err` : undefined}
-            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900 disabled:bg-survey-50"
+            className="mt-1 block min-h-11 w-full text-[14px]"
           >
             <option value="">
               {activitiesLoading ? 'Loading activities...' : 'Select activity type'}
@@ -535,7 +564,7 @@ export function WorkRequestFormPanel({
             disabled={isBusy || assignableEngineersLoading}
             onChange={(e) => setAssignedEngineerId(e.target.value)}
             aria-describedby={`${formId}-engineer-help`}
-            className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[14px] text-graphite-900 disabled:bg-survey-50"
+            className="mt-1 block min-h-11 w-full text-[14px]"
           >
             <option value="">
               {assignableEngineersLoading
@@ -552,7 +581,7 @@ export function WorkRequestFormPanel({
             {assignableEngineersError != null
               ? 'Unable to load contractor Field Engineers.'
               : assignableEngineers.length === 0 && !assignableEngineersLoading
-                ? 'No active FIELD_ENGINEER accounts found for your contractor.'
+                ? 'No active Field Engineer accounts found for your contractor.'
                 : 'Assign now or leave unassigned until ready for execution.'}
           </p>
           {assignableEngineersError != null && onRetryAssignableEngineers && (
@@ -645,15 +674,9 @@ export function WorkRequestFormPanel({
         </div>
 
         {(startUtcPreview || endUtcPreview) && (
-          <div className="space-y-0.5 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700 tabular-nums-mono">
-            <div>
-              IST (Asia/Kolkata): {startUtcPreview ? formatAppDateTime(startUtcPreview) : '—'} →{' '}
-              {endUtcPreview ? formatAppDateTime(endUtcPreview) : '—'}
-            </div>
-            <div className="text-graphite-500">
-              UTC API Payload: {startUtcPreview ? formatExplicitUtc(startUtcPreview) : '—'} →{' '}
-              {endUtcPreview ? formatExplicitUtc(endUtcPreview) : '—'}
-            </div>
+          <div className="rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px] text-graphite-700 tabular-nums-mono">
+            Schedule window (IST): {startUtcPreview ? formatAppDateTime(startUtcPreview) : '—'} →{' '}
+            {endUtcPreview ? formatAppDateTime(endUtcPreview) : '—'}
           </div>
         )}
 
@@ -662,7 +685,8 @@ export function WorkRequestFormPanel({
             type="button"
             disabled={isBusy}
             onClick={handleCheckAvailability}
-            variant="outline" className="flex-1"
+            variant="outline"
+            className="min-h-12 w-full sm:min-h-11 sm:flex-1"
           >
             {previewMutation.isPending ? 'Checking...' : 'Check availability'}
           </Button>
@@ -670,7 +694,8 @@ export function WorkRequestFormPanel({
           <Button
             type="submit"
             disabled={isBusy}
-            variant="primary" className="flex-1"
+            variant="primary"
+            className="min-h-12 w-full sm:min-h-11 sm:flex-1"
           >
             {submitMutation.isPending ? 'Submitting work request...' : 'Create work package'}
           </Button>

@@ -87,7 +87,7 @@ async function signInAndNavigateToMemberships(user: ReturnType<typeof userEvent.
     user: USER_ADMIN,
   })
   renderMembershipsApp(`/projects/${PROJECT_ID}/members`)
-  await user.type(screen.getByLabelText(/email address/i), USER_ADMIN.email)
+  await user.type(await screen.findByLabelText(/email address/i), USER_ADMIN.email)
   await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
   await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 }
@@ -97,10 +97,10 @@ describe('InfraPulse Phase 1 / Week 1 / Day 5 Project Memberships UI', () => {
     vi.restoreAllMocks()
   })
 
-  it('redirects unauthenticated users accessing /projects/:projectId/members to /login', () => {
+  it('redirects unauthenticated users accessing /projects/:projectId/members to /login', async () => {
     renderMembershipsApp(`/projects/${PROJECT_ID}/members`)
     expect(
-      screen.getByRole('heading', { name: /sign in to infrapulse/i }),
+      await screen.findByRole('heading', { name: /sign in to infrapulse/i }),
     ).toBeInTheDocument()
   })
 
@@ -284,7 +284,7 @@ describe('InfraPulse Phase 1 / Week 1 / Day 5 Project Memberships UI', () => {
     )
 
     renderMembershipsApp(`/projects/${PROJECT_ID}/members`)
-    await user.type(screen.getByLabelText(/email address/i), USER_ADMIN.email)
+    await user.type(await screen.findByLabelText(/email address/i), USER_ADMIN.email)
     await user.type(screen.getByLabelText(/^password/i), 'ValidPassphrase!2026')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
 

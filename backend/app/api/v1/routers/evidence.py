@@ -5,16 +5,33 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, File, Form, Path, Query, Response, UploadFile, status
+import httpx
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    File,
+    Form,
+    Path,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai.services.inspection_service import AIInspectionService
 from app.api.v1.dependencies import (
+    get_ai_inspection_service,
     get_app_settings,
     get_checklist_admin_service,
     get_db_session,
     get_evidence_service,
+    get_gemini_client,
     get_geofence_service,
+    get_http_client,
     get_request_id,
     require_project_permission,
     require_project_roles,
@@ -22,6 +39,7 @@ from app.api.v1.dependencies import (
 from app.api.v1.error_handlers import AppError
 from app.core.config import Settings
 from app.core.permissions import Permission, ProjectAuthContext, RoleCode
+from app.db.session import get_session_factory
 from app.schemas.evidence import (
     ActivityEvidenceChecklistConfigResponse,
     EvidenceGeofenceEvaluationResponse,
@@ -207,22 +225,58 @@ def re_evaluate_evidence_geofence(
     status_code=status.HTTP_200_OK,
     summary="Verify complete mandatory evidence checklist and transition to UNDER_INSPECTION",
 )
-def submit_work_package_for_inspection(
+async def submit_work_package_for_inspection(
     work_package_id: Annotated[uuid.UUID, Path()],
+    background_tasks: BackgroundTasks,
     auth: Annotated[
         ProjectAuthContext,
         Depends(require_project_roles(RoleCode.FIELD_ENGINEER)),
     ],
     db: Annotated[Session, Depends(get_db_session)],
     service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    ai_service: Annotated[AIInspectionService, Depends(get_ai_inspection_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    http_client: Annotated[httpx.AsyncClient | None, Depends(get_http_client)],
+    gemini_client: Annotated[object | None, Depends(get_gemini_client)],
     request_id: Annotated[str | None, Depends(get_request_id)],
 ) -> WorkPackageInspectionSubmissionResponse:
-    return service.submit_for_inspection(
+    result = await run_in_threadpool(
+        service.submit_for_inspection,
         db,
         auth=auth,
         work_package_id=work_package_id,
         request_id=request_id,
     )
+    if (
+        settings.AI_INSPECTION_ENABLED
+        and result.mutation_status == "SUBMITTED_FOR_INSPECTION"
+        and result.submission_id is not None
+    ):
+        bind = db.get_bind()
+        target_bind = getattr(bind, "engine", bind)
+        session_factory = (
+            sessionmaker(
+                bind=target_bind,
+                autoflush=False,
+                autocommit=False,
+                expire_on_commit=False,
+            )
+            if target_bind is not None
+            else get_session_factory()
+        )
+        background_tasks.add_task(
+            ai_service.screen_submission_evidence_background,
+            session_factory=session_factory,
+            auth=auth,
+            work_package_id=work_package_id,
+            submission_id=result.submission_id,
+            settings=settings,
+            http_client=http_client,
+            gemini_client=gemini_client,
+            http_request_id=request_id,
+        )
+        return result.model_copy(update={"ai_screening_queued": True})
+    return result
 
 
 @router.get(

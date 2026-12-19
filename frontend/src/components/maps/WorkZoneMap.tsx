@@ -1,8 +1,9 @@
 import { L } from './leafletGlobal'
 import '@geoman-io/leaflet-geoman-free'
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MapContainer, useMap } from 'react-leaflet'
+import type { Map as LeafletMap } from 'leaflet'
 import { BasemapLayer } from './BasemapLayer'
 import {
   type AnalysisLegendSummary,
@@ -66,6 +67,7 @@ export interface WorkZoneMapProps {
   analysisOverlay?: SpatialAnalysisOverlayState | null
   fitAnalysisKey?: number
   controlsPlacement?: 'rail' | 'overlay'
+  canvasClassName?: string
 }
 
 const EMPTY_IDS: readonly string[] = []
@@ -224,15 +226,17 @@ function WorkZoneMapController({
   const lastZoneFocusKeyRef = useRef(focusZoneRequestKey)
   const lastAnalysisFitKeyRef = useRef(fitAnalysisKey)
 
+  const modeRef = useRef(mode)
   const onSelectRef = useRef(onSelectZone)
   const onDraftCaptureRef = useRef(onDraftGeometryCaptured)
   const onEditChangeRef = useRef(onEditedGeometryChange)
 
   useEffect(() => {
+    modeRef.current = mode
     onSelectRef.current = onSelectZone
     onDraftCaptureRef.current = onDraftGeometryCaptured
     onEditChangeRef.current = onEditedGeometryChange
-  }, [onSelectZone, onDraftGeometryCaptured, onEditedGeometryChange])
+  }, [mode, onSelectZone, onDraftGeometryCaptured, onEditedGeometryChange])
 
   // Render persisted GeoJSON layers safely (pmIgnore = true for all non-edited layers)
   useEffect(() => {
@@ -268,7 +272,7 @@ function WorkZoneMapController({
 
       if (showZoneLayer) {
         // Casing is decoration only, never editable/hit target.
-        const selectedOutline = selectionOutlineStyle()
+        const selectedOutline = selectionOutlineStyle(feature.properties.status)
         const casing = L.geoJSON(feature, {
           pmIgnore: true,
           interactive: false,
@@ -280,6 +284,7 @@ function WorkZoneMapController({
             : {
                 color: '#FFFFFF',
                 weight: hasConflictOverlay || hasBlockedOverlay ? 11 : 5,
+                dashArray: feature.properties.status === 'DRAFT' ? '8 5' : undefined,
                 opacity: 1,
                 fill: false,
                 interactive: false,
@@ -309,31 +314,59 @@ function WorkZoneMapController({
           feature.properties.conflict_status !== undefined &&
           !hasConflictOverlay &&
           !hasBlockedOverlay
+        const interactiveZone = mode === 'view'
         const geoLayer = L.geoJSON(feature, {
           pmIgnore: true,
+          interactive: interactiveZone,
           style: () => lifecycle,
         })
         markNonEditableRecursively(geoLayer)
-        const tooltip = document.createElement('span')
-        tooltip.textContent = zoneDescription(
-          feature.properties.name,
-          feature.properties.status,
-          isConflict,
-          isBlocked,
-          feature.properties.conflict_status !== undefined || conflictSet.has(feature.id)
-            ? resolvedConflictStatus
-            : undefined,
-        )
-        geoLayer.bindTooltip(tooltip, { sticky: true, className: 'zone-tooltip' })
-        geoLayer.on('click', () => {
-          onSelectRef.current(feature.id)
+        geoLayer.eachLayer((child) => {
+          if ('options' in child) {
+            ;(child as L.Path).options.interactive = interactiveZone
+          }
+          const el = (child as L.Path).getElement?.()
+          if (el instanceof SVGElement || el instanceof HTMLElement) {
+            if (interactiveZone) {
+              el.classList.add('leaflet-interactive')
+              el.style.pointerEvents = ''
+            } else {
+              el.classList.remove('leaflet-interactive')
+              el.style.pointerEvents = 'none'
+            }
+          }
         })
-        geoLayer.on('mouseover', () => {
-          geoLayer.setStyle({ weight: (lifecycle.weight ?? 3) + 1 })
-        })
-        geoLayer.on('mouseout', () => {
-          geoLayer.setStyle({ weight: lifecycle.weight })
-        })
+        if (mode === 'view') {
+          const tooltip = document.createElement('span')
+          tooltip.textContent = zoneDescription(
+            feature.properties.name,
+            feature.properties.status,
+            isConflict,
+            isBlocked,
+            feature.properties.conflict_status !== undefined || conflictSet.has(feature.id)
+              ? resolvedConflictStatus
+              : undefined,
+          )
+          geoLayer.bindTooltip(tooltip, { sticky: true, className: 'zone-tooltip' })
+          geoLayer.on('click', () => {
+            if (modeRef.current !== 'view' || map.pm?.globalDrawModeEnabled?.()) {
+              return
+            }
+            onSelectRef.current(feature.id)
+          })
+          geoLayer.on('mouseover', () => {
+            if (modeRef.current !== 'view' || map.pm?.globalDrawModeEnabled?.()) {
+              return
+            }
+            geoLayer.setStyle({ weight: (lifecycle.weight ?? 3) + 1 })
+          })
+          geoLayer.on('mouseout', () => {
+            if (modeRef.current !== 'view' || map.pm?.globalDrawModeEnabled?.()) {
+              return
+            }
+            geoLayer.setStyle({ weight: lifecycle.weight })
+          })
+        }
         bundle.addLayer(geoLayer)
         group.addLayer(bundle)
 
@@ -552,11 +585,37 @@ function WorkZoneMapController({
 
   // Geoman draw mode for new DRAFT work zone
   useEffect(() => {
+    modeRef.current = mode
+    const setPersistedInteractive = (interactive: boolean) => {
+      const applyLayer = (layer: L.Layer) => {
+        if ('eachLayer' in layer && typeof layer.eachLayer === 'function') {
+          layer.eachLayer(applyLayer)
+          return
+        }
+        const el = (layer as L.Path).getElement?.()
+        if (el instanceof SVGElement || el instanceof HTMLElement) {
+          el.style.pointerEvents = interactive ? '' : 'none'
+          if (interactive) {
+            if ((layer as L.Path).options?.interactive !== false) {
+              el.classList.add('leaflet-interactive')
+            }
+          } else {
+            el.classList.remove('leaflet-interactive')
+          }
+        }
+      }
+      if (persistedGroupRef.current && typeof persistedGroupRef.current.eachLayer === 'function') {
+        persistedGroupRef.current.eachLayer(applyLayer)
+      }
+    }
+
     if (mode !== 'draw-new') {
+      setPersistedInteractive(mode === 'view')
       map.pm.disableDraw()
       return
     }
 
+    setPersistedInteractive(false)
     map.pm.enableDraw('Polygon', {
       snappable: true,
       finishOn: 'dblclick',
@@ -574,11 +633,18 @@ function WorkZoneMapController({
         onDraftCaptureRef.current(captured)
       }
     }
+    const handleDrawStart = () => setPersistedInteractive(false)
+    const handleDrawEnd = () => setPersistedInteractive(modeRef.current === 'view')
 
     map.on('pm:create', handleCreate as L.LeafletEventHandlerFn)
+    map.on('pm:drawstart', handleDrawStart as L.LeafletEventHandlerFn)
+    map.on('pm:drawend', handleDrawEnd as L.LeafletEventHandlerFn)
     return () => {
       map.off('pm:create', handleCreate as L.LeafletEventHandlerFn)
+      map.off('pm:drawstart', handleDrawStart as L.LeafletEventHandlerFn)
+      map.off('pm:drawend', handleDrawEnd as L.LeafletEventHandlerFn)
       map.pm.disableDraw()
+      setPersistedInteractive(true)
     }
   }, [map, mode])
 
@@ -678,6 +744,10 @@ function toggleItem<T extends string>(items: readonly T[], value: T): T[] {
 
 export function WorkZoneMap(props: WorkZoneMapProps) {
   const [tilesFailed, setTilesFailed] = useState(false)
+  const mapRef = useRef<LeafletMap | null>(null)
+  const handleMapReady = useCallback((map: LeafletMap) => {
+    mapRef.current = map
+  }, [])
   const [layerVisibility, setLayerVisibility] = useState<LayerVisibilityState>(
     DEFAULT_LAYER_VISIBILITY,
   )
@@ -817,7 +887,7 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
         )}
 
         <div className="map-canvas-column">
-          <div className="map-canvas-wrap">
+          <div className={`map-canvas-wrap ${props.canvasClassName ?? ''}`}>
             <MapContainer
               center={[MAP_DEFAULT_CENTER[0], MAP_DEFAULT_CENTER[1]]}
               zoom={MAP_DEFAULT_ZOOM}
@@ -825,11 +895,11 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
               zoomAnimation={false}
               fadeAnimation={false}
               markerZoomAnimation={false}
-              className="h-full min-h-[420px] w-full flex-1 z-0 operational-map"
+              className="h-full min-h-[360px] w-full flex-1 z-0 operational-map"
               scrollWheelZoom
             >
               {showBasemapTiles && <BasemapLayer onFailure={() => setTilesFailed(true)} />}
-              <MapFurniture />
+              <MapFurniture onMapReady={handleMapReady} />
               <WorkZoneMapController
                 {...props}
                 visibleZones={visibleZones}
@@ -874,7 +944,70 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
               showBlockedOverlay={showBlockedOverlayLayer}
               basemapVisible={showBasemapTiles}
               analysisLegend={analysisLegend}
+              isDrawingMode={props.mode === 'draw-new' || props.mode === 'edit-draft'}
             />
+          </div>
+
+          <div
+            className="map-pointer-nav"
+            role="group"
+            aria-label="Single-pointer map navigation"
+          >
+            <div className="map-pointer-nav-pad">
+              <button
+                type="button"
+                className="ui-button ui-button--secondary map-pointer-nav-btn"
+                onClick={() => mapRef.current?.panBy?.([-140, 0])}
+              >
+                Pan West
+              </button>
+              <button
+                type="button"
+                className="ui-button ui-button--secondary map-pointer-nav-btn"
+                onClick={() => mapRef.current?.panBy?.([0, -140])}
+              >
+                Pan North
+              </button>
+              <button
+                type="button"
+                className="ui-button ui-button--secondary map-pointer-nav-btn"
+                onClick={() => mapRef.current?.panBy?.([0, 140])}
+              >
+                Pan South
+              </button>
+              <button
+                type="button"
+                className="ui-button ui-button--secondary map-pointer-nav-btn"
+                onClick={() => mapRef.current?.panBy?.([140, 0])}
+              >
+                Pan East
+              </button>
+            </div>
+            <button
+              type="button"
+              className="ui-button ui-button--outline map-pointer-nav-btn"
+              onClick={() => {
+                const map = mapRef.current
+                if (!map) return
+                if (visibleZones.length > 0 && typeof L?.geoJSON === 'function') {
+                  const bounds = L.geoJSON(
+                    visibleZones.map((zone) => ({
+                      type: 'Feature',
+                      id: zone.id,
+                      geometry: zone.geometry,
+                      properties: zone.properties,
+                    })) as GeoJSON.GeoJsonObject[],
+                  ).getBounds?.()
+                  if (bounds?.isValid?.()) {
+                    map.fitBounds?.(bounds.pad(0.18), { maxZoom: 17 })
+                    return
+                  }
+                }
+                map.setView?.([MAP_DEFAULT_CENTER[0], MAP_DEFAULT_CENTER[1]], MAP_DEFAULT_ZOOM)
+              }}
+            >
+              Reset view
+            </button>
           </div>
 
           {selected && (

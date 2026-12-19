@@ -1,0 +1,243 @@
+{
+  "evaluation_timestamp_utc": "2026-12-16T18:22:10.006613+00:00",
+  "dry_run": false,
+  "dataset_audit": {
+    "dataset_root": "AI-01-9-Synthetic-Evaluation-Dataset",
+    "labels_csv": "AI-01-9-Synthetic-Evaluation-Dataset/AI-01-9-EVALUATION-LABELS.csv",
+    "v2_reference_csv": "docs/ai/AI-01-10-RESULTS/SYNTHETIC-DATASET-REVALIDATION/validated_reference_labels.csv",
+    "eligible_image_count": 15,
+    "activity_breakdown": {
+      "ROAD_CUTTING": 5,
+      "ROAD_RESTORATION": 5,
+      "UNDERGROUND_CABLE_INSTALLATION": 5
+    },
+    "total_v2_visual_checks": 41,
+    "excluded_staging_files_found": [
+      "01_Road_Restoration/wide_angle_view.png",
+      "Sample/01_road_complete.png",
+      "Sample/before_restoration.png",
+      "Sample/wide_angle_view.png"
+    ],
+    "all_source_sha256_verified": true,
+    "all_exif_gps_tags_zero": true,
+    "policy_version": "2026-12-v2",
+    "label_status": "PROVISIONAL_VISUAL_INSPECTION_AWAITING_ENGINEER",
+    "civil_engineer_verified_count": 0
+  },
+  "budget_enforcement": {
+    "max_eligible_images": 15,
+    "max_gemini_attempts": 15,
+    "max_cloudflare_attempts": 15,
+    "max_total_attempts": 30,
+    "actual_gemini_attempts": 15,
+    "actual_cloudflare_attempts": 15,
+    "actual_total_attempts": 30,
+    "max_concurrency_per_provider": 2
+  },
+  "inter_model_agreement": {
+    "criterion_checks_compared": 41,
+    "criterion_checks_agreed": 31,
+    "agreement_rate": 0.7561
+  },
+  "accuracy_caveat": "Synthetic sample size is n=15 images (41 visual checks). All reference outcomes are PROVISIONAL_VISUAL_INSPECTION_AWAITING_ENGINEER with 0 verified civil-engineer labels; no production accuracy or statistical significance is claimed.",
+  "providers": {
+    "gemini": {
+      "provider_label": "gemini-decision-2",
+      "attempts": 15,
+      "successful_requests": 15,
+      "failed_requests": 0,
+      "not_run_requests": 0,
+      "failure_rate": 0.0,
+      "criterion_evaluations_completed": 41,
+      "provisional_v2_exact_matches": 33,
+      "provisional_v2_total": 41,
+      "provisional_v2_agreement_rate": 0.8049,
+      "false_satisfactory_count": 1,
+      "false_satisfactory_denominator": 27,
+      "false_satisfactory_rate": 0.037,
+      "false_issue_count": 7,
+      "false_issue_denominator": 26,
+      "false_issue_rate": 0.2692,
+      "insufficient_evidence_hits": 8,
+      "insufficient_evidence_total": 11,
+      "insufficient_evidence_rate": 0.7273,
+      "inconclusive_count": 0,
+      "outcome_distribution": {
+        "VISIBLY_SATISFIED": 11,
+        "VISIBLE_ISSUE": 22,
+        "INCONCLUSIVE": 0,
+        "INSUFFICIENT_EVIDENCE": 8
+      },
+      "probability_distribution_summary": {
+        "INCONCLUSIVE": {
+          "mean": 0.03,
+          "min": 0.0024,
+          "max": 0.105
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "mean": 0.1833,
+          "min": 0.0017,
+          "max": 0.992
+        },
+        "VISIBLE_ISSUE": {
+          "mean": 0.5349,
+          "min": 0.0019,
+          "max": 0.9947
+        },
+        "VISIBLY_SATISFIED": {
+          "mean": 0.2517,
+          "min": 0.0011,
+          "max": 0.9776
+        }
+      },
+      "confidence_summary": {
+        "count": 41,
+        "mean": 0.8957,
+        "median": 0.957,
+        "min": 0.4875,
+        "max": 0.9947
+      },
+      "latency_ms_median": 1639.0,
+      "latency_ms_p95": 2118.5,
+      "latency_note": "Sample size n=15 requests; p95 on n<=15 equals near-max observation.",
+      "token_usage": {
+        "input_tokens": 31629,
+        "output_tokens": 0,
+        "total_tokens": 31629
+      },
+      "estimated_cost_usd_paid_tier": 0.003163,
+      "by_activity_provisional_v2": {
+        "ROAD_CUTTING": {
+          "matched": 17,
+          "total": 20
+        },
+        "ROAD_RESTORATION": {
+          "matched": 11,
+          "total": 15
+        },
+        "UNDERGROUND_CABLE_INSTALLATION": {
+          "matched": 5,
+          "total": 6
+        }
+      },
+      "confusion_matrix_vs_provisional_v2": {
+        "INCONCLUSIVE": {
+          "VISIBLY_SATISFIED": 1
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "INSUFFICIENT_EVIDENCE": 8,
+          "VISIBLE_ISSUE": 3
+        },
+        "VISIBLE_ISSUE": {
+          "VISIBLE_ISSUE": 15
+        },
+        "VISIBLY_SATISFIED": {
+          "VISIBLY_SATISFIED": 10,
+          "VISIBLE_ISSUE": 4
+        }
+      },
+      "errors": []
+    },
+    "cloudflare": {
+      "provider_label": "@cf/cloudflare/clef-flash",
+      "attempts": 15,
+      "successful_requests": 15,
+      "failed_requests": 0,
+      "not_run_requests": 0,
+      "failure_rate": 0.0,
+      "criterion_evaluations_completed": 41,
+      "provisional_v2_exact_matches": 29,
+      "provisional_v2_total": 41,
+      "provisional_v2_agreement_rate": 0.7073,
+      "false_satisfactory_count": 2,
+      "false_satisfactory_denominator": 27,
+      "false_satisfactory_rate": 0.0741,
+      "false_issue_count": 5,
+      "false_issue_denominator": 26,
+      "false_issue_rate": 0.1923,
+      "insufficient_evidence_hits": 6,
+      "insufficient_evidence_total": 11,
+      "insufficient_evidence_rate": 0.5455,
+      "inconclusive_count": 3,
+      "outcome_distribution": {
+        "VISIBLY_SATISFIED": 12,
+        "VISIBLE_ISSUE": 17,
+        "INCONCLUSIVE": 3,
+        "INSUFFICIENT_EVIDENCE": 9
+      },
+      "probability_distribution_summary": {
+        "INCONCLUSIVE": {
+          "mean": 0.1436,
+          "min": 0.0265,
+          "max": 0.317
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "mean": 0.241,
+          "min": 0.0237,
+          "max": 0.9055
+        },
+        "VISIBLE_ISSUE": {
+          "mean": 0.3448,
+          "min": 0.0242,
+          "max": 0.9217
+        },
+        "VISIBLY_SATISFIED": {
+          "mean": 0.2706,
+          "min": 0.0218,
+          "max": 0.8956
+        }
+      },
+      "confidence_summary": {
+        "count": 41,
+        "mean": 0.3517,
+        "median": 0.309,
+        "min": 0.0146,
+        "max": 0.8021
+      },
+      "latency_ms_median": 1261.0,
+      "latency_ms_p95": 1711.7,
+      "latency_note": "Sample size n=15 requests; p95 on n<=15 equals near-max observation.",
+      "token_usage": {
+        "input_tokens": 32795,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "estimated_cost_usd_paid_tier": 0.001246,
+      "by_activity_provisional_v2": {
+        "ROAD_CUTTING": {
+          "matched": 15,
+          "total": 20
+        },
+        "ROAD_RESTORATION": {
+          "matched": 9,
+          "total": 15
+        },
+        "UNDERGROUND_CABLE_INSTALLATION": {
+          "matched": 5,
+          "total": 6
+        }
+      },
+      "confusion_matrix_vs_provisional_v2": {
+        "INCONCLUSIVE": {
+          "INCONCLUSIVE": 1
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "VISIBLY_SATISFIED": 2,
+          "VISIBLE_ISSUE": 2,
+          "INSUFFICIENT_EVIDENCE": 6,
+          "INCONCLUSIVE": 1
+        },
+        "VISIBLE_ISSUE": {
+          "VISIBLE_ISSUE": 12,
+          "INSUFFICIENT_EVIDENCE": 3
+        },
+        "VISIBLY_SATISFIED": {
+          "VISIBLY_SATISFIED": 10,
+          "VISIBLE_ISSUE": 3,
+          "INCONCLUSIVE": 1
+        }
+      },
+      "errors": []
+    }
+  }
+}

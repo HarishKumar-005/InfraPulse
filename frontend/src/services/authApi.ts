@@ -23,6 +23,14 @@ export const authApi = {
     })
   },
 
+  refresh(): Promise<LoginResponse> {
+    return apiRequest<LoginResponse>('/auth/refresh', {
+      method: 'POST',
+      skipAuth: true,
+      ignoreUnauthorized: true,
+    })
+  },
+
   updateProfile(body: UpdateProfileRequest): Promise<UserPublic> {
     return apiRequest<UserPublic>('/auth/me', {
       method: 'PATCH',

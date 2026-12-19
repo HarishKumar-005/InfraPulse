@@ -3,30 +3,37 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
 import { Icon } from '../../components/ui/Icon'
-import { Alert, Badge, Button, Card, Input, Select, Table } from '../../components/ui/Primitives'
+import { Alert, Badge, Button, Card, Select, Table } from '../../components/ui/Primitives'
+import { SearchField } from '../../components/ui/SearchField'
 import { TableSkeleton } from '../../components/ui/Skeleton'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import type { ProjectStatus } from '../../types/project'
 import { formatAppDateTime } from '../../utils/dateTime'
+import { projectStatusVisual, roleLabelOrSystem } from '../coordination/statusHelpers'
 
 export function ProjectsListPage() {
   const { user } = useAuth()
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | ''>('')
   const [searchTerm, setSearchTerm] = useState('')
+  const [offset, setOffset] = useState(0)
+  const pageSize = 50
 
   const projectsQuery = useQuery({
-    queryKey: ['projects', statusFilter],
+    queryKey: ['projects', statusFilter, offset],
     queryFn: () =>
       projectApi.list({
         status: statusFilter,
-        limit: 50,
-        offset: 0,
+        limit: pageSize,
+        offset,
       }),
   })
 
   const items = useMemo(() => projectsQuery.data?.items ?? [], [projectsQuery.data])
+  const total = projectsQuery.data?.total ?? 0
+  const hasPrev = offset > 0
+  const hasNext = offset + items.length < total
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
     if (!q) return items
@@ -45,16 +52,14 @@ export function ProjectsListPage() {
     >
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-6">
         <div className="min-w-0">
-          <Breadcrumbs items={[{ label: 'Work-Zone Map', to: '/' }, { label: 'Projects' }]} />
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-500">
-            Authorised Programme Directory
-          </p>
+          <Breadcrumbs items={[{ label: 'My Workspace', to: '/' }, { label: 'Projects' }]} />
           <h1 id="projects-heading" className="mt-1 text-graphite-900">
             Projects
           </h1>
           <p className="mt-1 max-w-2xl text-[14px] leading-[22px] text-graphite-700">
-            Showing projects where your account holds an active membership. New projects are
-            provisioned by an authorised Platform Administrator.
+            Showing projects where your account holds an active membership. Project Administrators
+            manage the configuration and operations of assigned projects—project creation is
+            controlled by Platform Administration.
           </p>
           {user?.is_platform_admin && (
             <p className="mt-2.5">
@@ -70,27 +75,16 @@ export function ProjectsListPage() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label
-              htmlFor="project-search-input"
-              className="block text-[12px] font-semibold text-graphite-700"
-            >
-              Search projects
-            </label>
-            <div className="relative mt-1">
-              <Input
-                id="project-search-input"
-                type="search"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Filter by name or role..."
-                className="min-w-[200px] pl-9 text-[13px]"
-              />
-              <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-graphite-500">
-                <Icon name="search" size={14} />
-              </span>
-            </div>
-          </div>
+          <SearchField
+            id="project-search-input"
+            label="Search projects"
+            value={searchTerm}
+            onChange={setSearchTerm}
+            placeholder="Filter by name or role..."
+            clearLabel="Clear project search"
+            className="w-full sm:w-[240px]"
+            inputClassName="text-[13px]"
+          />
 
           <div>
             <label
@@ -102,7 +96,10 @@ export function ProjectsListPage() {
             <Select
               id="project-status-filter"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | '')}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as ProjectStatus | '')
+                setOffset(0)
+              }}
               className="mt-1 min-w-[150px] text-[13px]"
             >
               <option value="">All statuses</option>
@@ -148,8 +145,10 @@ export function ProjectsListPage() {
             No Authorised Projects
           </h2>
           <p className="mt-1">
-            You do not currently hold an active project membership matching this filter. Ask a
-            Project Administrator to assign your membership.
+            You do not currently hold an active project membership matching this filter. Project
+            permissions are scoped to individual project memberships—ask a Project Administrator
+            to assign your membership, or contact a Platform Administrator to provision a new
+            project.
           </p>
         </Card>
       )}
@@ -183,8 +182,8 @@ export function ProjectsListPage() {
                 <th scope="col">Project Name</th>
                 <th scope="col">Status</th>
                 <th scope="col">My Role</th>
-                <th scope="col">Active Contractors</th>
-                <th scope="col">Updated (IST)</th>
+                <th scope="col" className="whitespace-nowrap">Active Contractors</th>
+                <th scope="col" className="whitespace-nowrap">Updated (IST)</th>
                 <th scope="col" className="text-right">
                   Actions
                 </th>
@@ -207,25 +206,19 @@ export function ProjectsListPage() {
                     )}
                   </th>
                   <td data-label="Status">
-                    {project.status === 'ACTIVE' ? (
-                      <Badge className="border border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700">
-                        ACTIVE
-                      </Badge>
-                    ) : (
-                      <Badge className="border border-line-300 bg-survey-50 text-graphite-500">
-                        ARCHIVED
-                      </Badge>
-                    )}
+                    <Badge className={`whitespace-nowrap border ${projectStatusVisual(project.status).classes}`}>
+                      {projectStatusVisual(project.status).label}
+                    </Badge>
                   </td>
                   <td data-label="My Role">
-                    <Badge className="border border-line-300 bg-survey-50 tabular-nums-mono text-graphite-900">
-                      {project.my_role_code}
+                    <Badge className="whitespace-nowrap border border-line-300 bg-survey-50 text-graphite-900">
+                      {roleLabelOrSystem(project.my_role_code)}
                     </Badge>
                   </td>
                   <td data-label="Active Contractors" className="tabular-nums-mono text-graphite-900">
                     {project.active_contractor_count}
                   </td>
-                  <td data-label="Updated (IST)" className="tabular-nums-mono text-[12px] text-graphite-700">
+                  <td data-label="Updated (IST)" className="whitespace-nowrap tabular-nums-mono text-[12px] text-graphite-700">
                     {formatAppDateTime(project.updated_at)}
                   </td>
                   <td data-label="Actions" className="text-right">
@@ -242,6 +235,33 @@ export function ProjectsListPage() {
             </tbody>
           </Table>
         </Card>
+      )}
+
+      {projectsQuery.isSuccess && (total > items.length || offset > 0) && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12px] text-graphite-700">
+          <span>
+            Showing {total === 0 ? 0 : offset + 1}–{Math.min(offset + items.length, total)} of{' '}
+            {total} project(s)
+          </span>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!hasPrev}
+              onClick={() => setOffset((prev) => Math.max(0, prev - pageSize))}
+            >
+              Previous
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!hasNext}
+              onClick={() => setOffset((prev) => prev + pageSize)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
       )}
     </section>
   )

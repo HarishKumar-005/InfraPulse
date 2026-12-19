@@ -21,6 +21,7 @@ EXPECTED_TABLES = frozenset(
         "roles",
         "platform_roles",
         "users",
+        "auth_refresh_sessions",
         "user_platform_roles",
         "user_project_roles",
         "contractors",

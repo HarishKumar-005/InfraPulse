@@ -57,7 +57,7 @@ describe('real Leaflet operational layers', () => {
     expect(container.querySelector('pattern')).toBeInTheDocument()
     expect(paths[2]).toHaveAttribute('stroke', '#245D78')
     expect(paths[2]).toHaveAttribute('stroke-width', '5')
-    expect(screen.getByText('<b>Literal zone name</b> · ACTIVE · Conflicting Work Zone · Blocked package')).toBeInTheDocument()
+    expect(screen.getByText('<b>Literal zone name</b> · Active · Conflicting Work Zone · Blocked package')).toBeInTheDocument()
     fireEvent.click(paths[2])
     expect(props.onSelectZone).toHaveBeenCalledWith('zone')
     const initialFits = fit.mock.calls.length
@@ -412,6 +412,78 @@ describe('real Leaflet operational layers', () => {
     )
     expect(legend).not.toHaveTextContent('Temporary buffer')
     expect(legend).not.toHaveTextContent('Nearby zone')
+    unmount()
+  })
+
+  it('prevents existing zone polygons from intercepting clicks during draw-new and restores selection in view mode', async () => {
+    const onSelect = vi.fn()
+    const onCapture = vi.fn()
+    const maps: L.Map[] = []
+    const fire = L.Map.prototype.fire
+    vi.spyOn(L.Map.prototype, 'fire').mockImplementation(function (
+      this: L.Map,
+      ...args: Parameters<L.Map['fire']>
+    ) {
+      maps.push(this)
+      return fire.apply(this, args)
+    })
+
+    const { container, rerender, unmount } = render(
+      <WorkZoneMap
+        {...props}
+        onSelectZone={onSelect}
+        onDraftGeometryCaptured={onCapture}
+        mode="draw-new"
+      />,
+    )
+
+    await waitFor(() => {
+      const current = maps[maps.length - 1]
+      expect(current?.pm.globalDrawModeEnabled()).toBe(true)
+    })
+
+    const allOverlayPaths = [...container.querySelectorAll<SVGPathElement>('.leaflet-overlay-pane path')]
+    const persistedZonePaths = allOverlayPaths.filter((p) => {
+      const d = (p.getAttribute('d') ?? '').trim()
+      return d.length > 0 && d !== 'M0 0'
+    })
+    expect(persistedZonePaths.length).toBeGreaterThanOrEqual(2)
+    for (const p of persistedZonePaths) {
+      expect(p).not.toHaveClass('leaflet-interactive')
+      expect(p.style.pointerEvents).toBe('none')
+    }
+    for (const p of allOverlayPaths) {
+      fireEvent.click(p)
+    }
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(maps[maps.length - 1].pm.globalDrawModeEnabled()).toBe(true)
+
+    // Overlapping polygon overlapping Zone's coordinates captures cleanly without selection reset
+    const overlapping = L.polygon([
+      [13.081, 80.271],
+      [13.081, 80.279],
+      [13.088, 80.279],
+    ])
+    act(() => {
+      maps[maps.length - 1].fire('pm:create', { layer: overlapping })
+    })
+    expect(onCapture).toHaveBeenCalledWith(overlapping.toGeoJSON().geometry)
+    expect(onSelect).not.toHaveBeenCalled()
+
+    // Returning to view mode restores clickable selection on persisted zone polygons
+    rerender(
+      <WorkZoneMap
+        {...props}
+        onSelectZone={onSelect}
+        onDraftGeometryCaptured={onCapture}
+        mode="view"
+      />,
+    )
+    const viewModePaths = [...container.querySelectorAll<SVGPathElement>('.leaflet-overlay-pane path')]
+    const interactivePath = viewModePaths.find((p) => p.classList.contains('leaflet-interactive'))
+    expect(interactivePath).toBeDefined()
+    fireEvent.click(interactivePath!)
+    expect(onSelect).toHaveBeenCalledWith('zone')
     unmount()
   })
 })

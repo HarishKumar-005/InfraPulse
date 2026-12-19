@@ -9,15 +9,22 @@ import {
 
 describe('independent map semantics', () => {
   it('retains every lifecycle and both operational warnings in accessible descriptions', () => {
+    const LABEL_BY_STATUS: Record<(typeof ZONE_STATES)[number], string> = {
+      DRAFT: 'Draft',
+      ACTIVE: 'Active',
+      SUSPENDED: 'Suspended',
+      ARCHIVED: 'Archived',
+    }
     for (const status of ZONE_STATES) {
+      const label = LABEL_BY_STATUS[status]
       expect(zoneDescription('Zone A', status, true, true)).toBe(
-        `Zone A · ${status} · Conflicting Work Zone · Blocked package`,
+        `Zone A · ${label} · Conflicting Work Zone · Blocked package`,
       )
       expect(zoneDescription('Zone A', status, false, false, 'NOT_ANALYSED')).toBe(
-        `Zone A · ${status} · Not analysed`,
+        `Zone A · ${label} · Not analysed`,
       )
       expect(zoneDescription('Zone A', status, false, false, 'NO_DETECTED_CONFLICT')).toBe(
-        `Zone A · ${status} · No detected conflict`,
+        `Zone A · ${label} · No detected conflict`,
       )
       const normal = zoneStyle(status)
       const selected = zoneStyle(status, true)

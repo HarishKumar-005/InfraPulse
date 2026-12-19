@@ -314,7 +314,7 @@ async function signInAtRoute(
       </AuthProvider>
     </QueryClientProvider>,
   )
-  await user.type(screen.getByLabelText(/email address/i), SAMPLE_USER.email)
+  await user.type(await screen.findByLabelText(/email address/i), SAMPLE_USER.email)
   await user.type(screen.getByLabelText(/^password/i), 'InfraPulse#2026')
   await user.click(screen.getByRole('button', { name: /sign in/i }))
 }
@@ -529,20 +529,21 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
         </AuthProvider>
       </QueryClientProvider>,
     )
-    expect(screen.getByRole('heading', { name: /sign in to infrapulse/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /sign in to infrapulse/i })).toBeInTheDocument()
     cleanup()
 
     const user = userEvent.setup()
     stubBaselineApis('CONTRACTOR_SUPERVISOR')
     await signInAtRoute(user, `/projects/${PROJECT_ID}`)
-    const coordLink = await screen.findByRole('link', { name: /coordination workspace/i })
+    const coordLink = await screen.findByRole('link', { name: /open work & schedule/i })
     expect(coordLink).toHaveAttribute('href', `/projects/${PROJECT_ID}/coordination`)
 
     // Clicking Coordination workspace link opens the coordination route cleanly
     await user.click(coordLink)
     expect(
-      await screen.findByRole('heading', { name: /reservations, conflicts & dependencies/i }),
+      await screen.findByRole('heading', { name: /work & reservations register/i }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Work & Schedule', level: 1 })).toBeInTheDocument()
   })
 
   it('validates invalid project UUIDs cleanly', async () => {
@@ -565,6 +566,11 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    expect(
+      screen.queryByRole('heading', { name: /request work slot/i }),
+    ).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /request work/i }))
+
     const submitHeading = await screen.findByRole('heading', { name: /submit work request/i })
     expect(submitHeading).toBeInTheDocument()
     // Dependency mutation buttons must not appear for Contractor Supervisor
@@ -581,7 +587,11 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     await user.type(screen.getByLabelText(/work-package title/i), 'WP-NQ04-CABLE-099')
     await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
     // Draft ZONE_2 must NOT be offered in the Active Work Zone select
-    expect(screen.queryByRole('option', { name: /NQ-04 \/ Draft Spur/i })).not.toBeInTheDocument()
+    expect(
+      within(screen.getByLabelText(/active work zone/i)).queryByRole('option', {
+        name: /NQ-04 \/ Draft Spur/i,
+      }),
+    ).not.toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
 
     await user.type(screen.getByLabelText(/planned start/i), '2026-12-08T10:00')
@@ -704,6 +714,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    await user.click(await screen.findByRole('button', { name: /request work/i }))
     await user.type(await screen.findByLabelText(/work-package title/i), 'WP-NQ04-BLOCKED-REQ')
     await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
     await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
@@ -722,7 +733,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     expect(
       await screen.findByRole('heading', { name: /RESERVATION CONFLICT/i }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/NONE \(BLOCKED\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/Not reserved \(blocked by conflict\)/i)).toBeInTheDocument()
     expect(screen.getAllByText(/1\. Spatial Intersection/i)).toHaveLength(2)
     expect(screen.getAllByText(/2\. Time-Window Overlap \(IST\)/i)).toHaveLength(2)
     expect(screen.getAllByText(/3\. Activity Compatibility/i)).toHaveLength(2)
@@ -800,13 +811,14 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
-    // Admin does not see Contractor Supervisor Work Request form
+    // Admin does not see Contractor Supervisor Work Request action
+    expect(screen.queryByRole('button', { name: /request work/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /create work package/i })).not.toBeInTheDocument()
 
-    // Select blocked WP_2 in ledger
+    // Open blocked WP_2 workspace (auto-opens Planning tab for BLOCKED Admin)
     const wp2Row = (await screen.findByText('WP-NQ04-CABLE-002')).closest('tr')
     expect(wp2Row).not.toBeNull()
-    await user.click(within(wp2Row!).getByRole('button', { name: /^inspect$/i }))
+    await user.click(within(wp2Row!).getByRole('button', { name: /^open /i }))
 
     expect(
       await screen.findByText(/Unaccepted Prerequisites Blocking Start \(1\)/i),
@@ -817,20 +829,23 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     await user.click(screen.getByRole('button', { name: /add prerequisite/i }))
     expect(await screen.findByText(/DEPENDENCY_CYCLE_DETECTED/i)).toBeInTheDocument()
 
-    // Switching inspected work package resets candidate predecessor & stale error banner cleanly
-    const wp1Row = screen.getByText('WP-NQ04-CUT-001').closest('tr')
+    // Switching to WP_1 via Back to Work & Schedule resets candidate predecessor & stale error banner cleanly
+    await user.click(screen.getByRole('link', { name: /back to work & schedule/i }))
+    const wp1Row = (await screen.findByText('WP-NQ04-CUT-001')).closest('tr')
     expect(wp1Row).not.toBeNull()
-    await user.click(within(wp1Row!).getByRole('button', { name: /^inspect$/i }))
+    await user.click(within(wp1Row!).getByRole('button', { name: /^open /i }))
+    await user.click(await screen.findByRole('tab', { name: /^planning$/i }))
     expect(screen.queryByText(/DEPENDENCY_CYCLE_DETECTED/i)).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/prerequisite package/i)).toHaveValue('')
+    expect(await screen.findByLabelText(/prerequisite package/i)).toHaveValue('')
 
     // Switch back to WP_2, uncheck mandatory flag, and verify is_mandatory: false on POST
+    await user.click(screen.getByRole('link', { name: /back to work & schedule/i }))
     await user.click(
-      within(screen.getByText('WP-NQ04-CABLE-002').closest('tr')!).getByRole('button', {
-        name: /^inspect$/i,
+      within((await screen.findByText('WP-NQ04-CABLE-002')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
       }),
     )
-    await user.selectOptions(screen.getByLabelText(/prerequisite package/i), WP_1_ID)
+    await user.selectOptions(await screen.findByLabelText(/prerequisite package/i), WP_1_ID)
     await user.click(screen.getByLabelText(/mandatory acceptance gate/i))
     await user.click(screen.getByRole('button', { name: /add prerequisite/i }))
     await waitFor(() => expect(addSpy).toHaveBeenCalledTimes(2))
@@ -853,19 +868,20 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     )
     expect(await screen.findByText(/Removed dependency edge\. Readiness: READY_TO_START/i)).toBeInTheDocument()
 
-    // Check Reservations tab, filter to CANCELLED (empty state), and verify WP table keeps RES: CONFIRMED
-    await user.click(screen.getByRole('tab', { name: /reservations/i }))
-    expect(await screen.findByText(/RES 66666666-6666-4666-8666-666666666601/i)).toBeInTheDocument()
+    // Return to Coordination Hub and verify Reservations tab + status filters
+    await user.click(screen.getByRole('link', { name: /back to work & schedule/i }))
+    await user.click(await screen.findByRole('tab', { name: /reservations/i }))
+    expect(await within(screen.getByRole('table')).findByText('WP-NQ04-CUT-001')).toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText(/reservation status/i), 'CANCELLED')
     expect(
-      await screen.findByText(/no reservations found with status 'CANCELLED'/i),
+      await screen.findByText(/no reservations found with status "Cancelled"/i),
     ).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /work packages/i }))
-    expect(screen.getByText(/RES: CONFIRMED/i)).toBeInTheDocument()
+    expect(screen.getByText(/Slot reserved/i)).toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText(/work-package status/i), 'REWORK_REQUIRED')
     expect(
-      await screen.findByText(/no authorised work packages found with status 'REWORK_REQUIRED'/i),
+      await screen.findByText(/no authorised work packages found with status "Corrections required"/i),
     ).toBeInTheDocument()
   })
 
@@ -874,16 +890,16 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     stubBaselineApis('FIELD_ENGINEER', 'ACTIVE')
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
-    expect(await screen.findByText(/ROLE: FIELD_ENGINEER/i)).toBeInTheDocument()
+    expect(await screen.findByText('Field Engineer')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /create work package/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /add prerequisite/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /remove prerequisite/i })).not.toBeInTheDocument()
 
-    // Keyboard-accessible mobile/tablet controls toggle updates aria-expanded
-    const toggleBtn = screen.getByRole('button', { name: /collapse controls/i })
+    // Keyboard-accessible collapsible map toggle updates aria-expanded
+    const toggleBtn = screen.getByRole('button', { name: /collapse map/i })
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'true')
     await user.click(toggleBtn)
-    expect(screen.getByRole('button', { name: /open controls/i })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /show map/i })).toHaveAttribute(
       'aria-expanded',
       'false',
     )
@@ -937,6 +953,9 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     // HTTP 401 session revocation clears auth and redirects to /login
     const user401 = userEvent.setup()
     vi.restoreAllMocks()
+    vi.spyOn(authApi, 'refresh').mockRejectedValue(
+      new ApiError(401, 'AUTH_REFRESH_MISSING', 'Missing session'),
+    )
     vi.spyOn(authApi, 'login').mockResolvedValue({
       access_token: 'jwt-expired',
       token_type: 'bearer',
@@ -966,7 +985,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
         </AuthProvider>
       </QueryClientProvider>,
     )
-    await user401.type(screen.getByLabelText(/email address/i), SAMPLE_USER.email)
+    await user401.type(await screen.findByLabelText(/email address/i), SAMPLE_USER.email)
     await user401.type(screen.getByLabelText(/^password/i), 'InfraPulse#2026')
     await user401.click(screen.getByRole('button', { name: /sign in/i }))
 
@@ -1011,7 +1030,10 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
-    await screen.findByRole('option', { name: /NQ-04 \/ Chainage/i })
+    await user.click(await screen.findByRole('button', { name: /request work/i }))
+    await within(screen.getByLabelText(/active work zone/i)).findByRole('option', {
+      name: /NQ-04 \/ Chainage/i,
+    })
     await screen.findByRole('option', { name: /Underground Cable Installation/i })
     await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
     await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
@@ -1069,14 +1091,8 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
-    // Mismatch alert + 403 impact graph fallback render cleanly
-    expect(await screen.findByText(/readiness state mismatch detected/i)).toBeInTheDocument()
-    expect(
-      await screen.findByText(/includes packages outside your contractor or assignment scope/i),
-    ).toBeInTheDocument()
-
-    // Switch to Reservations tab and cancel eligible reservation
-    await user.click(screen.getByRole('tab', { name: /reservations/i }))
+    // Switch to Reservations tab and cancel eligible reservation on Hub first
+    await user.click(await screen.findByRole('tab', { name: /reservations/i }))
     await user.click(await screen.findByRole('button', { name: /cancel reservation/i }))
     expect(screen.getByRole('heading', { name: /cancel confirmed reservation\?/i })).toBeInTheDocument()
 
@@ -1095,6 +1111,19 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     await user.click(screen.getByRole('button', { name: /confirm cancel/i }))
     await waitFor(() => expect(cancelSpy).toHaveBeenCalledTimes(2))
     expect(await screen.findByText(/Reservation CANCELLED \(CANCELLED\)/i)).toBeInTheDocument()
+
+    // Open work package Planning tab and verify mismatch alert + 403 impact graph fallback
+    await user.click(screen.getByRole('tab', { name: /work packages/i }))
+    await user.click(
+      within((await screen.findByText('WP-NQ04-CUT-001')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+    await user.click(await screen.findByRole('tab', { name: /^planning$/i }))
+    expect(await screen.findByText(/readiness state mismatch detected/i)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/includes packages outside your contractor or assignment scope/i),
+    ).toBeInTheDocument()
   })
 
   it('allows assigned FIELD_ENGINEER to Start Work and Mark Work Completed while preventing double-submit and hiding actions for other roles', async () => {
@@ -1435,6 +1464,12 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    await user.click(
+      within((await screen.findByText('WP-FE-RESTORE-01')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+
     expect(await screen.findByText(/1\/2 complete \(50%\)/i)).toBeInTheDocument()
     expect(
       screen.getByText(/Stand 4m back along corridor axis and include curb markings\./i),
@@ -1458,7 +1493,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       new File(['not-an-image'], 'fake.jpg', { type: 'image/jpeg' }),
     )
     const uploadButtons = screen.getAllByRole('button', { name: /^Upload$/i })
-    await user.click(uploadButtons[1])
+    await user.click(uploadButtons[0])
     expect(await screen.findByText(/INVALID_IMAGE_FILE/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /submit for inspection/i })).toBeDisabled()
 
@@ -1469,7 +1504,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
         type: 'image/png',
       }),
     )
-    await user.click(screen.getAllByRole('button', { name: /^Upload$/i })[1])
+    await user.click(screen.getAllByRole('button', { name: /^Upload$/i })[0])
     expect(uploadSpy).toHaveBeenCalledTimes(2)
     await waitFor(() => {
       expect(screen.getByText(/2\/2 complete \(100%\)/i)).toBeInTheDocument()
@@ -1498,6 +1533,13 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     stubBaselineApis('QUALITY_INSPECTOR', 'ACTIVE', [unconfiguredPkg])
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
+
+    await user.click(
+      within((await screen.findByText('WP-QI-CUT-01')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+    await user.click(await screen.findByRole('tab', { name: /evidence/i }))
 
     expect(
       await screen.findByText(/Quality Inspector read-only evidence inspection view/i),
@@ -1652,6 +1694,12 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    await user.click(
+      within((await screen.findByText('WP-QI-RESTORE-01')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+
     expect(await screen.findByText(/HUMAN INSPECTION DECISION/i)).toBeInTheDocument()
     expect(await screen.findByText(/Photo 1 of 2/i)).toBeInTheDocument()
     expect(await screen.findByAltText(/Before Restoration: before_work\.jpg/i)).toBeInTheDocument()
@@ -1662,11 +1710,17 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     expect(await screen.findByAltText(/Completed Surface: final_surface\.png/i)).toBeInTheDocument()
     expect(dlSpy).toHaveBeenCalledWith(PROJECT_ID, ev2.id)
 
+    // Neither inspection decision option is preselected initially (UX-001 safety guard)
+    const recordBtn = screen.getByRole('button', { name: /record inspection decision/i })
+    expect(recordBtn).toBeDisabled()
+    await user.click(screen.getByRole('radio', { name: /Accept completed work/i }))
+    expect(recordBtn).toBeEnabled()
+
     await user.type(
       screen.getByLabelText(/Inspection Remarks/i),
       'Surface restoration complies with spec.',
     )
-    await user.click(screen.getByRole('button', { name: /record inspection decision/i }))
+    await user.click(recordBtn)
 
     const dialog = screen.getByRole('dialog', {
       name: /Confirm Quality Inspection Decision/i,
@@ -1685,7 +1739,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     expect(screen.queryByRole('button', { name: /record inspection decision/i })).not.toBeInTheDocument()
   })
 
-  it('requires defect reason for REWORK_REQUIRED, surfaces server errors, and hides decision actions for non-inspectors', async () => {
+  it('requires defect reason for REWORK_REQUIRED and surfaces server errors', async () => {
     const user = userEvent.setup()
     const inspPkg: WorkPackageRead = {
       ...WP_1,
@@ -1702,7 +1756,13 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
-    await user.click(await screen.findByRole('radio', { name: /REWORK_REQUIRED/i }))
+    await user.click(
+      within((await screen.findByText('WP-QI-REWORK-02')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+
+    await user.click(await screen.findByRole('radio', { name: /Request corrections/i }))
     await user.click(screen.getByRole('button', { name: /record inspection decision/i }))
     expect(
       await screen.findByText(/Enter a clear rework reason or defect explanation/i),
@@ -1720,24 +1780,34 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     await user.click(within(dialog).getByRole('button', { name: /confirm decision/i }))
 
     expect(await screen.findByText(/INVALID_WORK_PACKAGE_TRANSITION/i)).toBeInTheDocument()
+  })
 
-    cleanup()
-
-    for (const nonInspectorRole of [
-      'PROJECT_ADMINISTRATOR',
-      'CONTRACTOR_SUPERVISOR',
-      'FIELD_ENGINEER',
-    ] as const) {
+  it.each(['PROJECT_ADMINISTRATOR', 'CONTRACTOR_SUPERVISOR', 'FIELD_ENGINEER'] as const)(
+    'hides inspection decision actions for non-inspector role %s',
+    async (nonInspectorRole) => {
+      const inspPkg: WorkPackageRead = {
+        ...WP_1,
+        id: WP_1_ID,
+        title: 'WP-QI-REWORK-02',
+        activity_code: 'ROAD_RESTORATION',
+        activity_name: 'Road Restoration',
+        status: 'UNDER_INSPECTION',
+      }
       stubBaselineApis(nonInspectorRole, 'ACTIVE', [inspPkg])
       const u = userEvent.setup()
       await signInAtRoute(u, `/projects/${PROJECT_ID}/coordination`)
+      await u.click(
+        within((await screen.findByText('WP-QI-REWORK-02')).closest('tr')!).getByRole('button', {
+          name: /^open /i,
+        }),
+      )
+      await u.click(await screen.findByRole('tab', { name: /inspection/i }))
       expect(await screen.findByText(/HUMAN INSPECTION DECISION/i)).toBeInTheDocument()
       expect(
         screen.queryByRole('button', { name: /record inspection decision/i }),
       ).not.toBeInTheDocument()
-      cleanup()
-    }
-  })
+    },
+  )
 
   it('allows assigned FIELD_ENGINEER to review rework reasons, confirm Reopen for Rework into fresh 0% Submission #2, and hides reopen from other roles', async () => {
     const user = userEvent.setup()
@@ -1863,6 +1933,12 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    await user.click(
+      within((await screen.findByText('WP-FE-REWORK-01')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+
     expect(await screen.findAllByText(/Incomplete bitumen seal on east curb/i)).not.toHaveLength(0)
     await user.click(screen.getByRole('button', { name: /Reopen for Rework/i }))
 
@@ -1894,6 +1970,12 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       stubBaselineApis(nonFeRole, 'ACTIVE', [{ ...reworkPkg, status: 'REWORK_REQUIRED' }])
       const u = userEvent.setup()
       await signInAtRoute(u, `/projects/${PROJECT_ID}/coordination`)
+      await u.click(
+        within((await screen.findByText('WP-FE-REWORK-01')).closest('tr')!).getByRole('button', {
+          name: /^open /i,
+        }),
+      )
+      await u.click(await screen.findByRole('tab', { name: /evidence/i }))
       expect(await screen.findByText(/REWORK_REQUIRED · CORRECTIONS NEEDED/i)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /Reopen for Rework/i })).not.toBeInTheDocument()
       cleanup()
@@ -2013,15 +2095,21 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    await user.click(
+      within((await screen.findByText('WP-QI-CYCLE2-01')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+
     // Active latest Submission #2 loads by default with fresh photo
-    expect(await screen.findByText(/File: fresh_cycle2\.jpg/i)).toBeInTheDocument()
+    expect(await screen.findAllByText(/fresh_cycle2\.jpg/i)).not.toHaveLength(0)
     expect(screen.getByText(/Active Submission #2/i)).toBeInTheDocument()
     expect(dlSpy).toHaveBeenCalledWith(PROJECT_ID, ev2Id)
     expect(screen.getByRole('button', { name: /record inspection decision/i })).toBeInTheDocument()
 
     // Switch to historical Submission #1 (SUPERSEDED)
     await user.click(screen.getByRole('button', { name: /Submission #1 · SUPERSEDED/i }))
-    expect(await screen.findByText(/File: old_cycle1\.jpg/i)).toBeInTheDocument()
+    expect(await screen.findAllByText(/old_cycle1\.jpg/i)).not.toHaveLength(0)
     expect(await screen.findByText(/Viewing Historical Cycle \(Submission #1 · SUPERSEDED\)/i)).toBeInTheDocument()
     expect(screen.getByText(/Historical Submission Snapshot/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /record inspection decision/i })).not.toBeInTheDocument()
@@ -2135,12 +2223,19 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
+    await user.click(
+      within((await screen.findByText('WP-TL-01')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+    await user.click(await screen.findByRole('tab', { name: /history/i }))
+
     expect(await screen.findByText(/Inspection Timeline \(Read-Only\)/i)).toBeInTheDocument()
     expect(await screen.findByText(/2 cycle\(s\) · 3 event\(s\)/i)).toBeInTheDocument()
-    expect(screen.getByText('BUSINESS OPERATION')).toBeInTheDocument()
-    expect(screen.getByText('EVIDENCE SUBMISSION')).toBeInTheDocument()
-    expect(screen.getByText('HUMAN DECISION')).toBeInTheDocument()
-    expect(screen.getByText(/Actor: Unavailable/i)).toBeInTheDocument()
+    expect(screen.getByText('Operation')).toBeInTheDocument()
+    expect(screen.getByText('Evidence submission')).toBeInTheDocument()
+    expect(screen.getByText('Human decision')).toBeInTheDocument()
+    expect(screen.getByText(/By System \/ Unavailable/i)).toBeInTheDocument()
     expect(screen.getByText(/All Cycle 2 defects cleared/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Audit trail/i })).toHaveAttribute(
       'href',
@@ -2148,7 +2243,13 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     )
 
     // Switching to second work package resets timeline cleanly and surfaces API failure
-    await user.click(screen.getByRole('button', { name: /^Inspect$/i }))
+    await user.click(screen.getByRole('link', { name: /back to work & schedule/i }))
+    await user.click(
+      within((await screen.findByText('WP-TL-02')).closest('tr')!).getByRole('button', {
+        name: /^open /i,
+      }),
+    )
+    await user.click(await screen.findByRole('tab', { name: /history/i }))
     expect(await screen.findByText(/Unable to load inspection timeline\./i)).toBeInTheDocument()
   })
 
@@ -2231,7 +2332,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     const table = await screen.findByRole('table')
     const readyRow = within(table).getByText('WP-READY-ASSIGN').closest('tr') as HTMLElement
-    expect(within(readyRow).getByText('Unassigned')).toBeInTheDocument()
+    expect(within(readyRow).getByText('Unassigned engineer')).toBeInTheDocument()
 
     const inProgRow = within(table).getByText('WP-INPROG-LOCKED').closest('tr') as HTMLElement
     expect(within(inProgRow).getByText('Arjun FE')).toBeInTheDocument()
@@ -2241,7 +2342,8 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     const doneRow = within(table).getByText('WP-ACCEPTED-TERM').closest('tr') as HTMLElement
     expect(within(doneRow).queryByRole('button', { name: /assign engineer/i })).not.toBeInTheDocument()
 
-    // Create new work package with FE1 selected
+    // Create new work package with FE1 selected inside Request Work drawer
+    await user.click(screen.getByRole('button', { name: /request work/i }))
     await user.type(screen.getByLabelText(/work-package title/i), 'WP-NEW-ASSIGNED')
     await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
     await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
@@ -2261,6 +2363,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
         planned_end_at: '2026-12-08T08:30:00.000Z',
       })
     })
+    await user.click(screen.getByRole('button', { name: /^Close$/i }))
 
     // Open Assign modal on READY_TO_START package, ensure cross-contractor FE is filtered out
     await user.click(within(readyRow).getByRole('button', { name: /^Assign engineer$/i }))
@@ -2420,8 +2523,9 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
 
-    expect(await screen.findAllByText(/ZONE MODE: STATIC/i)).not.toHaveLength(0)
+    expect(await screen.findAllByText(/Static Zone Mode/i)).not.toHaveLength(0)
 
+    await user.click(screen.getByRole('button', { name: /request work/i }))
     await user.type(screen.getByLabelText(/work-package title/i), 'WP-STATIC-001')
     await user.selectOptions(screen.getByLabelText(/active work zone/i), ZONE_1_ID)
     await user.selectOptions(screen.getByLabelText(/active activity/i), ACT_CABLE_ID)
@@ -2438,6 +2542,82 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
         activity_type_id: ACT_CABLE_ID,
         planned_start_at: '2026-12-08T04:30:00.000Z',
         planned_end_at: '2026-12-08T08:30:00.000Z',
+      })
+    })
+  })
+
+  it('recovers a REQUESTED work package by reserving an alternative slot without creating duplicates', async () => {
+    const user = userEvent.setup()
+    const requestedPkg = {
+      ...WP_2,
+      id: WP_2_ID,
+      title: 'WP-RECOVERY-001',
+      status: 'REQUESTED' as const,
+      contractor_id: WP_1.contractor_id,
+      planned_start_at: '2026-12-09T03:30:00Z',
+      planned_end_at: '2026-12-09T07:30:00Z',
+    }
+    const reservedPkg = {
+      ...WP_1,
+      id: WP_1_ID,
+      title: 'WP-ALREADY-READY',
+      status: 'READY_TO_START' as const,
+    }
+    stubBaselineApis('CONTRACTOR_SUPERVISOR', 'ACTIVE', [requestedPkg, reservedPkg])
+
+    const checkSpy = vi.spyOn(workPackageApi, 'checkAvailability').mockResolvedValueOnce({
+      outcome: 'CLEAR',
+      reason_code: null,
+      conflicts: [],
+      is_advisory: true,
+    })
+    const reserveSpy = vi.spyOn(workPackageApi, 'reserveExistingSlot').mockResolvedValueOnce({
+      work_package: {
+        ...requestedPkg,
+        status: 'READY_TO_START',
+        planned_start_at: '2026-12-09T08:30:00Z',
+        planned_end_at: '2026-12-09T11:30:00Z',
+      },
+      reservation: {
+        ...RESERVATION_1,
+        work_package_id: WP_2_ID,
+        start_at: '2026-12-09T08:30:00Z',
+        end_at: '2026-12-09T11:30:00Z',
+      },
+      conflict_check: {
+        outcome: 'CLEAR',
+        reason_code: null,
+        conflicts: [],
+      },
+    })
+
+    await signInAtRoute(user, `/projects/${PROJECT_ID}/coordination`)
+
+    const requestedRow = (await screen.findByText('WP-RECOVERY-001')).closest('tr')!
+    const readyRow = (await screen.findByText('WP-ALREADY-READY')).closest('tr')!
+    expect(within(readyRow).queryByRole('button', { name: /reserve slot/i })).not.toBeInTheDocument()
+
+    await user.click(within(requestedRow).getByRole('button', { name: /reserve slot/i }))
+
+    const dialog = screen.getByRole('dialog', { name: /reserve slot for work package/i })
+    const startInput = within(dialog).getByLabelText(/planned start/i)
+    const endInput = within(dialog).getByLabelText(/planned end/i)
+    await user.clear(startInput)
+    await user.type(startInput, '2026-12-09T14:00')
+    await user.clear(endInput)
+    await user.type(endInput, '2026-12-09T17:00')
+
+    await user.click(within(dialog).getByRole('button', { name: /check availability/i }))
+    expect(await within(dialog).findByText(/availability preview — clear/i)).toBeInTheDocument()
+    expect(checkSpy).toHaveBeenCalledTimes(1)
+
+    await user.click(within(dialog).getByRole('button', { name: /confirm slot reservation/i }))
+    await waitFor(() => {
+      expect(reserveSpy).toHaveBeenCalledWith(PROJECT_ID, WP_2_ID, {
+        work_zone_id: requestedPkg.work_zone_id,
+        activity_type_id: requestedPkg.activity_type_id,
+        planned_start_at: '2026-12-09T08:30:00.000Z',
+        planned_end_at: '2026-12-09T11:30:00.000Z',
       })
     })
   })

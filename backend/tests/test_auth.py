@@ -440,3 +440,201 @@ def test_cli_create_user_provisions_without_project_roles(
     assert created.is_active is True
     assert isinstance(created.id, uuid.UUID)
     assert created.project_roles == []
+
+
+def test_login_issues_httponly_refresh_cookie_and_rotates_on_refresh(
+    auth_client: TestClient,
+    db_session: Session,
+    auth_settings: Settings,
+) -> None:
+    _seed_user(db_session, auth_settings, email="session.user@infrapulse.example.com")
+
+    login_resp = auth_client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "session.user@infrapulse.example.com",
+            "password": "ValidPassphrase!2026",
+        },
+    )
+    assert login_resp.status_code == 200
+    set_cookie = login_resp.headers.get("set-cookie", "")
+    assert f"{auth_settings.AUTH_REFRESH_COOKIE_NAME}=" in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "Path=/api/v1/auth" in set_cookie
+    first_cookie = auth_client.cookies.get(auth_settings.AUTH_REFRESH_COOKIE_NAME)
+    assert first_cookie
+
+    refresh_resp = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert refresh_resp.status_code == 200
+    refreshed = refresh_resp.json()
+    assert refreshed["access_token"]
+    assert refreshed["user"]["email"] == "session.user@infrapulse.example.com"
+    second_cookie = auth_client.cookies.get(auth_settings.AUTH_REFRESH_COOKIE_NAME)
+    assert second_cookie
+    assert second_cookie != first_cookie
+
+    # New access token works on /me
+    me_resp = auth_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {refreshed['access_token']}"},
+    )
+    assert me_resp.status_code == 200
+
+    # Replay of the rotated first cookie must fail 401 and revoke the whole family
+    auth_client.cookies.clear()
+    auth_client.cookies.set(
+        auth_settings.AUTH_REFRESH_COOKIE_NAME,
+        first_cookie,
+        domain="testserver.local",
+        path=auth_settings.AUTH_REFRESH_COOKIE_PATH,
+    )
+    replay_resp = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert replay_resp.status_code == 401
+    assert replay_resp.json()["error"]["code"] == "AUTH_REFRESH_REVOKED"
+
+    # Family revocation blocks the second cookie too
+    auth_client.cookies.clear()
+    auth_client.cookies.set(
+        auth_settings.AUTH_REFRESH_COOKIE_NAME,
+        second_cookie,
+        domain="testserver.local",
+        path=auth_settings.AUTH_REFRESH_COOKIE_PATH,
+    )
+    revoked_resp = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert revoked_resp.status_code == 401
+
+
+def test_refresh_enforces_csrf_expiry_inactive_user_and_logout_revocation(
+    auth_client: TestClient,
+    db_session: Session,
+    auth_settings: Settings,
+) -> None:
+    from app.db.base import utc_now
+    from app.models.auth_refresh_session import AuthRefreshSession
+    from app.services.refresh_session_service import hash_refresh_token
+
+    user = _seed_user(db_session, auth_settings, email="csrf.user@infrapulse.example.com")
+    login_resp = auth_client.post(
+        "/api/v1/auth/login",
+        json={"email": "csrf.user@infrapulse.example.com", "password": "ValidPassphrase!2026"},
+    )
+    assert login_resp.status_code == 200
+    cookie_val = auth_client.cookies.get(auth_settings.AUTH_REFRESH_COOKIE_NAME)
+    assert cookie_val
+
+    # Disallowed origin fails CSRF check with 403
+    bad_origin = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "https://attacker.example"},
+    )
+    assert bad_origin.status_code == 403
+    assert bad_origin.json()["error"]["code"] == "CSRF_VALIDATION_FAILED"
+
+    bad_fetch = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert bad_fetch.status_code == 403
+
+    # Logout via cookie alone revokes session
+    logout_resp = auth_client.post(
+        "/api/v1/auth/logout",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert logout_resp.status_code == 200
+    auth_client.cookies.clear()
+    auth_client.cookies.set(
+        auth_settings.AUTH_REFRESH_COOKIE_NAME,
+        cookie_val,
+        domain="testserver.local",
+        path=auth_settings.AUTH_REFRESH_COOKIE_PATH,
+    )
+    after_logout = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert after_logout.status_code == 401
+
+    # Expired session is rejected
+    relogin = auth_client.post(
+        "/api/v1/auth/login",
+        json={"email": "csrf.user@infrapulse.example.com", "password": "ValidPassphrase!2026"},
+    )
+    assert relogin.status_code == 200
+    active_cookie = auth_client.cookies.get(auth_settings.AUTH_REFRESH_COOKIE_NAME)
+    assert active_cookie
+    row = db_session.scalar(
+        select(AuthRefreshSession).where(
+            AuthRefreshSession.token_hash == hash_refresh_token(active_cookie)
+        )
+    )
+    assert row is not None
+    row.expires_at = utc_now() - timedelta(minutes=1)
+    db_session.commit()
+    expired_resp = auth_client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert expired_resp.status_code == 401
+    assert expired_resp.json()["error"]["code"] == "AUTH_REFRESH_EXPIRED"
+
+    # Change password revokes active refresh sessions
+    relogin2 = auth_client.post(
+        "/api/v1/auth/login",
+        json={"email": "csrf.user@infrapulse.example.com", "password": "ValidPassphrase!2026"},
+    )
+    token2 = relogin2.json()["access_token"]
+    saved_cookie = auth_client.cookies.get(auth_settings.AUTH_REFRESH_COOKIE_NAME)
+    assert saved_cookie
+    cp = auth_client.post(
+        "/api/v1/auth/change-password",
+        headers={"Authorization": f"Bearer {token2}"},
+        json={
+            "current_password": "ValidPassphrase!2026",
+            "new_password": "UpdatedStrongPassphrase!2026",
+            "confirm_new_password": "UpdatedStrongPassphrase!2026",
+        },
+    )
+    assert cp.status_code == 200
+    auth_client.cookies.clear()
+    auth_client.cookies.set(
+        auth_settings.AUTH_REFRESH_COOKIE_NAME,
+        saved_cookie,
+        domain="testserver.local",
+        path=auth_settings.AUTH_REFRESH_COOKIE_PATH,
+    )
+    assert (
+        auth_client.post(
+            "/api/v1/auth/refresh",
+            headers={"Origin": "http://localhost:5173"},
+        ).status_code
+        == 401
+    )
+
+    # Inactive user cannot refresh
+    relogin3 = auth_client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "csrf.user@infrapulse.example.com",
+            "password": "UpdatedStrongPassphrase!2026",
+        },
+    )
+    assert relogin3.status_code == 200
+    user.is_active = False
+    db_session.commit()
+    assert (
+        auth_client.post(
+            "/api/v1/auth/refresh",
+            headers={"Origin": "http://localhost:5173"},
+        ).status_code
+        == 401
+    )

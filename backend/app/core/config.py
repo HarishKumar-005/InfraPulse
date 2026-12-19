@@ -4,6 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -24,6 +25,7 @@ PLACEHOLDER_CLOUDFLARE_PREFIXES = (
     "your_",
     "changeme",
     "example_",
+    "paste_",
 )
 
 
@@ -35,6 +37,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=True,
+        hide_input_in_errors=True,
     )
 
     # Application
@@ -70,6 +73,11 @@ class Settings(BaseSettings):
             "ACCESS_TOKEN_EXPIRE_MINUTES",
         ),
     )
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7, ge=1, le=90)
+    AUTH_REFRESH_COOKIE_NAME: str = "infrapulse_refresh_token"
+    AUTH_REFRESH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    AUTH_REFRESH_COOKIE_SECURE: bool | None = None
+    AUTH_REFRESH_COOKIE_PATH: str = "/api/v1/auth"
     ARGON2_TIME_COST: int = Field(default=3, ge=1)
     ARGON2_MEMORY_COST: int = Field(default=65536, ge=8192)
 
@@ -105,9 +113,9 @@ class Settings(BaseSettings):
     VISION_MAX_CONCURRENCY: int = 2
     VISION_EXECUTION_PROVIDER: Literal["CPUExecutionProvider"] = "CPUExecutionProvider"
 
-    # AI Inspection (Cloudflare Workers AI — disabled by default until adapter & safety gates pass)
+    # AI Inspection (Cloudflare Workers AI / Google Gemini Decisions — disabled by default)
     AI_INSPECTION_ENABLED: bool = False
-    AI_PROVIDER: Literal["cloudflare"] = "cloudflare"
+    AI_PROVIDER: Literal["cloudflare", "gemini"] = "cloudflare"
     AI_MODEL_ID: str = "@cf/cloudflare/clef-flash"
     AI_POLICY_VERSION: str = "2026-12-v2"
     AI_PREPROCESSING_VERSION: str = "ai-prep-v1"
@@ -125,6 +133,10 @@ class Settings(BaseSettings):
     # Backend-only Cloudflare credentials (optional while AI_INSPECTION_ENABLED=false)
     CLOUDFLARE_ACCOUNT_ID: str | None = Field(default=None, repr=False)
     CLOUDFLARE_API_TOKEN: SecretStr | None = None
+
+    # Backend-only Google Gemini API credentials (optional while AI_INSPECTION_ENABLED=false)
+    GEMINI_API_KEY: SecretStr | None = None
+    GEMINI_MODEL: str = "gemini-decision-2"
 
     # Development-only demo seeding (CLI only; must stay disabled outside local dev)
     DEMO_SEED_ENABLED: bool = False
@@ -156,6 +168,23 @@ class Settings(BaseSettings):
     def ACCESS_TOKEN_EXPIRE_MINUTES(self) -> int:
         """Backward-compatible alias for JWT_ACCESS_TOKEN_EXPIRE_MINUTES."""
         return self.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+
+    @property
+    def refresh_cookie_secure(self) -> bool:
+        """Use Secure cookies outside local dev/test unless explicitly overridden."""
+        if self.AUTH_REFRESH_COOKIE_SECURE is not None:
+            return self.AUTH_REFRESH_COOKIE_SECURE
+        return self.APP_ENV in ("staging", "production")
+
+    @property
+    def allowed_csrf_origins(self) -> set[str]:
+        """Normalized trusted origins for cookie-authenticated auth endpoints."""
+        origins: set[str] = set()
+        for raw in [*self.CORS_ORIGINS, self.FRONTEND_BASE_URL]:
+            parsed = urlparse(raw.strip())
+            if parsed.scheme and parsed.netloc:
+                origins.add(f"{parsed.scheme.lower()}://{parsed.netloc.lower()}")
+        return origins
 
     @field_validator("CORS_ORIGINS", "ALLOWED_IMAGE_TYPES", mode="before")
     @classmethod
@@ -189,7 +218,7 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
         return stripped
 
-    @field_validator("AI_MODEL_ID", "AI_POLICY_VERSION", "AI_PREPROCESSING_VERSION")
+    @field_validator("AI_MODEL_ID", "AI_POLICY_VERSION", "AI_PREPROCESSING_VERSION", "GEMINI_MODEL")
     @classmethod
     def _validate_non_blank_ai_setting(cls, value: str) -> str:
         stripped = value.strip()
@@ -207,9 +236,9 @@ class Settings(BaseSettings):
             return stripped if stripped else None
         raise ValueError("CLOUDFLARE_ACCOUNT_ID must be a string.")
 
-    @field_validator("CLOUDFLARE_API_TOKEN", mode="before")
+    @field_validator("CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY", mode="before")
     @classmethod
-    def _clean_cloudflare_api_token(cls, value: object) -> SecretStr | None:
+    def _clean_secret_ai_token(cls, value: object) -> SecretStr | None:
         if value is None:
             return None
         if isinstance(value, SecretStr):
@@ -218,7 +247,7 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             stripped = value.strip()
             return SecretStr(stripped) if stripped else None
-        raise ValueError("CLOUDFLARE_API_TOKEN must be a string or SecretStr.")
+        raise ValueError("AI API token/key must be a string or SecretStr.")
 
     def model_post_init(self, __context: object) -> None:
         if not self.DATABASE_URL.strip():
@@ -265,6 +294,23 @@ class Settings(BaseSettings):
             ):
                 raise ValueError(
                     "Cloudflare credentials must not use placeholder values when "
+                    "AI_INSPECTION_ENABLED is true."
+                )
+        if self.AI_INSPECTION_ENABLED and self.AI_PROVIDER == "gemini":
+            gemini_key = (
+                self.GEMINI_API_KEY.get_secret_value().strip()
+                if self.GEMINI_API_KEY is not None
+                else ""
+            )
+            if not gemini_key:
+                raise ValueError(
+                    "GEMINI_API_KEY must be configured when AI_INSPECTION_ENABLED is true "
+                    "and AI_PROVIDER is 'gemini'."
+                )
+            lowered_gemini = gemini_key.lower()
+            if any(lowered_gemini.startswith(prefix) for prefix in PLACEHOLDER_CLOUDFLARE_PREFIXES):
+                raise ValueError(
+                    "GEMINI_API_KEY must not use placeholder values when "
                     "AI_INSPECTION_ENABLED is true."
                 )
 

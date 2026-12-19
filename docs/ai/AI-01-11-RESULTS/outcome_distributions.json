@@ -1,0 +1,21 @@
+{
+  "policy_version": "2026-12-v2",
+  "gemini": {
+    "VISIBLY_SATISFIED": 11,
+    "VISIBLE_ISSUE": 22,
+    "INCONCLUSIVE": 0,
+    "INSUFFICIENT_EVIDENCE": 8
+  },
+  "cloudflare": {
+    "VISIBLY_SATISFIED": 12,
+    "VISIBLE_ISSUE": 17,
+    "INCONCLUSIVE": 3,
+    "INSUFFICIENT_EVIDENCE": 9
+  },
+  "provisional_v2_reference": {
+    "VISIBLY_SATISFIED": 14,
+    "INSUFFICIENT_EVIDENCE": 11,
+    "VISIBLE_ISSUE": 15,
+    "INCONCLUSIVE": 1
+  }
+}

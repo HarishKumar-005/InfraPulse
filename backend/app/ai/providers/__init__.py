@@ -2,10 +2,20 @@
 from __future__ import annotations
 
 from app.ai.providers.base import (
+    AIRoutingMetadata,
+    ClassificationConsistency,
+    CriterionExplanation,
+    CriterionExplanationStatus,
     CriterionFinding,
+    ExplanationProvider,
+    ExplanationRunStatus,
     ImageInput,
     InspectionCriterionRequest,
+    ModelAttemptRecord,
     ProviderUsageMetadata,
+    VisionExplanationCriterionInput,
+    VisionExplanationRequest,
+    VisionExplanationResult,
     VisionInspectionRequest,
     VisionInspectionResult,
     VisionProvider,
@@ -23,11 +33,21 @@ from app.ai.providers.errors import (
 )
 
 __all__ = [
+    "AIRoutingMetadata",
+    "ClassificationConsistency",
+    "CriterionExplanation",
+    "CriterionExplanationStatus",
     "CriterionFinding",
+    "ExplanationProvider",
+    "ExplanationRunStatus",
     "ImageInput",
     "InspectionCriterionRequest",
+    "ModelAttemptRecord",
     "ProviderUsageMetadata",
     "VisionAuthenticationError",
+    "VisionExplanationCriterionInput",
+    "VisionExplanationRequest",
+    "VisionExplanationResult",
     "VisionInspectionRequest",
     "VisionInspectionResult",
     "VisionInvalidRequestError",

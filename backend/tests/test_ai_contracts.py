@@ -693,3 +693,82 @@ def test_refined_v2_atomic_criteria_and_outcome_semantics() -> None:
     assert set(OUTCOME_SEMANTICS.keys()) == set(VisualAssessmentOutcome)
     assert len({describe_outcome_semantics(o) for o in VisualAssessmentOutcome}) == 5
     assert ALL_OUTCOME_SEMANTICS == OUTCOME_SEMANTICS
+
+
+def test_criterion_finding_structured_explanation_backward_compat_and_validation() -> None:
+    from app.ai.providers.base import extract_structured_finding_details
+
+    # Historical 5-key JSONB record without new structured fields stays readable.
+    legacy = CriterionFinding.model_validate(
+        {
+            "criterion_id": "ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+            "outcome": "VISIBLE_ISSUE",
+            "confidence": 0.91,
+            "outcome_probabilities": {
+                "VISIBLY_SATISFIED": 0.04,
+                "VISIBLE_ISSUE": 0.91,
+                "INCONCLUSIVE": 0.03,
+                "INSUFFICIENT_EVIDENCE": 0.02,
+            },
+            "explanation": None,
+        }
+    )
+    assert legacy.explanation is None
+    assert legacy.criterion_name is None
+    assert legacy.visual_observation is None
+    assert legacy.reason_flagged is None
+    assert legacy.evidence_refs is None
+    assert legacy.suggested_inspection_focus is None
+    assert legacy.uncertainty_or_limitation is None
+
+    # Full structured finding round-trips cleanly.
+    rich = CriterionFinding(
+        criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        criterion_name="Visible Surface Absence of Potholes & Cracks",
+        outcome=VisualAssessmentOutcome.VISIBLE_ISSUE,
+        confidence=0.88,
+        visual_observation="Linear depression with broken edges along the left wheel track.",
+        reason_flagged="Surface void conflicts with intact restored wearing-course criterion.",
+        evidence_refs=("img-1", "img-1"),
+        suggested_inspection_focus="Inspect edge raveling and check whether repair patch settled.",
+        uncertainty_or_limitation=(
+            "Subsurface compaction and asphalt thickness cannot be verified from a photo."
+        ),
+        explanation="Visible surface depression near the left lane edge.",
+    )
+    assert rich.evidence_refs == ("img-1",)
+    dumped = rich.model_dump(mode="json")
+    assert CriterionFinding.model_validate(dumped) == rich
+
+    # Blank narrative fields collapse to None; UUIDs in evidence_refs are rejected.
+    blank_collapsed = CriterionFinding(
+        criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+        outcome=VisualAssessmentOutcome.INCONCLUSIVE,
+        explanation="   ",
+        visual_observation="",
+        reason_flagged=None,
+    )
+    assert blank_collapsed.explanation is None
+    assert blank_collapsed.visual_observation is None
+
+    with pytest.raises(ValidationError):
+        CriterionFinding(
+            criterion_id="ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY",
+            outcome=VisualAssessmentOutcome.VISIBLE_ISSUE,
+            evidence_refs=(str(uuid.uuid4()),),
+        )
+
+    # extract_structured_finding_details returns None fields when absent and rejects bad types.
+    empty = extract_structured_finding_details({"choice": "VISIBLE_ISSUE"}, provider_id="test")
+    assert all(v is None for v in empty.values())
+
+    with pytest.raises(VisionInvalidResponseError):
+        extract_structured_finding_details({"visual_observation": 123}, provider_id="test")
+    with pytest.raises(VisionInvalidResponseError):
+        extract_structured_finding_details({"explanation": "ok\x00bad"}, provider_id="test")
+    with pytest.raises(VisionInvalidResponseError):
+        extract_structured_finding_details({"evidence_refs": "img-1"}, provider_id="test")
+    with pytest.raises(VisionInvalidResponseError):
+        extract_structured_finding_details(
+            {"evidence_refs": [str(uuid.uuid4())]}, provider_id="test"
+        )

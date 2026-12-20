@@ -744,6 +744,7 @@ function toggleItem<T extends string>(items: readonly T[], value: T): T[] {
 
 export function WorkZoneMap(props: WorkZoneMapProps) {
   const [tilesFailed, setTilesFailed] = useState(false)
+  const [basemapRetryKey, setBasemapRetryKey] = useState(0)
   const mapRef = useRef<LeafletMap | null>(null)
   const handleMapReady = useCallback((map: LeafletMap) => {
     mapRef.current = map
@@ -858,7 +859,10 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
             <button
               type="button"
               className="ui-button ui-button--secondary"
-              onClick={() => setTilesFailed(false)}
+              onClick={() => {
+                setTilesFailed(false)
+                setBasemapRetryKey((k) => k + 1)
+              }}
             >
               Retry basemap
             </button>
@@ -898,7 +902,9 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
               className="h-full min-h-[360px] w-full flex-1 z-0 operational-map"
               scrollWheelZoom
             >
-              {showBasemapTiles && <BasemapLayer onFailure={() => setTilesFailed(true)} />}
+              {showBasemapTiles && (
+                <BasemapLayer key={basemapRetryKey} onFailure={() => setTilesFailed(true)} />
+              )}
               <MapFurniture onMapReady={handleMapReady} />
               <WorkZoneMapController
                 {...props}

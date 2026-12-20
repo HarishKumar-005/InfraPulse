@@ -12,7 +12,11 @@ from app.ai.domain.vocabulary import (
     RequiredEvidenceKind,
     VerificationMethod,
 )
-from app.ai.providers.base import CriterionFinding, ProviderUsageMetadata
+from app.ai.providers.base import (
+    AIRoutingMetadata,
+    CriterionFinding,
+    ProviderUsageMetadata,
+)
 
 ADVISORY_SCREENING_NOTICE = (
     "AI ADVISORY - NON-BINDING. Automated visual screening assists review only and never "
@@ -50,6 +54,7 @@ class InspectionCriterionSpecRead(BaseModel):
     description: str
     verification_method: VerificationMethod
     required_evidence_type: RequiredEvidenceKind
+    inspection_guidance: str | None = None
 
 
 class AIFindingRead(BaseModel):
@@ -72,6 +77,7 @@ class AIFindingRead(BaseModel):
     evidence_sha256: str | None
     latency_ms: int | None
     usage: ProviderUsageMetadata | None = None
+    routing_metadata: AIRoutingMetadata | None = None
     criterion_findings: list[CriterionFinding] = Field(default_factory=list)
     error_code: str | None = None
     error_message: str | None = None
@@ -88,6 +94,8 @@ class AIScreeningExecutionResponse(BaseModel):
     is_advisory: Literal[True] = True
     advisory_notice: str = ADVISORY_SCREENING_NOTICE
     ai_inspection_enabled: bool = False
+    ai_explanations_enabled: bool = False
+    ai_classifier_fallback_enabled: bool = True
     active_provider_id: str | None = None
     active_model_name: str | None = None
     activity_code: str = ""
@@ -108,6 +116,8 @@ class AIScreeningHistoryResponse(BaseModel):
     is_advisory: Literal[True] = True
     advisory_notice: str = ADVISORY_SCREENING_NOTICE
     ai_inspection_enabled: bool = False
+    ai_explanations_enabled: bool = False
+    ai_classifier_fallback_enabled: bool = True
     active_provider_id: str | None = None
     active_model_name: str | None = None
     activity_code: str = ""
@@ -145,6 +155,8 @@ class WorkPackageAIScreeningResponse(BaseModel):
     is_advisory: Literal[True] = True
     advisory_notice: str = ADVISORY_SCREENING_NOTICE
     ai_inspection_enabled: bool = False
+    ai_explanations_enabled: bool = False
+    ai_classifier_fallback_enabled: bool = True
     active_provider_id: str | None = None
     active_model_name: str | None = None
     work_package_id: uuid.UUID

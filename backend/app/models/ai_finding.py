@@ -78,6 +78,7 @@ class AIFinding(UUIDPrimaryKeyMixin, Base):
     )
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     usage_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    routing_metadata_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

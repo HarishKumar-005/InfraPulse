@@ -931,7 +931,7 @@ def test_ai_inspection_api_di_routes_gemini_provider_cleanly() -> None:
         finding = resp.json()["finding"]
         assert finding["provider_id"] == "google_gemini"
         assert finding["model_name"] == "gemini-decision-2"
-        assert finding["prompt_version"] == "gemini-decision-prompt-v2"
+        assert finding["prompt_version"] == "gemini-decision-prompt-v3"
         assert finding["criterion_findings"][0]["outcome"] == "VISIBLY_SATISFIED"
         assert finding["usage"]["input_tokens"] == 310
 

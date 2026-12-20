@@ -1,7 +1,8 @@
 import { Suspense, lazy } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
+import { RouteErrorBoundary } from '../components/ui/RouteErrorBoundary'
 import { CardListSkeleton } from '../components/ui/Skeleton'
 import { ToastProvider } from '../components/ui/ToastProvider'
 import { AuthProvider } from '../features/auth/AuthContext'
@@ -77,18 +78,21 @@ const queryClient = new QueryClient({
 })
 
 function ProtectedShellLayout() {
+  const { pathname } = useLocation()
   return (
     <DraftNavigationGuardProvider>
       <AppShell>
-        <Suspense
-          fallback={
-            <div role="status" aria-label="Loading workspace view" className="atlas-page">
-              <CardListSkeleton cards={3} />
-            </div>
-          }
-        >
-          <Outlet />
-        </Suspense>
+        <RouteErrorBoundary resetKey={pathname}>
+          <Suspense
+            fallback={
+              <div role="status" aria-label="Loading workspace view" className="atlas-page">
+                <CardListSkeleton cards={3} />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </RouteErrorBoundary>
       </AppShell>
     </DraftNavigationGuardProvider>
   )

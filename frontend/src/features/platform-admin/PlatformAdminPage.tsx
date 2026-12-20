@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
 import {
   Alert,
   Badge,
@@ -20,9 +21,15 @@ import { platformApi } from '../../services/platformApi'
 import type { EmailDeliveryStatus } from '../../types/platformAdmin'
 import { formatAppDateTime } from '../../utils/dateTime'
 import { auditActionLabel, humanizeAuditSummary, roleLabelOrSystem } from '../coordination/statusHelpers'
+import {
+  type AttentionSummaryItem,
+  AttentionSummaryStrip,
+  DataFreshnessBar,
+} from '../dashboard/WorkspaceShell'
 
 type PlatformTab = 'projects' | 'admins' | 'audit'
 type OnboardingMode = 'direct' | 'invite'
+type PlatformSetupFilter = 'ALL' | 'NEEDS_ADMIN' | 'PENDING_INVITES'
 
 function adminStatusLabel(status: string): string {
   switch (status) {
@@ -67,12 +74,38 @@ function statusBadgeTone(status: string): string {
 export function PlatformAdminPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   const isPlatformAdmin = Boolean(user?.is_platform_admin)
 
-  const [activeTab, setActiveTab] = useState<PlatformTab>('projects')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
+  const initialTab = (() => {
+    const raw = searchParams.get('tab')
+    return raw === 'admins' || raw === 'audit' ? raw : 'projects'
+  })()
+  const initialSetup = (() => {
+    const raw = searchParams.get('setup')
+    return raw === 'NEEDS_ADMIN' || raw === 'PENDING_INVITES' ? raw : 'ALL'
+  })()
+
+  const [activeTab, setActiveTab] = useState<PlatformTab>(initialTab)
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') ?? '')
+  const [setupFilter, setSetupFilter] = useState<PlatformSetupFilter>(initialSetup)
+  const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '')
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
+    searchParams.get('projectId'),
+  )
+  const projectDetailHeadingRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (activeTab !== 'projects') next.set('tab', activeTab)
+    if (statusFilter) next.set('status', statusFilter)
+    if (setupFilter !== 'ALL') next.set('setup', setupFilter)
+    if (searchInput.trim()) next.set('q', searchInput.trim())
+    if (selectedProjectId) next.set('projectId', selectedProjectId)
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true })
+    }
+  }, [activeTab, statusFilter, setupFilter, searchInput, selectedProjectId, searchParams, setSearchParams])
   const [feedbackBanner, setFeedbackBanner] = useState<{
     tone: 'success' | 'error'
     text: string
@@ -147,16 +180,39 @@ export function PlatformAdminPage() {
     enabled: isPlatformAdmin,
   })
 
+  // Reuse the same query key when unfiltered so TanStack Query deduplicates into a single request.
+  const allProjectsSummaryQuery = useQuery({
+    queryKey: ['platform-admin', 'projects', '', ''],
+    queryFn: () =>
+      platformApi.listProjects({
+        limit: 100,
+        offset: 0,
+      }),
+    enabled: isPlatformAdmin,
+    staleTime: 30_000,
+  })
+
   const usersQuery = useQuery({
     queryKey: ['platform-admin', 'users'],
     queryFn: () => platformApi.listUsers(undefined, 200),
     enabled: isPlatformAdmin,
   })
 
+  const filteredDirectoryProjects = useMemo(() => {
+    const items = projectsQuery.data?.items ?? []
+    if (setupFilter === 'NEEDS_ADMIN') {
+      return items.filter((p) => p.status === 'ACTIVE' && p.active_admin_count === 0)
+    }
+    if (setupFilter === 'PENDING_INVITES') {
+      return items.filter((p) => p.pending_invitation_count > 0)
+    }
+    return items
+  }, [projectsQuery.data?.items, setupFilter])
+
   const effectiveProjectId = useMemo(() => {
     if (selectedProjectId) return selectedProjectId
-    return projectsQuery.data?.items[0]?.id ?? null
-  }, [projectsQuery.data?.items, selectedProjectId])
+    return filteredDirectoryProjects[0]?.id ?? projectsQuery.data?.items[0]?.id ?? null
+  }, [filteredDirectoryProjects, projectsQuery.data?.items, selectedProjectId])
 
   const projectDetailQuery = useQuery({
     queryKey: ['platform-admin', 'project', effectiveProjectId],
@@ -520,12 +576,124 @@ export function PlatformAdminPage() {
     (u) => !assignedProjectAdminIds.has(u.id),
   )
 
+  const summarySource = allProjectsSummaryQuery.data?.items ?? []
+  const platformSummaryReady = allProjectsSummaryQuery.isSuccess
+  const totalProjectsCount = allProjectsSummaryQuery.data?.total ?? summarySource.length
+  const activeProjectsCount = summarySource.filter((p) => p.status === 'ACTIVE').length
+  const needsAdminProjects = summarySource.filter(
+    (p) => p.status === 'ACTIVE' && p.active_admin_count === 0,
+  )
+  const pendingInviteProjects = summarySource.filter((p) => p.pending_invitation_count > 0)
+
+  function handleInspectProject(projectId: string) {
+    setActiveTab('projects')
+    setSelectedProjectId(projectId)
+    window.setTimeout(() => {
+      projectDetailHeadingRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+      projectDetailHeadingRef.current?.focus?.()
+    }, 0)
+  }
+
+  const platformSummaryItems: AttentionSummaryItem[] = platformSummaryReady
+    ? [
+        {
+          id: 'plat-total',
+          label: 'Total projects',
+          count: totalProjectsCount,
+          tone: 'info',
+          icon: 'projects',
+          helper: 'All provisioned projects',
+          active: activeTab === 'projects' && statusFilter === '' && setupFilter === 'ALL',
+          onClick: () => {
+            setActiveTab('projects')
+            setStatusFilter('')
+            setSetupFilter('ALL')
+          },
+        },
+        {
+          id: 'plat-active',
+          label: 'Active projects',
+          count: activeProjectsCount,
+          tone: activeProjectsCount > 0 ? 'info' : 'neutral',
+          icon: 'activity',
+          helper: 'Operational environments',
+          active: activeTab === 'projects' && statusFilter === 'ACTIVE' && setupFilter === 'ALL',
+          onClick: () => {
+            setActiveTab('projects')
+            setStatusFilter('ACTIVE')
+            setSetupFilter('ALL')
+          },
+        },
+        {
+          id: 'plat-needs-admin',
+          label: 'Needs administrator',
+          count: needsAdminProjects.length,
+          tone: needsAdminProjects.length > 0 ? 'warning' : 'neutral',
+          icon: 'alertTriangle',
+          helper:
+            needsAdminProjects.length > 0
+              ? 'Active projects without a PA'
+              : 'All active projects staffed',
+          active: activeTab === 'projects' && setupFilter === 'NEEDS_ADMIN',
+          onClick: () => {
+            setActiveTab('projects')
+            setStatusFilter('ACTIVE')
+            setSetupFilter('NEEDS_ADMIN')
+          },
+        },
+        {
+          id: 'plat-pending-invites',
+          label: 'Pending invitations',
+          count: pendingInviteProjects.length,
+          tone: pendingInviteProjects.length > 0 ? 'info' : 'neutral',
+          icon: 'clock',
+          helper:
+            pendingInviteProjects.length > 0
+              ? 'Projects awaiting invite acceptance'
+              : 'No pending invites',
+          active: activeTab === 'projects' && setupFilter === 'PENDING_INVITES',
+          onClick: () => {
+            setActiveTab('projects')
+            setStatusFilter('')
+            setSetupFilter('PENDING_INVITES')
+          },
+        },
+      ]
+    : []
+
+  const platformAttentionItems = [
+    ...needsAdminProjects.map((p) => ({
+      id: `need-admin-${p.id}`,
+      projectId: p.id,
+      title: p.name,
+      tone: 'warning' as const,
+      badgeLabel: 'No active administrator',
+      detail:
+        p.pending_invitation_count > 0
+          ? `${p.pending_invitation_count} pending invitation${p.pending_invitation_count === 1 ? '' : 's'} — onboarding not yet accepted.`
+          : 'No Project Administrator assigned yet. Assign an existing user or send an invitation.',
+      actionLabel: p.pending_invitation_count > 0 ? 'Review Invitations' : 'Assign Administrator',
+    })),
+    ...pendingInviteProjects
+      .filter((p) => !(p.status === 'ACTIVE' && p.active_admin_count === 0))
+      .map((p) => ({
+        id: `pending-inv-${p.id}`,
+        projectId: p.id,
+        title: p.name,
+        tone: 'info' as const,
+        badgeLabel: `${p.pending_invitation_count} pending invite${p.pending_invitation_count === 1 ? '' : 's'}`,
+        detail: `${p.active_admin_count} active Project Administrator${p.active_admin_count === 1 ? '' : 's'} assigned · Invitation awaiting acceptance.`,
+        actionLabel: 'Review Invitations',
+      })),
+  ]
+
   return (
     <section aria-labelledby="platform-admin-heading" className="atlas-page flex flex-1 flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
-        <div>
+        <div className="min-w-0">
+          <Breadcrumbs items={[{ label: 'Platform Administration' }]} />
           <p className="text-[11px] font-bold uppercase tracking-wider text-survey-blue-700">
-            System-Level Administration
+            Platform Administrator · System-Level Administration
           </p>
           <h1 id="platform-admin-heading" className="mt-1 text-graphite-900">
             Platform Administration
@@ -535,6 +703,20 @@ export function PlatformAdminPage() {
             platform-level operations. Individual project operations are governed through
             project-scoped memberships.
           </p>
+          <div className="mt-2">
+            <DataFreshnessBar
+              lastUpdatedAt={projectsQuery.dataUpdatedAt}
+              isRefreshing={projectsQuery.isFetching || allProjectsSummaryQuery.isFetching}
+              label="Refresh platform administration data"
+              onRefresh={() => {
+                void projectsQuery.refetch()
+                void allProjectsSummaryQuery.refetch()
+                if (effectiveProjectId && activeTab === 'projects') {
+                  void projectDetailQuery.refetch()
+                }
+              }}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -543,6 +725,13 @@ export function PlatformAdminPage() {
           </Button>
         </div>
       </header>
+
+      {platformSummaryReady && (
+        <AttentionSummaryStrip
+          heading="Platform operational summary"
+          items={platformSummaryItems}
+        />
+      )}
 
       <div
         className="flex flex-wrap gap-2 border-b border-line-200 pb-3"
@@ -708,110 +897,195 @@ export function PlatformAdminPage() {
           id="platform-panel-projects"
           role="tabpanel"
           aria-labelledby="platform-tab-projects"
-          className="grid grid-cols-1 gap-5 xl:grid-cols-12"
+          className="space-y-5"
         >
-          <div className="space-y-4 xl:col-span-7">
-            <Card className="border border-line-300 bg-drafting-0 p-5">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <SearchField
-                  id="platform-proj-search"
-                  label="Search projects"
-                  value={searchInput}
-                  onChange={setSearchInput}
-                  placeholder="Filter by project name..."
-                  clearLabel="Clear project search"
-                  className="min-w-[200px] flex-1"
-                />
-                <div>
-                  <label htmlFor="platform-proj-status" className="block text-[12px] font-semibold text-graphite-700">
-                    Status
-                  </label>
-                  <Select
-                    id="platform-proj-status"
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="mt-1"
-                  >
-                    <option value="">All statuses</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="ARCHIVED">Archived</option>
-                  </Select>
-                </div>
-              </div>
-
-              {projectsQuery.isLoading ? (
-                <p className="text-[13px] text-graphite-700">Loading installation project directory...</p>
-              ) : projectsQuery.isError ? (
-                <Alert className="border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700">
-                  {errorMessage(projectsQuery.error, 'Failed to load installation projects.')}
-                </Alert>
-              ) : (projectsQuery.data?.items.length ?? 0) === 0 ? (
-                <p className="text-[13px] text-graphite-700">
-                  No projects match the current filters.
+          {platformAttentionItems.length > 0 && (
+            <section
+              aria-labelledby="platform-attention-heading"
+              className="rounded-record border border-line-300 bg-drafting-0 p-4 sm:p-5"
+            >
+              <div className="border-b border-line-200 pb-3">
+                <h2
+                  id="platform-attention-heading"
+                  className="text-[16px] font-semibold text-graphite-900"
+                >
+                  Needs Your Attention ({platformAttentionItems.length})
+                </h2>
+                <p className="mt-0.5 text-[12.5px] text-graphite-700">
+                  Active projects missing a Project Administrator or awaiting invitation onboarding.
                 </p>
-              ) : (
-                <div className="responsive-table-wrapper">
-                  <Table className="responsive-data-table">
-                    <caption className="visually-hidden">Installation projects directory</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Project</th>
-                        <th scope="col">Status</th>
-                        <th scope="col" className="text-center">Admins</th>
-                        <th scope="col" className="text-center" title="Pending invitations">Invites</th>
-                        <th scope="col" className="text-center">Members</th>
-                        <th scope="col" className="text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {projectsQuery.data?.items.map((proj) => {
-                        const isSelected = proj.id === effectiveProjectId
-                        return (
-                          <tr key={proj.id} className={isSelected ? 'bg-survey-blue-100/50' : ''}>
-                            <th scope="row" className="min-w-[160px]">
-                              <div className="font-semibold text-graphite-900">{proj.name}</div>
-                              {proj.description && (
-                                <div className="text-[12px] font-normal text-graphite-500 line-clamp-1">
-                                  {proj.description}
-                                </div>
-                              )}
-                            </th>
-                            <td data-label="Status">
-                              <Badge className={`whitespace-nowrap ${statusBadgeTone(proj.status)}`}>
-                                {adminStatusLabel(proj.status)}
-                              </Badge>
-                            </td>
-                            <td data-label="Admins" className="text-center font-mono text-[12px]">
-                              {proj.active_admin_count}
-                            </td>
-                            <td data-label="Pending Invites" className="text-center font-mono text-[12px]">
-                              {proj.pending_invitation_count}
-                            </td>
-                            <td data-label="Members" className="text-center font-mono text-[12px]">
-                              {proj.active_member_count}
-                            </td>
-                            <td data-label="Action" className="whitespace-nowrap text-right">
-                              <Button
-                                type="button"
-                                size="compact"
-                                variant={isSelected ? 'primary' : 'secondary'}
-                                onClick={() => setSelectedProjectId(proj.id)}
-                              >
-                                {isSelected ? 'Inspecting' : 'Manage'}
-                              </Button>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </Table>
-                </div>
-              )}
-            </Card>
-          </div>
+              </div>
+              <ul className="divide-y divide-line-200">
+                {platformAttentionItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-col justify-between gap-3 py-3 last:pb-0 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14.5px] font-semibold text-graphite-900">
+                          {item.title}
+                        </span>
+                        <Badge
+                          className={`border ${
+                            item.tone === 'warning'
+                              ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
+                              : 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+                          }`}
+                        >
+                          {item.badgeLabel}
+                        </Badge>
+                      </div>
+                      <p className="text-[12.5px] text-graphite-700">{item.detail}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={item.tone === 'warning' ? 'primary' : 'secondary'}
+                      size="compact"
+                      className="min-h-11 w-full shrink-0 sm:min-h-9 sm:w-auto"
+                      onClick={() => handleInspectProject(item.projectId)}
+                    >
+                      {item.actionLabel}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-          <div className="space-y-4 xl:col-span-5">
-            <Card className="border border-line-300 bg-drafting-0 p-5">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+            <div className="space-y-4 xl:col-span-7">
+              <Card className="border border-line-300 bg-drafting-0 p-5">
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                  <SearchField
+                    id="platform-proj-search"
+                    label="Search projects"
+                    value={searchInput}
+                    onChange={setSearchInput}
+                    placeholder="Filter by project name..."
+                    clearLabel="Clear project search"
+                    className="min-w-[200px] flex-1"
+                  />
+                  <div>
+                    <label htmlFor="platform-proj-status" className="block text-[12px] font-semibold text-graphite-700">
+                      Status
+                    </label>
+                    <Select
+                      id="platform-proj-status"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="mt-1"
+                    >
+                      <option value="">All statuses</option>
+                      <option value="ACTIVE">Active</option>
+                      <option value="ARCHIVED">Archived</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <label htmlFor="platform-proj-setup" className="block text-[12px] font-semibold text-graphite-700">
+                      Setup
+                    </label>
+                    <Select
+                      id="platform-proj-setup"
+                      value={setupFilter}
+                      onChange={(e) => setSetupFilter(e.target.value as PlatformSetupFilter)}
+                      className="mt-1"
+                    >
+                      <option value="ALL">All projects</option>
+                      <option value="NEEDS_ADMIN">Needs administrator</option>
+                      <option value="PENDING_INVITES">Pending invitations</option>
+                    </Select>
+                  </div>
+                </div>
+
+                {projectsQuery.isLoading ? (
+                  <p className="text-[13px] text-graphite-700">Loading installation project directory...</p>
+                ) : projectsQuery.isError ? (
+                  <Alert className="border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700">
+                    {errorMessage(projectsQuery.error, 'Failed to load installation projects.')}
+                  </Alert>
+                ) : filteredDirectoryProjects.length === 0 ? (
+                  <div className="space-y-2 rounded-control border border-line-200 bg-paper-100 p-4 text-[13px] text-graphite-700">
+                    <p>No projects match the current filters.</p>
+                    {(statusFilter || setupFilter !== 'ALL' || searchInput) && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="compact"
+                        onClick={() => {
+                          setStatusFilter('')
+                          setSetupFilter('ALL')
+                          setSearchInput('')
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="responsive-table-wrapper">
+                    <Table className="responsive-data-table">
+                      <caption className="visually-hidden">Installation projects directory</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Project</th>
+                          <th scope="col">Status</th>
+                          <th scope="col" className="text-center">Admins</th>
+                          <th scope="col" className="text-center" title="Pending invitations">Invites</th>
+                          <th scope="col" className="text-center">Members</th>
+                          <th scope="col" className="text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredDirectoryProjects.map((proj) => {
+                          const isSelected = proj.id === effectiveProjectId
+                          return (
+                            <tr key={proj.id} className={isSelected ? 'bg-survey-blue-100/50' : ''}>
+                              <th scope="row" className="min-w-[160px]">
+                                <div className="font-semibold text-graphite-900">{proj.name}</div>
+                                {proj.description && (
+                                  <div className="text-[12px] font-normal text-graphite-500 line-clamp-1">
+                                    {proj.description}
+                                  </div>
+                                )}
+                              </th>
+                              <td data-label="Status">
+                                <Badge className={`whitespace-nowrap ${statusBadgeTone(proj.status)}`}>
+                                  {adminStatusLabel(proj.status)}
+                                </Badge>
+                              </td>
+                              <td data-label="Admins" className="text-center font-mono text-[12px]">
+                                {proj.active_admin_count}
+                              </td>
+                              <td data-label="Pending Invites" className="text-center font-mono text-[12px]">
+                                {proj.pending_invitation_count}
+                              </td>
+                              <td data-label="Members" className="text-center font-mono text-[12px]">
+                                {proj.active_member_count}
+                              </td>
+                              <td data-label="Action" className="whitespace-nowrap text-right">
+                                <Button
+                                  type="button"
+                                  size="compact"
+                                  variant={isSelected ? 'primary' : 'secondary'}
+                                  onClick={() => handleInspectProject(proj.id)}
+                                >
+                                  {isSelected ? 'Inspecting' : 'Manage'}
+                                </Button>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </Table>
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <div className="space-y-4 xl:col-span-5">
+              <div ref={projectDetailHeadingRef} tabIndex={-1}>
+                <Card className="border border-line-300 bg-drafting-0 p-5">
               {!effectiveProjectId ? (
                 <p className="text-[13px] text-graphite-700">
                   Select a project from the directory to manage Project Administrators and invitations.
@@ -1045,7 +1319,9 @@ export function PlatformAdminPage() {
                   </div>
                 </div>
               ) : null}
-            </Card>
+                </Card>
+              </div>
+            </div>
           </div>
         </div>
       )}

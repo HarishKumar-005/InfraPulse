@@ -1,12 +1,13 @@
 """Application settings validated via Pydantic Settings."""
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -27,6 +28,44 @@ PLACEHOLDER_CLOUDFLARE_PREFIXES = (
     "example_",
     "paste_",
 )
+
+
+# Disallowed generative explanation model prefixes / IDs per AI-03 policy
+DISALLOWED_GEMINI_EXPLANATION_MODELS = (
+    "gemini-3.6-flash",
+    "gemini-2.5",
+    "gemini-4",
+)
+
+
+class ModelQuotaBudget(BaseModel):
+    """Conservative local RPM/TPM/RPD guardrails for a single AI model."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    rpm: int = Field(ge=1, le=100_000)
+    tpm: int = Field(ge=1000, le=100_000_000)
+    rpd: int = Field(ge=1, le=10_000_000)
+
+
+def _default_model_quota_budgets() -> dict[str, ModelQuotaBudget]:
+    """Verified AI Studio free-tier defaults for Gemini explanation chain models.
+
+    Lifecycle note:
+    - ``gemini-3.1-flash-lite`` is scheduled for shutdown on May 7, 2027 and is
+      retained solely as a temporary fallback.
+    """
+    return {
+        "gemini-3.5-flash-lite": ModelQuotaBudget(rpm=15, tpm=250_000, rpd=500),
+        "gemini-3.1-flash-lite": ModelQuotaBudget(rpm=15, tpm=250_000, rpd=500),
+        "gemini-3.8-flash": ModelQuotaBudget(rpm=5, tpm=250_000, rpd=20),
+    }
+
+
+# Verified AI Studio quota for optional Gemini Helium (used for validation messages/docs only;
+# never auto-applied when GEMINI_HELIUM_ENABLED=true without explicit configuration).
+GEMINI_HELIUM_VERIFIED_QUOTA = ModelQuotaBudget(rpm=5, tpm=250_000, rpd=20)
+GEMINI_3_1_SHUTDOWN_DATE = "2027-05-07"
 
 
 class Settings(BaseSettings):
@@ -137,6 +176,39 @@ class Settings(BaseSettings):
     # Backend-only Google Gemini API credentials (optional while AI_INSPECTION_ENABLED=false)
     GEMINI_API_KEY: SecretStr | None = None
     GEMINI_MODEL: str = "gemini-decision-2"
+    # Non-secret logical quota scope identifying the upstream Google AI Studio API project
+    # (quotas are shared across all InfraPulse projects calling that API project).
+    GEMINI_QUOTA_SCOPE_ID: str = "google-ai-studio-default"
+    # Non-secret logical quota scope for Cloudflare Workers AI account (if distinct)
+    CLOUDFLARE_QUOTA_SCOPE_ID: str = "cloudflare-workers-ai-default"
+
+    # AI-03: Dual-chain failover & multimodal explanation settings (all safe defaults)
+    AI_CLASSIFIER_FALLBACK_ENABLED: bool = True
+    AI_EXPLANATIONS_ENABLED: bool = False
+    AI_EXPLAIN_SATISFIED_CRITERIA: bool = False
+    GEMINI_EXPLANATION_MODEL_CHAIN: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "gemini-3.5-flash-lite",
+            # Temporary fallback only — scheduled shutdown May 7, 2027.
+            "gemini-3.1-flash-lite",
+            "gemini-3.8-flash",
+        ]
+    )
+    GEMINI_HELIUM_ENABLED: bool = False
+    GEMINI_HELIUM_MODEL: str = "gemini-helium"
+    GEMINI_EXPLANATION_MAX_OUTPUT_TOKENS: int = Field(default=1200, ge=128, le=8192)
+    GEMINI_EXPLANATION_THINKING_LEVEL: Literal["MINIMAL", "LOW", "MEDIUM", "HIGH"] = "LOW"
+    AI_MODEL_CHAIN_MAX_ATTEMPTS_PER_MODEL: int = Field(default=1, ge=1, le=5)
+    AI_MODEL_CHAIN_MAX_FALLBACKS: int = Field(default=3, ge=0, le=10)
+    AI_MODEL_CHAIN_MAX_TOTAL_ATTEMPTS: int = Field(default=4, ge=1, le=20)
+    AI_MODEL_QUOTA_BUDGETS: Annotated[dict[str, ModelQuotaBudget], NoDecode] = Field(
+        default_factory=_default_model_quota_budgets
+    )
+    # Explicit per-model limits required before enabling Gemini Helium
+    # (verified AI Studio quota: 5 RPM, 250000 TPM, 20 RPD).
+    GEMINI_HELIUM_RPM: int | None = Field(default=None, ge=1, le=100_000)
+    GEMINI_HELIUM_TPM: int | None = Field(default=None, ge=1000, le=100_000_000)
+    GEMINI_HELIUM_RPD: int | None = Field(default=None, ge=1, le=10_000_000)
 
     # Development-only demo seeding (CLI only; must stay disabled outside local dev)
     DEMO_SEED_ENABLED: bool = False
@@ -186,7 +258,12 @@ class Settings(BaseSettings):
                 origins.add(f"{parsed.scheme.lower()}://{parsed.netloc.lower()}")
         return origins
 
-    @field_validator("CORS_ORIGINS", "ALLOWED_IMAGE_TYPES", mode="before")
+    @field_validator(
+        "CORS_ORIGINS",
+        "ALLOWED_IMAGE_TYPES",
+        "GEMINI_EXPLANATION_MODEL_CHAIN",
+        mode="before",
+    )
     @classmethod
     def _parse_csv_list(cls, value: object) -> list[str]:
         if isinstance(value, str):
@@ -218,13 +295,141 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters.")
         return stripped
 
-    @field_validator("AI_MODEL_ID", "AI_POLICY_VERSION", "AI_PREPROCESSING_VERSION", "GEMINI_MODEL")
+    @field_validator(
+        "AI_MODEL_ID",
+        "AI_POLICY_VERSION",
+        "AI_PREPROCESSING_VERSION",
+        "GEMINI_MODEL",
+        "GEMINI_HELIUM_MODEL",
+        "GEMINI_QUOTA_SCOPE_ID",
+        "CLOUDFLARE_QUOTA_SCOPE_ID",
+    )
     @classmethod
     def _validate_non_blank_ai_setting(cls, value: str) -> str:
         stripped = value.strip()
         if not stripped:
             raise ValueError("AI configuration identifiers must not be blank.")
         return stripped
+
+    @field_validator("GEMINI_EXPLANATION_MODEL_CHAIN")
+    @classmethod
+    def _validate_explanation_model_chain(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            model_id = raw.strip()
+            if not model_id:
+                continue
+            lowered = model_id.lower()
+            if any(
+                lowered == d or lowered.startswith(f"{d}-") or lowered.startswith(f"{d}.")
+                for d in DISALLOWED_GEMINI_EXPLANATION_MODELS
+            ):
+                raise ValueError(
+                    f"Model '{model_id}' is excluded from "
+                    "GEMINI_EXPLANATION_MODEL_CHAIN by AI-03 policy."
+                )
+            if model_id not in seen:
+                seen.add(model_id)
+                cleaned.append(model_id)
+        return cleaned
+
+    @field_validator("GEMINI_HELIUM_RPM", "GEMINI_HELIUM_TPM", "GEMINI_HELIUM_RPD", mode="before")
+    @classmethod
+    def _clean_optional_helium_int(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("AI_MODEL_QUOTA_BUDGETS", mode="before")
+    @classmethod
+    def _parse_model_quota_budgets(cls, value: object) -> dict[str, ModelQuotaBudget]:
+        if value is None or value == "":
+            return _default_model_quota_budgets()
+        raw_map: object = value
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return _default_model_quota_budgets()
+            raw_map = json.loads(stripped)
+        if not isinstance(raw_map, dict):
+            raise ValueError("AI_MODEL_QUOTA_BUDGETS must be a JSON object keyed by model ID.")
+        parsed: dict[str, ModelQuotaBudget] = {}
+        for k, v in raw_map.items():
+            model_key = str(k).strip()
+            if not model_key:
+                raise ValueError("AI_MODEL_QUOTA_BUDGETS keys must be non-blank model IDs.")
+            if isinstance(v, ModelQuotaBudget):
+                parsed[model_key] = v
+            elif isinstance(v, dict):
+                parsed[model_key] = ModelQuotaBudget.model_validate(v)
+            else:
+                raise ValueError(
+                    f"AI_MODEL_QUOTA_BUDGETS[{model_key!r}] must specify {{rpm, tpm, rpd}}."
+                )
+        return parsed
+
+    @property
+    def effective_explanation_model_chain(self) -> list[str]:
+        """Return ordered explanation models including Helium only when explicitly enabled."""
+        models = list(self.GEMINI_EXPLANATION_MODEL_CHAIN)
+        if self.GEMINI_HELIUM_ENABLED:
+            helium = self.GEMINI_HELIUM_MODEL.strip()
+            if helium and helium not in models:
+                models.append(helium)
+        return models
+
+    def resolve_model_quota_budget(self, model_id: str) -> ModelQuotaBudget:
+        """Return explicit RPM/TPM/RPD guardrail for ``model_id``.
+
+        Never assigns permissive global defaults to Helium or unlisted models.
+        """
+        cleaned = model_id.strip()
+        if cleaned in self.AI_MODEL_QUOTA_BUDGETS:
+            return self.AI_MODEL_QUOTA_BUDGETS[cleaned]
+        if cleaned == self.GEMINI_HELIUM_MODEL.strip():
+            if (
+                self.GEMINI_HELIUM_RPM is None
+                or self.GEMINI_HELIUM_TPM is None
+                or self.GEMINI_HELIUM_RPD is None
+            ):
+                raise ValueError(
+                    f"Explicit quota configuration is required for '{cleaned}' "
+                    "(set GEMINI_HELIUM_RPM, GEMINI_HELIUM_TPM, and GEMINI_HELIUM_RPD — "
+                    "verified AI Studio quota is 5 RPM / 250000 TPM / 20 RPD — or add an "
+                    "entry in AI_MODEL_QUOTA_BUDGETS)."
+                )
+            return ModelQuotaBudget(
+                rpm=self.GEMINI_HELIUM_RPM,
+                tpm=self.GEMINI_HELIUM_TPM,
+                rpd=self.GEMINI_HELIUM_RPD,
+            )
+        raise ValueError(
+            f"Explicit quota configuration is required for model '{cleaned}' "
+            "in AI_MODEL_QUOTA_BUDGETS; refusing to assign permissive defaults."
+        )
+
+    def resolve_provider_quota_scope(self, provider_id: str) -> str:
+        """Return stable non-secret upstream quota scope ID for ``provider_id``.
+
+        Never returns API keys, tokens, or InfraPulse project UUIDs.
+        """
+        pid = provider_id.strip().lower()
+        if pid == "google_gemini":
+            return self.GEMINI_QUOTA_SCOPE_ID.strip()
+        if pid == "cloudflare_workers_ai":
+            return self.CLOUDFLARE_QUOTA_SCOPE_ID.strip()
+        return f"{pid}-default" if pid else "default"
+
+    def resolved_model_quota_budgets(self) -> dict[str, ModelQuotaBudget]:
+        """Return explicit per-model quota map covering chain models and enabled Helium."""
+        resolved = dict(self.AI_MODEL_QUOTA_BUDGETS)
+        for model_id in self.effective_explanation_model_chain:
+            if model_id not in resolved:
+                resolved[model_id] = self.resolve_model_quota_budget(model_id)
+        return resolved
 
     @field_validator("CLOUDFLARE_ACCOUNT_ID", mode="before")
     @classmethod
@@ -313,6 +518,12 @@ class Settings(BaseSettings):
                     "GEMINI_API_KEY must not use placeholder values when "
                     "AI_INSPECTION_ENABLED is true."
                 )
+        if self.GEMINI_HELIUM_ENABLED:
+            # Fail closed unless Helium has explicit RPM/TPM/RPD limits configured.
+            self.resolve_model_quota_budget(self.GEMINI_HELIUM_MODEL)
+        if self.AI_EXPLANATIONS_ENABLED:
+            for model_id in self.effective_explanation_model_chain:
+                self.resolve_model_quota_budget(model_id)
 
 
 @lru_cache(maxsize=1)

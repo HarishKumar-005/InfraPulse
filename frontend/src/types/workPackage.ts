@@ -535,6 +535,55 @@ export interface InspectionCriterionSpecRead {
   description: string
   verification_method: VerificationMethod
   required_evidence_type: RequiredEvidenceKind
+  inspection_guidance?: string | null
+}
+
+export type ClassificationConsistency =
+  | 'SUPPORTS_CLASSIFICATION'
+  | 'CONTRADICTS_CLASSIFICATION'
+  | 'UNABLE_TO_VERIFY'
+
+export type CriterionExplanationStatus =
+  | 'COMPLETED'
+  | 'SKIPPED_SATISFIED'
+  | 'UNAVAILABLE'
+  | 'ALL_MODELS_UNAVAILABLE'
+
+export type ExplanationRunStatus =
+  | 'DISABLED'
+  | 'SKIPPED_NO_APPLICABLE_CRITERIA'
+  | 'COMPLETED'
+  | 'PARTIAL'
+  | 'UNAVAILABLE'
+  | 'ALL_MODELS_UNAVAILABLE'
+
+export interface ModelAttemptRecordRead {
+  task_type: 'classification' | 'explanation'
+  provider_id: string
+  model_id: string
+  attempt_number: number
+  started_at: string
+  completed_at: string
+  success: boolean
+  failure_category?: string | null
+  retry_delay_seconds?: number | null
+  failover_triggered?: boolean
+}
+
+export interface AIRoutingMetadataRead {
+  classification_provider_id?: string | null
+  classification_model_name?: string | null
+  classification_prompt_version?: string | null
+  classification_attempts?: ModelAttemptRecordRead[]
+  explanation_status: ExplanationRunStatus
+  explanation_provider_id?: string | null
+  explanation_model_name?: string | null
+  explanation_prompt_version?: string | null
+  explanation_latency_ms?: number | null
+  explanation_error_code?: string | null
+  explanation_error_message?: string | null
+  explanation_attempts?: ModelAttemptRecordRead[]
+  usage_budget_snapshot?: Record<string, number> | null
 }
 
 export interface CriterionFindingRead {
@@ -543,6 +592,18 @@ export interface CriterionFindingRead {
   confidence: number | null
   outcome_probabilities: Partial<Record<VisualAssessmentOutcome, number>> | null
   explanation: string | null
+  criterion_name?: string | null
+  visual_observation?: string | null
+  reason_flagged?: string | null
+  evidence_refs?: string[] | null
+  suggested_inspection_focus?: string | null
+  uncertainty_or_limitation?: string | null
+  classification_consistency?: ClassificationConsistency | null
+  explanation_status?: CriterionExplanationStatus | null
+  explanation_provider_id?: string | null
+  explanation_model_name?: string | null
+  explanation_prompt_version?: string | null
+  explanation_error_code?: string | null
 }
 
 export interface ProviderUsageMetadataRead {
@@ -569,6 +630,7 @@ export interface AIFindingRead {
   evidence_sha256: string | null
   latency_ms: number | null
   usage: ProviderUsageMetadataRead | null
+  routing_metadata?: AIRoutingMetadataRead | null
   criterion_findings: CriterionFindingRead[]
   error_code: string | null
   error_message: string | null
@@ -581,6 +643,8 @@ export interface AIScreeningExecutionResponse {
   is_advisory: true
   advisory_notice: string
   ai_inspection_enabled: boolean
+  ai_explanations_enabled?: boolean
+  ai_classifier_fallback_enabled?: boolean
   active_provider_id?: string | null
   active_model_name?: string | null
   activity_code: string
@@ -597,6 +661,8 @@ export interface AIScreeningHistoryResponse {
   is_advisory: true
   advisory_notice: string
   ai_inspection_enabled: boolean
+  ai_explanations_enabled?: boolean
+  ai_classifier_fallback_enabled?: boolean
   active_provider_id?: string | null
   active_model_name?: string | null
   activity_code: string
@@ -626,6 +692,8 @@ export interface WorkPackageAIScreeningResponse {
   is_advisory: true
   advisory_notice: string
   ai_inspection_enabled: boolean
+  ai_explanations_enabled?: boolean
+  ai_classifier_fallback_enabled?: boolean
   active_provider_id?: string | null
   active_model_name?: string | null
   work_package_id: string

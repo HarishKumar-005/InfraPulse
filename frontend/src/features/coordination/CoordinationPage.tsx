@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import { WorkZoneMap } from '../../components/maps/WorkZoneMap'
 import { Icon } from '../../components/ui/Icon'
@@ -29,22 +29,80 @@ import {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+const VALID_WP_STATUSES: ReadonlySet<string> = new Set<WorkPackageStatus>([
+  'DRAFT',
+  'REQUESTED',
+  'RESERVED',
+  'BLOCKED',
+  'READY_TO_START',
+  'IN_PROGRESS',
+  'EVIDENCE_PENDING',
+  'UNDER_INSPECTION',
+  'REWORK_REQUIRED',
+  'ACCEPTED',
+  'CANCELLED',
+])
+
 export function CoordinationPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const isValidProjectUuid = UUID_PATTERN.test(projectId)
   const queryClient = useQueryClient()
   const requestDialogTitleId = useId()
   const requestDialogRef = useRef<HTMLDialogElement>(null)
 
-  const [wpStatusFilter, setWpStatusFilter] = useState<WorkPackageStatus | ''>('')
-  const [resStatusFilter, setResStatusFilter] = useState<ReservationStatus | ''>('')
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
-  const [zoneFilterId, setZoneFilterId] = useState('')
+  const initialTab = searchParams.get('tab') === 'reservations' ? 'reservations' : 'packages'
+  const rawStatus = searchParams.get('status') ?? ''
+  const initialWpStatus = VALID_WP_STATUSES.has(rawStatus) ? (rawStatus as WorkPackageStatus) : ''
+  const rawResStatus = searchParams.get('resStatus') ?? ''
+  const initialResStatus =
+    rawResStatus === 'CONFIRMED' || rawResStatus === 'CANCELLED'
+      ? (rawResStatus as ReservationStatus)
+      : ''
+  const initialZoneId = searchParams.get('zoneId') ?? ''
+  const initialDue = searchParams.get('due') === 'overdue' ? 'overdue' : ''
+  const initialQuery = searchParams.get('q') ?? ''
+
+  const [registerTab, setRegisterTab] = useState<'packages' | 'reservations'>(initialTab)
+  const [wpStatusFilter, setWpStatusFilter] = useState<WorkPackageStatus | ''>(initialWpStatus)
+  const [resStatusFilter, setResStatusFilter] = useState<ReservationStatus | ''>(initialResStatus)
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(initialZoneId || null)
+  const [zoneFilterId, setZoneFilterId] = useState(initialZoneId)
+  const [dueFilter, setDueFilter] = useState<'' | 'overdue'>(initialDue)
+  const [wpSearchTerm, setWpSearchTerm] = useState(initialTab === 'packages' ? initialQuery : '')
+  const [resSearchTerm, setResSearchTerm] = useState(
+    initialTab === 'reservations' ? initialQuery : '',
+  )
   const [fitRequestKey, setFitRequestKey] = useState(0)
-  const [focusZoneId, setFocusZoneId] = useState<string | null>(null)
-  const [focusZoneRequestKey, setFocusZoneRequestKey] = useState(0)
+  const [focusZoneId, setFocusZoneId] = useState<string | null>(initialZoneId || null)
+  const [focusZoneRequestKey, setFocusZoneRequestKey] = useState(initialZoneId ? 1 : 0)
+
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (registerTab !== 'packages') next.set('tab', registerTab)
+    if (wpStatusFilter) next.set('status', wpStatusFilter)
+    if (resStatusFilter) next.set('resStatus', resStatusFilter)
+    if (zoneFilterId) next.set('zoneId', zoneFilterId)
+    if (dueFilter === 'overdue') next.set('due', 'overdue')
+    const activeQ = (registerTab === 'packages' ? wpSearchTerm : resSearchTerm).trim()
+    if (activeQ) next.set('q', activeQ)
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true })
+    }
+  }, [
+    registerTab,
+    wpStatusFilter,
+    resStatusFilter,
+    zoneFilterId,
+    dueFilter,
+    wpSearchTerm,
+    resSearchTerm,
+    searchParams,
+    setSearchParams,
+  ])
   const [mapVisible, setMapVisible] = useState(true)
   const [mapExpanded, setMapExpanded] = useState(false)
   const [requestDrawerOpen, setRequestDrawerOpen] = useState(false)
@@ -302,7 +360,12 @@ export function CoordinationPage() {
   }
 
   function handleOpenWorkPackage(workPackageId: string) {
-    void navigate(`/projects/${projectId}/work-packages/${workPackageId}`)
+    void navigate(`/projects/${projectId}/work-packages/${workPackageId}`, {
+      state: {
+        returnTo: `${location.pathname}${location.search}`,
+        returnLabel: 'Back to Work & Schedule',
+      },
+    })
   }
 
   function handlePreviewed(preview: AvailabilityPreviewContext) {
@@ -484,6 +547,14 @@ export function CoordinationPage() {
         onRetryReservations={() => void reservationsQuery.refetch()}
         resStatusFilter={resStatusFilter}
         onResStatusFilterChange={setResStatusFilter}
+        activeTab={registerTab}
+        onActiveTabChange={setRegisterTab}
+        wpSearchTerm={wpSearchTerm}
+        onWpSearchTermChange={setWpSearchTerm}
+        resSearchTerm={resSearchTerm}
+        onResSearchTermChange={setResSearchTerm}
+        dueFilter={dueFilter}
+        onDueFilterChange={setDueFilter}
         selectedWorkPackageId={null}
         selectedReadiness={null}
         availableZoneIds={availableZoneIds}

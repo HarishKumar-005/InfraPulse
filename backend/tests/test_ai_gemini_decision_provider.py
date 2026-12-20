@@ -865,3 +865,101 @@ def test_sdk_error_mapping_bounded_retries_sanitization_and_cancellation(
         assert prov_cancel._semaphore._value == 1  # noqa: SLF001
 
     asyncio.run(_run())
+
+
+def test_gemini_structured_explanations_and_prompt_guardrails() -> None:
+    async def _run() -> None:
+        req = _build_sample_request()
+        captured_calls: list[dict[str, Any]] = []
+
+        # 1) Standard zero-output-token Gemini response yields truthful None fields
+        def _plain(kw: dict[str, Any]) -> Any:
+            captured_calls.append(kw)
+            return _make_choice_response(req)
+
+        mock_plain, _ = _make_mock_sdk_client(_plain)
+        provider = GeminiDecisionProvider(client=mock_plain, api_key="AIzaSyStructPlain")
+        assert provider.prompt_version == "gemini-decision-prompt-v3"
+        res_plain = await provider.evaluate(req)
+        assert all(f.explanation is None for f in res_plain.findings)
+        assert all(f.visual_observation is None for f in res_plain.findings)
+        assert all(f.criterion_name is None for f in res_plain.findings)
+        scope_text = captured_calls[0]["input"][0]["text"]
+        assert "compaction density" in scope_text.lower()
+        assert "material strength" in scope_text.lower()
+        assert "thickness" in scope_text.lower()
+        assert "inconclusive" in scope_text.lower()
+        assert "insufficient_evidence" in scope_text.lower()
+
+        # 2) Distinct structured explanation fields per criterion are preserved when supplied
+        def _rich(kw: dict[str, Any]) -> Any:
+            answers = {}
+            for idx, qkey in enumerate(kw["questions"].keys(), start=1):
+                answers[qkey] = {
+                    "type": "choice",
+                    "choice": (
+                        VisualAssessmentOutcome.VISIBLE_ISSUE.value
+                        if idx == 1
+                        else VisualAssessmentOutcome.INCONCLUSIVE.value
+                    ),
+                    "confidence": 0.85,
+                    "probabilities": {
+                        VisualAssessmentOutcome.VISIBLY_SATISFIED.value: 0.05,
+                        VisualAssessmentOutcome.VISIBLE_ISSUE.value: 0.85 if idx == 1 else 0.10,
+                        VisualAssessmentOutcome.INCONCLUSIVE.value: 0.05 if idx == 1 else 0.80,
+                        VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE.value: 0.05,
+                    },
+                    "visual_observation": f"Specific visible observation #{idx} in photo frame.",
+                    "reason_flagged": f"Criterion concern #{idx}.",
+                    "evidence_refs": ["img-1"],
+                    "suggested_inspection_focus": f"Verify area #{idx} directly on site.",
+                    "uncertainty_or_limitation": (
+                        "Non-visual strength cannot be verified from photo."
+                    ),
+                    "explanation": f"Combined explanation #{idx}.",
+                }
+            return SimpleNamespace(answers=answers, usage=None, prompt_feedback=None)
+
+        mock_rich, _ = _make_mock_sdk_client(_rich)
+        rich_provider = GeminiDecisionProvider(client=mock_rich, api_key="AIzaSyStructRich")
+        res_rich = await rich_provider.evaluate(req)
+        assert (
+            res_rich.findings[0].visual_observation
+            == "Specific visible observation #1 in photo frame."
+        )
+        assert res_rich.findings[0].reason_flagged == "Criterion concern #1."
+        assert res_rich.findings[0].evidence_refs == ("img-1",)
+        assert res_rich.findings[0].suggested_inspection_focus == "Verify area #1 directly on site."
+        assert res_rich.findings[0].criterion_name == req.criteria[0].name
+        assert res_rich.findings[1].outcome == VisualAssessmentOutcome.INCONCLUSIVE
+        assert (
+            res_rich.findings[1].visual_observation
+            == "Specific visible observation #2 in photo frame."
+        )
+
+        # 3) Malformed structured explanation type fails closed
+        def _bad(kw: dict[str, Any]) -> Any:
+            first_q = next(iter(kw["questions"].keys()))
+            answers = {
+                qkey: {
+                    "type": "choice",
+                    "choice": VisualAssessmentOutcome.VISIBLY_SATISFIED.value,
+                    "confidence": 0.9,
+                    "probabilities": {
+                        VisualAssessmentOutcome.VISIBLY_SATISFIED.value: 0.9,
+                        VisualAssessmentOutcome.VISIBLE_ISSUE.value: 0.04,
+                        VisualAssessmentOutcome.INCONCLUSIVE.value: 0.03,
+                        VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE.value: 0.03,
+                    },
+                    **({"visual_observation": {"bad": True}} if qkey == first_q else {}),
+                }
+                for qkey in kw["questions"]
+            }
+            return SimpleNamespace(answers=answers, usage=None, prompt_feedback=None)
+
+        mock_bad, _ = _make_mock_sdk_client(_bad)
+        bad_provider = GeminiDecisionProvider(client=mock_bad, api_key="AIzaSyStructBad")
+        with pytest.raises(VisionInvalidResponseError):
+            await bad_provider.evaluate(req)
+
+    asyncio.run(_run())

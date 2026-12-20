@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Icon, type IconName } from '../../components/ui/Icon'
 import { Alert, Badge, Button } from '../../components/ui/Primitives'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
@@ -14,10 +14,16 @@ import {
   computeProjectOverviewMetrics,
   formatAppDateTime,
 } from '../coordination/statusHelpers'
-import type { ResolvedWorkspaceState } from './workspaceContext'
 import {
+  type AttentionOwnershipMeta,
+  type ResolvedWorkspaceState,
+  isWorkPackageOverdue,
+} from './workspaceContext'
+import {
+  AttentionOwnershipBadge,
   type AttentionSummaryItem,
   AttentionSummaryStrip,
+  DueIndicatorBadge,
   type SemanticTone,
   WorkPackageStatusBadge,
   WorkspaceHeader,
@@ -32,6 +38,9 @@ interface ExceptionItem {
   actionLabel: string
   to: string
   statusBadge?: React.ReactNode
+  ownership?: AttentionOwnershipMeta
+  overdue?: boolean
+  returnState?: { returnTo: string; returnLabel: string }
 }
 
 export function ProjectAdministratorWorkspace({
@@ -45,7 +54,8 @@ export function ProjectAdministratorWorkspace({
 }) {
   const projectSummary = workspaceState.activeProject
   const projectId = projectSummary.id
-  const navigate = useNavigate()
+  const location = useLocation()
+  const currentReturnTo = `${location.pathname}${location.search}`
 
   const projectDetailQuery = useQuery({
     queryKey: ['project', projectId],
@@ -108,6 +118,23 @@ export function ProjectAdministratorWorkspace({
   }, [activitiesQuery.data, compatibilityQuery.data])
 
   const metrics = useMemo(() => computeProjectOverviewMetrics(workPackages), [workPackages])
+  const zoneReadiness = useMemo(() => {
+    let active = 0
+    let draft = 0
+    let suspended = 0
+    let conflicts = 0
+    for (const z of zones) {
+      if (z.properties.status === 'ACTIVE') active += 1
+      else if (z.properties.status === 'DRAFT') draft += 1
+      else if (z.properties.status === 'SUSPENDED') suspended += 1
+      if (z.properties.conflict_status === 'CONFLICT_DETECTED') conflicts += 1
+    }
+    return { active, draft, suspended, conflicts }
+  }, [zones])
+  const overduePackages = useMemo(
+    () => workPackages.filter((wp) => isWorkPackageOverdue(wp)),
+    [workPackages],
+  )
 
   const setupSteps = useMemo(() => {
     const projectDetail = projectDetailQuery.data
@@ -202,57 +229,7 @@ export function ProjectAdministratorWorkspace({
 
   const attentionExceptions = useMemo<ExceptionItem[]>(() => {
     const items: ExceptionItem[] = []
-
-    for (const wp of workPackages) {
-      if (wp.status === 'REWORK_REQUIRED') {
-        items.push({
-          id: `rework-${wp.id}`,
-          tone: 'critical',
-          icon: 'alertTriangle',
-          title: wp.title,
-          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Returned for rework`,
-          actionLabel: 'Open package',
-          to: `/projects/${projectId}/work-packages/${wp.id}?tab=overview`,
-          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
-        })
-      } else if (wp.status === 'BLOCKED') {
-        items.push({
-          id: `blocked-${wp.id}`,
-          tone: 'warning',
-          icon: 'alertTriangle',
-          title: wp.title,
-          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Waiting on mandatory prerequisite`,
-          actionLabel: 'View plan',
-          to: `/projects/${projectId}/work-packages/${wp.id}?tab=planning`,
-          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
-        })
-      } else if (wp.status === 'REQUESTED') {
-        items.push({
-          id: `requested-${wp.id}`,
-          tone: 'warning',
-          icon: 'clock',
-          title: wp.title,
-          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Unreserved request (${formatAppDateTime(wp.planned_start_at)})`,
-          actionLabel: 'Review schedule',
-          to: `/projects/${projectId}/coordination`,
-          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
-        })
-      }
-    }
-
-    for (const z of zones) {
-      if (z.properties.conflict_status === 'CONFLICT_DETECTED') {
-        items.push({
-          id: `zone-conflict-${z.id}`,
-          tone: 'critical',
-          icon: 'mapPin',
-          title: z.properties.name,
-          detail: 'Work zone has an active reservation conflict marker',
-          actionLabel: 'Inspect zones',
-          to: `/projects/${projectId}/work-zones`,
-        })
-      }
-    }
+    const returnState = { returnTo: currentReturnTo, returnLabel: 'Back to Project Overview' }
 
     if (ruleSummary && ruleSummary.totalUnconfigured > 0) {
       items.push({
@@ -265,13 +242,93 @@ export function ProjectAdministratorWorkspace({
         detail: `${ruleSummary.crossUnconfigured} cross-activity and ${ruleSummary.selfUnconfigured} same-activity ${
           ruleSummary.totalUnconfigured === 1 ? 'pair lacks' : 'pairs lack'
         } a rule. Overlapping schedules for unconfigured pairs are automatically blocked until configured.`,
-        actionLabel: 'Configure rules',
+        actionLabel: 'Configure Activity Rules',
         to: `/projects/${projectId}/activities`,
+        ownership: { kind: 'action', label: 'Needs your action', icon: 'alertTriangle' },
       })
     }
 
+    for (const z of zones) {
+      if (z.properties.conflict_status === 'CONFLICT_DETECTED') {
+        items.push({
+          id: `zone-conflict-${z.id}`,
+          tone: 'critical',
+          icon: 'mapPin',
+          title: z.properties.name,
+          detail: 'Work zone has an active reservation conflict marker requiring coordination review.',
+          actionLabel: 'Focus Zone Conflict',
+          to: `/projects/${projectId}/coordination?tab=reservations&zoneId=${encodeURIComponent(z.id)}`,
+          ownership: { kind: 'action', label: 'Needs your action', icon: 'alertTriangle' },
+        })
+      }
+    }
+
+    for (const wp of workPackages) {
+      const overdue = isWorkPackageOverdue(wp)
+      if (wp.status === 'BLOCKED') {
+        items.push({
+          id: `blocked-${wp.id}`,
+          tone: 'warning',
+          icon: 'lock',
+          title: wp.title,
+          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Waiting on mandatory prerequisite`,
+          actionLabel: 'Resolve Dependency',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=planning`,
+          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
+          ownership: { kind: 'blocked', label: 'Blocked by prerequisite', icon: 'lock' },
+          overdue,
+          returnState,
+        })
+      } else if (wp.status === 'REWORK_REQUIRED') {
+        items.push({
+          id: `rework-${wp.id}`,
+          tone: 'critical',
+          icon: 'alertTriangle',
+          title: wp.title,
+          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Returned for rework by Quality Inspector`,
+          actionLabel: 'Open Rework Package',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=overview`,
+          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
+          ownership: { kind: 'waiting', label: 'Waiting for contractor rework', icon: 'clock' },
+          overdue,
+          returnState,
+        })
+      } else if (wp.status === 'REQUESTED') {
+        items.push({
+          id: `requested-${wp.id}`,
+          tone: 'warning',
+          icon: 'clock',
+          title: wp.title,
+          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Unreserved request (${formatAppDateTime(wp.planned_start_at)})`,
+          actionLabel: 'Review Schedule Request',
+          to: `/projects/${projectId}/coordination?tab=packages&status=REQUESTED&zoneId=${encodeURIComponent(wp.work_zone_id)}`,
+          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
+          ownership: { kind: 'waiting', label: 'Waiting for supervisor reservation', icon: 'clock' },
+          overdue,
+          returnState,
+        })
+      } else if (overdue) {
+        items.push({
+          id: `overdue-${wp.id}`,
+          tone: 'warning',
+          icon: 'clock',
+          title: wp.title,
+          detail: `${wp.contractor_name} · ${wp.work_zone_name} · Planned end ${formatAppDateTime(wp.planned_end_at)}`,
+          actionLabel: wp.status === 'UNDER_INSPECTION' ? 'Check Inspection Status' : 'Open Overdue Package',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=${wp.status === 'UNDER_INSPECTION' ? 'inspection' : 'overview'}`,
+          statusBadge: <WorkPackageStatusBadge status={wp.status} />,
+          ownership:
+            wp.status === 'UNDER_INSPECTION'
+              ? { kind: 'waiting', label: 'Waiting for Quality Inspector', icon: 'clock' }
+              : { kind: 'action', label: 'Overdue · Review progress', icon: 'alertTriangle' },
+          overdue: true,
+          returnState,
+        })
+      }
+    }
+
     return items
-  }, [workPackages, zones, ruleSummary, projectId])
+  }, [workPackages, zones, ruleSummary, projectId, currentReturnTo])
 
   const metricsReady = !workPackagesQuery.isPending && !workPackagesQuery.isError
   const coordinationPath = `/projects/${projectId}/coordination`
@@ -284,7 +341,7 @@ export function ProjectAdministratorWorkspace({
           tone: 'info',
           icon: 'layers',
           helper: `${metrics.activeFieldWork} in active field work`,
-          onClick: () => void navigate(coordinationPath),
+          to: `${coordinationPath}?tab=packages`,
         },
         {
           id: 'pa-blocked',
@@ -293,7 +350,7 @@ export function ProjectAdministratorWorkspace({
           tone: metrics.blocked > 0 ? 'warning' : 'neutral',
           icon: 'alertTriangle',
           helper: metrics.blocked > 0 ? 'Waiting on prerequisite or slot' : 'No blocked work',
-          onClick: () => void navigate(coordinationPath),
+          to: `${coordinationPath}?tab=packages&status=BLOCKED`,
         },
         {
           id: 'pa-inspect',
@@ -302,7 +359,7 @@ export function ProjectAdministratorWorkspace({
           tone: metrics.awaitingInspection > 0 ? 'info' : 'neutral',
           icon: 'eye',
           helper: 'Submitted for Quality Inspector review',
-          onClick: () => void navigate(coordinationPath),
+          to: `${coordinationPath}?tab=packages&status=UNDER_INSPECTION`,
         },
         {
           id: 'pa-rework',
@@ -311,7 +368,7 @@ export function ProjectAdministratorWorkspace({
           tone: metrics.reworkRequired > 0 ? 'critical' : 'neutral',
           icon: 'alertTriangle',
           helper: metrics.reworkRequired > 0 ? 'Returned for rework' : 'No active rework',
-          onClick: () => void navigate(coordinationPath),
+          to: `${coordinationPath}?tab=packages&status=REWORK_REQUIRED`,
         },
       ]
     : []
@@ -387,9 +444,23 @@ export function ProjectAdministratorWorkspace({
         onSelectProjectContext={onSelectProjectContext}
         isPlatformAdmin={isPlatformAdmin}
         primaryAction={headerPrimaryAction}
+        lastUpdatedAt={Math.max(workPackagesQuery.dataUpdatedAt, zonesQuery.dataUpdatedAt)}
+        isRefreshing={
+          workPackagesQuery.isFetching ||
+          zonesQuery.isFetching ||
+          activitiesQuery.isFetching ||
+          compatibilityQuery.isFetching
+        }
+        onRefresh={() => {
+          void projectDetailQuery.refetch()
+          void workPackagesQuery.refetch()
+          void zonesQuery.refetch()
+          void activitiesQuery.refetch()
+          void compatibilityQuery.refetch()
+        }}
       />
 
-      {setupSteps.length > 0 && (shouldHighlightGuidedSetup || completedSetupSteps < setupSteps.length) && (
+      {setupSteps.length > 0 && shouldHighlightGuidedSetup && (
         <section
           aria-labelledby="pa-setup-guide-heading"
           className="rounded-record border border-survey-blue-700/40 bg-drafting-0 p-5"
@@ -400,9 +471,7 @@ export function ProjectAdministratorWorkspace({
                 Project Setup Guide · {completedSetupSteps} of {setupSteps.length} complete
               </p>
               <h2 id="pa-setup-guide-heading" className="mt-0.5 text-[17px] font-semibold text-graphite-900">
-                {workPackages.length === 0
-                  ? 'Prepare this project before scheduling work'
-                  : 'Complete remaining project configuration'}
+                Prepare this project before scheduling work
               </h2>
               <p className="mt-0.5 text-[13px] text-graphite-700">
                 Follow the operational sequence below: register contractors first, assign team
@@ -438,10 +507,10 @@ export function ProjectAdministratorWorkspace({
                       <Badge
                         className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${
                           step.done
-                            ? 'border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700'
+                            ? 'border-line-300 bg-survey-50 text-graphite-700'
                             : isNext
                               ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                              : 'border-line-300 bg-survey-50 text-graphite-700'
+                              : 'border-line-300 bg-paper-100 text-graphite-700'
                         }`}
                       >
                         {step.done ? 'Complete' : isNext ? 'Recommended next' : 'Pending'}
@@ -544,6 +613,42 @@ export function ProjectAdministratorWorkspace({
                 style={{ width: `${metrics.completionPct}%` }}
               />
             </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-200 pt-2.5 text-[12.5px] text-graphite-700">
+              {projectDetailQuery.data && (
+                <span>
+                  Active contractors:{' '}
+                  <strong className="font-semibold text-graphite-900">
+                    {projectDetailQuery.data.active_contractor_count}
+                  </strong>
+                </span>
+              )}
+              {zonesQuery.data && (
+                <Link
+                  to={`/projects/${projectId}/work-zones`}
+                  className="hover:text-survey-blue-700 hover:underline"
+                >
+                  Zones:{' '}
+                  <strong className="font-semibold text-graphite-900">
+                    {zoneReadiness.active} active
+                  </strong>
+                  {zoneReadiness.draft > 0 ? ` · ${zoneReadiness.draft} draft` : ''}
+                  {zoneReadiness.suspended > 0 ? ` · ${zoneReadiness.suspended} suspended` : ''}
+                  {zoneReadiness.conflicts > 0 ? (
+                    <span className="font-semibold text-hazard-crimson-700">
+                      {' '}· {zoneReadiness.conflicts} conflict{zoneReadiness.conflicts === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
+                </Link>
+              )}
+              {overduePackages.length > 0 && (
+                <Link
+                  to={`${coordinationPath}?tab=packages&due=overdue`}
+                  className="font-semibold text-hazard-crimson-700 hover:underline"
+                >
+                  Past planned end: {overduePackages.length}
+                </Link>
+              )}
+            </div>
           </section>
         </>
       )}
@@ -552,15 +657,15 @@ export function ProjectAdministratorWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="pa-attention-heading" className="text-[17px] font-semibold text-graphite-900">
-              Project Attention
+              Needs Your Attention
             </h2>
             <p className="text-[13px] text-graphite-700">
-              Blocked packages, inspection rework, zone conflicts, and unconfigured activity rules.
+              Project-level exceptions grouped by responsibility — unconfigured rules, zone conflicts, blocked prerequisites, overdue work, and open requests.
             </p>
           </div>
           {zonesQuery.data && (
             <p className="text-[12.5px] font-medium text-graphite-700">
-              Total open work packages: {metrics.totalOpen} · Zones: {zones.length}
+              Open packages: {metrics.totalOpen} · Zones: {zones.length}
             </p>
           )}
         </div>
@@ -571,8 +676,8 @@ export function ProjectAdministratorWorkspace({
               No active project exceptions
             </p>
             <p className="mt-1 text-[13px] text-graphite-700">
-              No packages are currently blocked or in rework, and all active activity compatibility
-              pairs are configured.
+              No packages are currently blocked, overdue, or in rework, and all active activity
+              compatibility pairs are configured.
             </p>
           </div>
         )}
@@ -595,12 +700,15 @@ export function ProjectAdministratorWorkspace({
                     />
                     <span className="text-[14.5px] font-semibold text-graphite-900">{ex.title}</span>
                     {ex.statusBadge}
+                    {ex.ownership && <AttentionOwnershipBadge ownership={ex.ownership} />}
+                    {ex.overdue && <DueIndicatorBadge overdue />}
                   </div>
                   <p className="text-[13px] text-graphite-700">{ex.detail}</p>
                 </div>
 
                 <Link
                   to={ex.to}
+                  state={ex.returnState}
                   className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto sm:shrink-0"
                 >
                   {ex.actionLabel}
@@ -610,6 +718,56 @@ export function ProjectAdministratorWorkspace({
           </ul>
         )}
       </section>
+
+      {setupSteps.length > 0 && !shouldHighlightGuidedSetup && completedSetupSteps < setupSteps.length && (
+        <details className="rounded-record border border-line-200 bg-drafting-0 px-4 py-3 sm:px-5">
+          <summary className="cursor-pointer text-[14px] font-semibold text-graphite-900 hover:text-survey-blue-700">
+            Project Setup Guide · {completedSetupSteps} of {setupSteps.length} complete
+          </summary>
+          <ol className="mt-3 divide-y divide-line-200 border-t border-line-200 pt-2">
+            {setupSteps.map((step) => {
+              const isNext = nextSetupStep?.id === step.id
+              return (
+                <li
+                  key={step.id}
+                  className="flex flex-col justify-between gap-2.5 py-2.5 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums-mono text-[12px] font-semibold text-graphite-600">
+                        Step {step.step}
+                      </span>
+                      <span className="text-[14px] font-semibold text-graphite-900">
+                        {step.label}
+                      </span>
+                      <Badge
+                        className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${
+                          step.done
+                            ? 'border-line-300 bg-survey-50 text-graphite-700'
+                            : isNext
+                              ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+                              : 'border-line-300 bg-paper-100 text-graphite-700'
+                        }`}
+                      >
+                        {step.done ? 'Complete' : isNext ? 'Recommended next' : 'Pending'}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-[12.5px] text-graphite-700">{step.detail}</p>
+                  </div>
+                  <Link
+                    to={step.to}
+                    className={`ui-button ui-button--compact shrink-0 ${
+                      isNext ? 'ui-button--primary' : 'ui-button--secondary'
+                    }`}
+                  >
+                    {step.ctaLabel}
+                  </Link>
+                </li>
+              )
+            })}
+          </ol>
+        </details>
+      )}
 
       <nav aria-label="Project shortcuts" className="space-y-3">
         <h2 className="text-[17px] font-semibold text-graphite-900">Project Administration</h2>

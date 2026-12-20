@@ -38,6 +38,7 @@ from app.ai.providers.base import (
     ProviderUsageMetadata,
     VisionInspectionRequest,
     VisionInspectionResult,
+    extract_structured_finding_details,
 )
 from app.ai.providers.errors import (
     VisionAuthenticationError,
@@ -68,7 +69,7 @@ _CLEF_REQUEST_MODELS: dict[str, str] = {
     "@cf/cloudflare/clef": "clef",
     "@cf/cloudflare/clef-omni": "clef-omni",
 }
-CLEF_PROMPT_VERSION = "clef-prompt-v2"
+CLEF_PROMPT_VERSION = "clef-prompt-v3"
 DEFAULT_CLOUDFLARE_API_BASE_URL = "https://api.cloudflare.com/client/v4"
 
 # Clef-flash documented limits
@@ -98,16 +99,18 @@ _ALLOWED_VISUAL_OUTCOMES: frozenset[VisualAssessmentOutcome] = frozenset(
 
 _OUTCOME_CRITERIA_DESCRIPTIONS: dict[VisualAssessmentOutcome, str] = {
     VisualAssessmentOutcome.VISIBLY_SATISFIED: (
-        "The required visual condition is sufficiently observable in the photo(s) and appears "
-        "visibly satisfied without apparent defects."
+        "The required visual condition is clearly observable in the photo(s) and appears "
+        "visibly satisfied without apparent defects. Do not rely on non-visual assumptions."
     ),
     VisualAssessmentOutcome.VISIBLE_ISSUE: (
         "A specific, identifiable visible condition in the photo(s) conflicts with the criterion "
-        "(defect, missing required visible element, unfinished stage, or clear hazard)."
+        "(defect, missing required visible element, unfinished stage, or clear hazard). Never "
+        "select this when the relevant area is ambiguous, occluded, or out of frame."
     ),
     VisualAssessmentOutcome.INCONCLUSIVE: (
         "Relevant visual information for the criterion is visible in the photo(s), but visual "
-        "ambiguity prevents reliably determining whether the criterion is satisfied."
+        "ambiguity (angle, lighting, distance, or partial view) prevents reliably determining "
+        "whether the criterion is satisfied. Prefer this over inventing a defect."
     ),
     VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE: (
         "Required visual detail is missing, obstructed, backfilled/concealed, poorly framed, "
@@ -441,7 +444,10 @@ class CloudflareClefProvider:
                         f"Based strictly on visible evidence in the image(s), does the work "
                         f"visibly satisfy '{criterion.name}' ({criterion.criterion_id})? "
                         f"{criterion.description}{guidance_suffix} "
-                        "Evaluate visible appearance only; do not assume hidden or measured facts."
+                        "Focus only on what is visibly observable and relevant to this criterion. "
+                        "Do not claim measured compaction, material strength, thickness, depth, "
+                        "or non-visual engineering compliance. Do not invent defects when visual "
+                        "evidence is unclear."
                     ),
                 }
                 question_map[qid] = (criterion, "noul")
@@ -460,8 +466,13 @@ class CloudflareClefProvider:
                     f"Assess visual criterion '{criterion.name}' ({criterion.criterion_id}) "
                     f"from visible photographic evidence only: {criterion.description}"
                     f"{guidance_suffix} "
-                    "Evaluate visible appearance only; do not assume hidden dimensions, depth, "
-                    "material strength, compaction, or engineering compliance."
+                    "Evaluate strictly what is visibly observable, where it appears in frame, "
+                    "and why it matters to this visual criterion. Distinguish visible evidence "
+                    "from engineering properties photographs cannot establish: never claim "
+                    "measured compaction, material strength, layer thickness, exact depth, mix "
+                    "grade, or engineering compliance. If the visual evidence is ambiguous or "
+                    "unreliable, choose INCONCLUSIVE; if occluded, backfilled, blurry, or out "
+                    "of frame, choose INSUFFICIENT_EVIDENCE rather than inventing a defect."
                 ),
                 "criteria": {
                     outcome.value: _OUTCOME_CRITERIA_DESCRIPTIONS[outcome]
@@ -478,8 +489,12 @@ class CloudflareClefProvider:
             "policy_version": request.policy_version,
             "image_count": len(request.images),
             "inspection_scope_note": (
-                "Advisory photographic screening only. Assess visible elements in the supplied "
-                "images. Do not certify engineering compliance or infer non-visual properties."
+                "Advisory photographic screening only. Assess ONLY what is visibly observable "
+                "in the supplied images. Clearly distinguish visible evidence from engineering "
+                "properties photographs cannot establish (compaction density, material strength, "
+                "layer thickness, exact depth, mix grade, or electrical continuity). Do not "
+                "invent defects when visual evidence is ambiguous or missing. This decision "
+                "classifier outputs categorical probabilities only (zero output tokens)."
             ),
         }
         if request.activity_name:
@@ -799,13 +814,15 @@ class CloudflareClefProvider:
                 )
             probabilities_mapped = parsed_probs
 
+        details = extract_structured_finding_details(answer, provider_id=self.provider_id)
         try:
             return CriterionFinding(
                 criterion_id=criterion_req.criterion_id,
+                criterion_name=criterion_req.name if any(details.values()) else None,
                 outcome=outcome,
                 confidence=confidence,
                 outcome_probabilities=probabilities_mapped,
-                explanation=None,
+                **details,
             )
         except ValueError as exc:
             raise VisionInvalidResponseError(
@@ -870,12 +887,14 @@ class CloudflareClefProvider:
                     status_code=status_code,
                 )
 
+        details = extract_structured_finding_details(answer, provider_id=self.provider_id)
         return CriterionFinding(
             criterion_id=criterion_req.criterion_id,
+            criterion_name=criterion_req.name if any(details.values()) else None,
             outcome=outcome,
             confidence=confidence,
             outcome_probabilities=outcome_probabilities,
-            explanation=None,
+            **details,
         )
 
     def _parse_usage(

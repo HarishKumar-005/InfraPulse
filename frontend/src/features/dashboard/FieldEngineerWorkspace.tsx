@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '../../components/ui/Icon'
 import { Alert, Button } from '../../components/ui/Primitives'
 import { SearchField } from '../../components/ui/SearchField'
@@ -12,17 +12,33 @@ import type { WorkPackageStatus } from '../../types/domain'
 import type { ProjectSummary } from '../../types/project'
 import type { WorkPackageRead } from '../../types/workPackage'
 import { formatAppDateTime } from '../coordination/statusHelpers'
-import type { ResolvedWorkspaceState } from './workspaceContext'
 import {
+  type ResolvedWorkspaceState,
+  getAttentionOwnership,
+  isScheduledToday,
+  isWorkPackageOverdue,
+} from './workspaceContext'
+import {
+  AttentionOwnershipBadge,
   type AttentionSummaryItem,
   AttentionSummaryStrip,
+  DueIndicatorBadge,
   WorkPackageStatusBadge,
   WorkspaceHeader,
   WorkZonePreviewDialog,
   type ZonePreviewTarget,
 } from './WorkspaceShell'
 
-type TaskFilter = 'ALL' | 'NEEDS_ACTION' | 'IN_PROGRESS' | 'READY' | 'BLOCKED'
+type TaskFilter =
+  | 'ALL'
+  | 'NEEDS_ACTION'
+  | 'REWORK_REQUIRED'
+  | 'EVIDENCE_PENDING'
+  | 'TODAY'
+  | 'OVERDUE'
+  | 'IN_PROGRESS'
+  | 'READY'
+  | 'BLOCKED'
 
 interface EnrichedEngineerTask {
   wp: WorkPackageRead
@@ -54,6 +70,11 @@ export function FieldEngineerWorkspace({
 }) {
   const queryClient = useQueryClient()
   const { pushToast } = useToast()
+  const location = useLocation()
+  const returnState = useMemo(
+    () => ({ returnTo: `${location.pathname}${location.search}`, returnLabel: 'Back to My Tasks' }),
+    [location.pathname, location.search],
+  )
 
   const [filter, setFilter] = useState<TaskFilter>('ALL')
   const [searchTerm, setSearchTerm] = useState('')
@@ -135,12 +156,24 @@ export function FieldEngineerWorkspace({
     let inProgress = 0
     let ready = 0
     let blocked = 0
+    let today = 0
+    let overdue = 0
     for (const { wp } of tasks) {
       if (wp.status === 'REWORK_REQUIRED') rework += 1
       else if (wp.status === 'EVIDENCE_PENDING') evidenceNeeded += 1
       else if (wp.status === 'IN_PROGRESS') inProgress += 1
       else if (wp.status === 'READY_TO_START') ready += 1
       else if (wp.status === 'BLOCKED') blocked += 1
+      if (
+        wp.status !== 'ACCEPTED' &&
+        wp.status !== 'CANCELLED' &&
+        isScheduledToday(wp.planned_start_at, wp.planned_end_at)
+      ) {
+        today += 1
+      }
+      if (isWorkPackageOverdue(wp)) {
+        overdue += 1
+      }
     }
     return {
       rework,
@@ -149,6 +182,8 @@ export function FieldEngineerWorkspace({
       inProgress,
       ready,
       blocked,
+      today,
+      overdue,
     }
   }, [tasks])
 
@@ -157,6 +192,20 @@ export function FieldEngineerWorkspace({
     return tasks.filter(({ wp, project }) => {
       if (filter === 'NEEDS_ACTION') {
         if (wp.status !== 'REWORK_REQUIRED' && wp.status !== 'EVIDENCE_PENDING') return false
+      } else if (filter === 'REWORK_REQUIRED') {
+        if (wp.status !== 'REWORK_REQUIRED') return false
+      } else if (filter === 'EVIDENCE_PENDING') {
+        if (wp.status !== 'EVIDENCE_PENDING') return false
+      } else if (filter === 'TODAY') {
+        if (
+          wp.status === 'ACCEPTED' ||
+          wp.status === 'CANCELLED' ||
+          !isScheduledToday(wp.planned_start_at, wp.planned_end_at)
+        ) {
+          return false
+        }
+      } else if (filter === 'OVERDUE') {
+        if (!isWorkPackageOverdue(wp)) return false
       } else if (filter === 'IN_PROGRESS') {
         if (wp.status !== 'IN_PROGRESS') return false
       } else if (filter === 'READY') {
@@ -229,8 +278,8 @@ export function FieldEngineerWorkspace({
             tone: 'critical' as const,
             icon: 'alertTriangle' as const,
             helper: 'Returned from inspection',
-            active: filter === 'NEEDS_ACTION',
-            onClick: () => setFilter((f) => (f === 'NEEDS_ACTION' ? 'ALL' : 'NEEDS_ACTION')),
+            active: filter === 'REWORK_REQUIRED',
+            onClick: () => setFilter((f) => (f === 'REWORK_REQUIRED' ? 'ALL' : 'REWORK_REQUIRED')),
           },
         ]
       : []),
@@ -241,8 +290,8 @@ export function FieldEngineerWorkspace({
       tone: counts.evidenceNeeded > 0 ? 'warning' : 'neutral',
       icon: 'clock',
       helper: counts.evidenceNeeded > 0 ? 'Ready for photo submission' : 'No pending uploads',
-      active: filter === 'NEEDS_ACTION',
-      onClick: () => setFilter((f) => (f === 'NEEDS_ACTION' ? 'ALL' : 'NEEDS_ACTION')),
+      active: filter === 'EVIDENCE_PENDING',
+      onClick: () => setFilter((f) => (f === 'EVIDENCE_PENDING' ? 'ALL' : 'EVIDENCE_PENDING')),
     },
     {
       id: 'in-progress',
@@ -266,6 +315,12 @@ export function FieldEngineerWorkspace({
     },
   ]
 
+  const lastUpdatedAt = packageQueries.reduce(
+    (max, q) => (q.dataUpdatedAt > max ? q.dataUpdatedAt : max),
+    0,
+  )
+  const isRefreshing = packageQueries.some((q) => q.isFetching)
+
   const isMultiProject = workspaceState.scopeMode === 'ALL_SAME_ROLE'
   const showSingleProjectHubLink =
     workspaceState.scopeMode === 'SINGLE_PROJECT' && workspaceState.activeProject
@@ -276,6 +331,11 @@ export function FieldEngineerWorkspace({
         workspaceState={workspaceState}
         onSelectProjectContext={onSelectProjectContext}
         isPlatformAdmin={isPlatformAdmin}
+        lastUpdatedAt={lastUpdatedAt}
+        isRefreshing={isRefreshing}
+        onRefresh={() => {
+          packageQueries.forEach((q) => void q.refetch())
+        }}
         primaryAction={
           showSingleProjectHubLink ? (
             <Link
@@ -371,6 +431,12 @@ export function FieldEngineerWorkspace({
             [
               { id: 'ALL', label: `All (${tasks.length})` },
               { id: 'NEEDS_ACTION', label: `Needs action (${counts.needsAction})` },
+              ...(counts.today > 0
+                ? [{ id: 'TODAY' as const, label: `Scheduled today (${counts.today})` }]
+                : []),
+              ...(counts.overdue > 0
+                ? [{ id: 'OVERDUE' as const, label: `Past planned end (${counts.overdue})` }]
+                : []),
               { id: 'IN_PROGRESS', label: `In progress (${counts.inProgress})` },
               { id: 'READY', label: `Ready to start (${counts.ready})` },
               ...(counts.blocked > 0
@@ -441,7 +507,7 @@ export function FieldEngineerWorkspace({
                   className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to={`/projects/${project.id}/work-packages/${wp.id}${
                           wp.status === 'EVIDENCE_PENDING' || wp.status === 'REWORK_REQUIRED'
@@ -450,12 +516,21 @@ export function FieldEngineerWorkspace({
                               ? '?tab=planning'
                               : ''
                         }`}
-                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        state={returnState}
                         className="text-[15px] font-semibold text-graphite-900 hover:text-survey-blue-700 hover:underline"
                       >
                         {wp.title}
                       </Link>
                       <WorkPackageStatusBadge status={wp.status} />
+                      <AttentionOwnershipBadge ownership={getAttentionOwnership(wp, 'FIELD_ENGINEER')} />
+                      <DueIndicatorBadge
+                        overdue={isWorkPackageOverdue(wp)}
+                        today={
+                          wp.status !== 'ACCEPTED' &&
+                          wp.status !== 'CANCELLED' &&
+                          isScheduledToday(wp.planned_start_at, wp.planned_end_at)
+                        }
+                      />
                     </div>
 
                     <p className="text-[13px] text-graphite-700">
@@ -505,7 +580,7 @@ export function FieldEngineerWorkspace({
                     {wp.status === 'REWORK_REQUIRED' && (
                       <Link
                         to={`/projects/${project.id}/work-packages/${wp.id}?tab=evidence`}
-                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        state={returnState}
                         className="ui-button ui-button--danger min-h-12 w-full sm:min-h-11 sm:w-auto"
                       >
                         Review Corrections
@@ -515,7 +590,7 @@ export function FieldEngineerWorkspace({
                     {wp.status === 'EVIDENCE_PENDING' && (
                       <Link
                         to={`/projects/${project.id}/work-packages/${wp.id}?tab=evidence`}
-                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        state={returnState}
                         className="ui-button ui-button--primary min-h-12 w-full sm:min-h-11 sm:w-auto"
                       >
                         Upload Evidence
@@ -542,7 +617,7 @@ export function FieldEngineerWorkspace({
                           </Button>
                           <Link
                             to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
-                            state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                            state={returnState}
                             className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                           >
                             Open
@@ -551,7 +626,7 @@ export function FieldEngineerWorkspace({
                       ) : (
                         <Link
                           to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
-                          state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                          state={returnState}
                           className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                         >
                           Open
@@ -578,7 +653,7 @@ export function FieldEngineerWorkspace({
                           </Button>
                           <Link
                             to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
-                            state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                            state={returnState}
                             className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                           >
                             Open
@@ -587,7 +662,7 @@ export function FieldEngineerWorkspace({
                       ) : (
                         <Link
                           to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
-                          state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                          state={returnState}
                           className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                         >
                           Open
@@ -597,7 +672,7 @@ export function FieldEngineerWorkspace({
                     {wp.status === 'BLOCKED' && (
                       <Link
                         to={`/projects/${project.id}/work-packages/${wp.id}?tab=planning`}
-                        state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                        state={returnState}
                         className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                       >
                         View Blocker
@@ -613,7 +688,7 @@ export function FieldEngineerWorkspace({
                           to={`/projects/${project.id}/work-packages/${wp.id}${
                             wp.status === 'ACCEPTED' ? '?tab=history' : '?tab=overview'
                           }`}
-                          state={{ returnTo: '/', returnLabel: 'Back to My Tasks' }}
+                          state={returnState}
                           className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                         >
                           Open

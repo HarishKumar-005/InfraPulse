@@ -1,302 +1,244 @@
-2
 # InfraPulse
 
-**Smart work-zone coordination and evidence-linked quality assurance for multi-contractor infrastructure projects.**
+**Smart work-zone coordination, geospatial conflict prevention, and evidence-linked quality assurance for multi-contractor infrastructure projects.**
 
-> **Project status:** Phase 3 / Week 3 / Day 18 complete (Day 15 CPU-only AI pothole screening deferred; Phase 4 / Week 4 upcoming).  
 > **Competition:** Virtusa Jatayu Season 6 — Use Case 2  
-> **Team:** Tech Igniters (Harish Kumar S P, Akshaya S, Pooja S, Haresh S)
-
-InfraPulse coordinates multiple contractors performing interdependent road-infrastructure works (`ROAD_CUTTING` → `UNDERGROUND_CABLE_INSTALLATION` → `ROAD_RESTORATION`) using geospatial work-zone boundaries, three-dimensional reservation conflict checks, task dependency enforcement, private photographic evidence storage, CPU-only AI pothole screening (advisory only), and authorised Quality Inspector acceptance.
-
-> **Current implementation scope:** Foundation (Phase 1), Coordination Engine & 3D Conflict/Dependency UI (Phase 2), and Execution, Private SeaweedFS Evidence Storage, Human Quality Inspection, Rework/Resubmission, and Append-Only Audit Trail & Inspection Timeline (Phase 3 Days 13–14 & 16–18) are implemented. Day 15 (YOLOX-S ONNX CPU screening) is currently deferred (`VISION_ENABLED=false`), and Phase 4 (full integration, benchmarks, UI polish, and release rehearsal) is pending.
+> **Team:** Tech Igniters (Harish Kumar S P, Akshaya S, Pooja S, Haresh S)  
+> **Branch:** `main` · **Database Schema Head:** `2d9ef637df79` (PostgreSQL 17.5 + PostGIS 3.5, 25 tables, 4 GiST spatial indexes)
 
 ---
 
-## 1. Approved Technology Stack
+## 1. The Problem
 
-| Layer | Technologies |
+Urban road-infrastructure corridors routinely involve multiple independent contractors performing interdependent activities such as road cutting, underground cable installation, and road restoration. Without a shared geospatial and temporal coordination layer:
+
+- Contractors overlap on the same road stretch during incompatible activities, causing rework, safety hazards, and traffic disruption.
+- Successor works start before prerequisite works are inspected and accepted.
+- Inspection photos are scattered across messaging apps without integrity verification, location provenance, or traceable human approval.
+- Project administrators lack a reliable, append-only audit trail tying work zones, reservations, evidence, and inspection decisions together.
+
+## 2. The InfraPulse Solution
+
+InfraPulse is a three-layer modular monolith that coordinates the complete lifecycle from project provisioning through accepted handover:
+
+1. **Project & Contractor Governance:** Installation-wide platform provisioning (`PLATFORM_ADMINISTRATOR`), project-scoped memberships, contractor associations, and onboarding invitations.
+2. **Geospatial Work Zones (Dual-Mode):** Supports both **Dynamic Zones** (`DRAFT` → `ACTIVE` → `SUSPENDED` / `ARCHIVED`) and boundary-immutable **Static Zones**, stored as validated SRID 4326 `MultiPolygon` geometries with PostGIS GiST indexes, spatial relationship analysis, and proximity/buffer analysis.
+3. **3D Conflict & Dependency Engine:** Checks (a) PostGIS `ST_Intersects` (boundary contact counts), (b) half-open UTC time-interval overlap, and (c) symmetric `activity_compatibility` rules (`INCOMPATIBLE` blocks; missing rules fail closed). Revalidates atomically under project-scoped `pg_advisory_xact_lock`. Mandatory predecessor edges keep successor packages blocked until every prerequisite is `ACCEPTED`.
+4. **Execution & Private Evidence Integrity:** Enforces server-side work-package transitions, mandatory configurable evidence checklists, JPEG/PNG image validation, private SeaweedFS S3 storage (`infrapulse-evidence`), SHA-256 checksums, capture-location provenance, and advisory PostGIS geofence evaluation.
+5. **Advisory AI Visual Screening & Explanations (Optional, Disabled by Default):** Dual-chain architecture combining Chain A decision classifiers (`@cf/cloudflare/clef-flash` / `gemini-decision-2`) with optional Chain B multimodal generative visual explanations (`gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.8-flash`), quota-aware failover, and strict failure isolation. AI is **strictly advisory** and never accepts or rejects work.
+6. **Human QA, Rework & Append-Only Audit Trail:** Only an authorised `QUALITY_INSPECTOR` records `ACCEPTED` or `REWORK_REQUIRED`. Rework opens a fresh evidence submission cycle while keeping prior submissions immutable. All key events append to a trigger-hardened insert-only `audit_events` log.
+
+---
+
+## 3. Roles & Responsibilities
+
+| Role | Scope | Key Responsibilities |
+|---|---|---|
+| `PLATFORM_ADMINISTRATOR` | Installation-wide (`user_platform_roles`) | Create and archive projects, assign/invite `PROJECT_ADMINISTRATOR` users, manage platform admins, inspect installation-wide audit events. |
+| `PROJECT_ADMINISTRATOR` | Project-scoped (`user_project_roles`) | Manage project metadata, zone mode (`DYNAMIC` ↔ `STATIC`), contractors, memberships, work zones, activity compatibility, evidence checklists, dependencies, engineer assignment, reservation cancellation, geofence re-evaluation, and project audit trail. |
+| `CONTRACTOR_SUPERVISOR` | Project + contractor-scoped | Submit work-package requests, preview/reserve non-conflicting slots, cancel own contractor's eligible reservations, assign/reassign `FIELD_ENGINEER` users within their contractor. |
+| `FIELD_ENGINEER` | Project + contractor + assigned work package | Start ready packages, mark work ready for evidence, upload mandatory photographs, submit complete checklists for inspection, reopen `REWORK_REQUIRED` packages for resubmission. |
+| `QUALITY_INSPECTOR` | Project-scoped | Inspect original private evidence, review optional advisory AI screening, re-evaluate geofences, view audit trail, and record binding `ACCEPTED` or `REWORK_REQUIRED` decisions. |
+
+Authorization is always enforced on the backend against PostgreSQL state — never by JWT role claims or frontend visibility alone.
+
+---
+
+## 4. Technology Stack (Verified)
+
+| Layer | Technologies & Verified Versions |
 |---|---|
-| Presentation | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query, Leaflet, React Leaflet, Leaflet-Geoman Free |
-| Business Services | Python 3.13, FastAPI, Pydantic v2, Pydantic Settings, SQLAlchemy 2, GeoAlchemy2, Psycopg 3, Alembic |
-| Persistence & Storage | PostgreSQL 17 + PostGIS 3.5, SeaweedFS S3 API (via Boto3) |
-| Computer Vision *(Phase 3)* | OpenCV, fine-tuned YOLOX-S pothole detector (ONNX), ONNX Runtime (`CPUExecutionProvider` only) |
-| Infrastructure & Quality | Docker Compose, Pytest, HTTPX, Ruff, Mypy, Vitest, React Testing Library |
+| **Presentation** (`frontend/`) | React `19.3.1`, TypeScript `~6.0.3`, Vite `8.4.0`, Tailwind CSS `4.3.5`, React Router DOM `7.18.7`, TanStack Query `5.108.4`, Leaflet `1.9.4`, React Leaflet `5.0.0`, `@geoman-io/leaflet-geoman-free` `2.20.8`, Vitest `5.1.2`, React Testing Library `16.3.3`, ESLint `10.15.0`, `axe-core` `4.14.1` |
+| **Business Services** (`backend/`) | Python `3.13` (`>=3.13,<3.14`; Docker: `python:3.13.18-slim`), FastAPI `0.165.1`, Pydantic `2.14.4`, Pydantic Settings `2.16.4`, SQLAlchemy `2.1.9`, GeoAlchemy2 `0.21.0`, Psycopg `3.3.9`, Alembic `1.20.1`, Boto3 `1.44.18`, Pillow `12.3.0`, PyJWT `2.15.1`, `pwdlib` `0.4.2` + `argon2-cffi` `25.1.0`, HTTPX `0.29.0`, `google-genai` `3.11.0`, Uvicorn `0.55.0` |
+| **Data & Storage** | PostgreSQL `17.5` + PostGIS `3.5` (`postgis/postgis:17-3.5`), SeaweedFS `4.56` (`chrislusf/seaweedfs:4.56`) single-node S3-compatible private bucket |
+| **Infrastructure & QA** | Docker Compose, Node.js `24.23.0-alpine` (Docker frontend image), Pytest `9.2.0`, Ruff `0.17.6`, Mypy `1.20.2` |
+
+> **Note on local ONNX vision:** The legacy `VISION_ENABLED` settings block (`yolox-s-pothole` / `CPUExecutionProvider`) remains disabled (`false`). Neither `onnxruntime` nor `opencv-python` is currently installed in `backend/requirements.txt`. Cloud AI inspection (`AI_INSPECTION_ENABLED`) and generative explanations (`AI_EXPLANATIONS_ENABLED`) also default to `false`.
 
 ---
 
-## 2. Repository Structure
+## 5. Architecture Overview
+
+```mermaid
+flowchart TB
+    subgraph Client["Presentation Layer (React 19 + Vite :5173)"]
+        UI["Role-Aware Dashboards & Coordination Hub"]
+        MAP["Leaflet + Geoman Work-Zone & Evidence Maps"]
+        INSP["Inspection Workspace & Advisory AI Panel"]
+    end
+
+    subgraph API["Business Services Layer (FastAPI :8000)"]
+        ROUTERS["/api/v1 Routers (16 modules, 76 paths / 92 ops)"]
+        AUTH["JWT + HttpOnly Refresh Cookie + PostgreSQL RBAC"]
+        SVC["Domain Services (Coordination, Locks, Evidence, QA, Audit)"]
+        AI["Optional Dual-Chain AI Orchestrator<br/>(Chain A: Classifiers · Chain B: Explanations)"]
+    end
+
+    subgraph Data["Data & Infrastructure Layer"]
+        PG[("PostgreSQL 17.5 + PostGIS 3.5<br/>25 tables · 4 GiST indexes · pg_advisory_xact_lock")]
+        S3[("SeaweedFS 4.56 S3 API (:8333)<br/>Private Bucket: infrapulse-evidence")]
+        EXT["Optional External AI APIs<br/>(Cloudflare Workers AI / Google Gemini)"]
+    end
+
+    UI & MAP & INSP -->|"Same-origin /api/v1 proxy"| ROUTERS
+    ROUTERS --> AUTH --> SVC
+    SVC --> PG
+    SVC --> S3
+    SVC -.->|"Disabled by default"| AI
+    AI -.->|"EXIF-stripped bytes only"| EXT
+```
+
+### High-Level Work-Package Workflow
+
+```mermaid
+flowchart LR
+    REQ["REQUESTED"] -->|"Non-conflicting 3D reservation"| RES["RESERVED / BLOCKED"]
+    RES -->|"All mandatory predecessors ACCEPTED"| RDY["READY_TO_START"]
+    RDY -->|"Assigned FE starts"| IP["IN_PROGRESS"]
+    IP -->|"Work complete"| EP["EVIDENCE_PENDING"]
+    EP -->|"Complete checklist + private photos"| UI["UNDER_INSPECTION"]
+    UI -->|"Optional advisory AI screening"| UI
+    UI -->|"QI: ACCEPTED"| ACC["ACCEPTED"]
+    UI -->|"QI: REWORK_REQUIRED"| RW["REWORK_REQUIRED"]
+    RW -->|"FE reopens fresh cycle"| EP
+    RES -.->|"Eligible cancel"| CAN["CANCELLED"]
+```
+
+---
+
+## 6. Repository Structure
 
 ```text
 InfraPulse/
-├── AGENTS.md                        # Global agent operating instructions
-├── DESIGN.md                        # Swiss topographic / instrument design system
-├── docs/
-│   ├── PRD.md                       # Product requirements & acceptance criteria
-│   └── ARCHITECTURE.md              # Technical boundaries, schema & API contracts
-├── .agents/
-│   ├── rules/                       # Domain, UI, vision/QA, and release audit rules
-│   ├── skills/                      # postgis-migration, verify-end-to-end, ui-browser-audit
-│   ├── agents/qa-verifier.md        # Read-only adversarial QA subagent
-│   └── hooks.json                   # PreToolUse guard & PostToolUse quick lint
-├── scripts/
-│   └── agent_hooks/                 # guard_policy.py, quick_lint.py
-├── frontend/
-│   └── src/
-│       ├── app/                     # App root, providers, router & smoke tests
-│       ├── components/{ui,layout,maps}/
-│       ├── features/                # Domain UI modules (Phases 1–3)
-│       ├── services/
-│       ├── hooks/
-│       ├── types/
-│       └── routes/
+├── AGENTS.md                        # Repository engineering & safety rules
+├── DESIGN.md                        # Visual design system
+├── docker-compose.yml               # Local 4-service POC topology (db, seaweedfs, backend, frontend)
+├── .env.example                     # Safe environment variable template (no real secrets)
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/{routers/,dependencies.py,error_handlers.py}
-│   │   ├── services/                # Business rules & transaction orchestration
-│   │   ├── repositories/            # Database persistence queries
-│   │   ├── models/                  # SQLAlchemy + GeoAlchemy2 ORM models
-│   │   ├── schemas/                 # Pydantic DTOs
-│   │   ├── vision/                  # ONNX CPU screening adapter (Phase 3)
-│   │   ├── storage/                 # Private SeaweedFS S3 adapter (Phase 3)
-│   │   ├── core/                    # Config, security, permissions, logging
-│   │   ├── db/                      # Engine, session, declarative Base
+│   │   ├── api/v1/routers/          # 16 FastAPI router modules mounted under /api/v1
+│   │   ├── ai/                      # Optional Chain A/B providers, quota routing, circuit breaker
+│   │   ├── core/                    # Config, security, RBAC permissions, logging, rate limiter, timezone
+│   │   ├── db/                      # Engine/session resolution & pg_advisory_xact_lock helpers
+│   │   ├── models/                  # 25 SQLAlchemy 2 + GeoAlchemy2 ORM tables
+│   │   ├── repositories/            # Persistence query layer
+│   │   ├── schemas/                 # Pydantic v2 DTOs (158 OpenAPI schemas)
+│   │   ├── services/                # Business workflows & transaction orchestration
+│   │   ├── storage/                 # Private SeaweedFS S3 client (Boto3)
+│   │   ├── cli.py                   # Controlled admin/demo/storage CLI (7 commands)
 │   │   └── main.py                  # FastAPI entry point (/health + /api/v1)
-│   ├── migrations/                  # Alembic environment & revisions
-│   ├── tests/                       # Pytest + HTTPX suite
+│   ├── migrations/                  # 19 Alembic revisions (base d0cbec7f6c49 -> head 2d9ef637df79)
+│   ├── scripts/                     # provision_db_roles.py, ai_01_11_dual_provider_evaluation.py
+│   ├── tests/                       # 35 Pytest + HTTPX test modules (isolated *_test DB)
 │   ├── alembic.ini
-│   ├── pyproject.toml
-│   ├── requirements.in / requirements.txt
-│   └── requirements-dev.in / requirements-dev.txt
-├── infrastructure/
-│   └── docker/                      # backend.Dockerfile, frontend.Dockerfile
-├── models/                          # Local ONNX model artefacts (git-ignored)
-├── .env.example
-├── .gitignore
-└── docker-compose.yml
+│   ├── pyproject.toml               # Pytest, Ruff, Mypy configuration
+│   ├── requirements.txt             # Pinned runtime deps (incl. google-genai==3.11.0)
+│   └── requirements-dev.txt         # Pinned dev deps (see Testing Guide note on google-genai)
+├── frontend/
+│   ├── src/
+│   │   ├── app/                     # App root, React Router routes, QueryClient
+│   │   ├── components/{layout,maps,ui}/
+│   │   ├── config/                  # Map & timezone configuration
+│   │   ├── features/                # Domain pages & panels (dashboard, coordination, zones, etc.)
+│   │   ├── hooks/
+│   │   ├── routes/                  # ProtectedRoute guard
+│   │   ├── services/                # Typed API clients (same-origin /api/v1)
+│   │   ├── types/
+│   │   └── utils/
+│   ├── package.json
+│   └── vite.config.ts               # Dev server + /api/v1 proxy
+├── infrastructure/docker/           # backend.Dockerfile, frontend.Dockerfile
+└── docs/
+    ├── PRD.md                       # Product requirements
+    ├── ARCHITECTURE.md              # Architecture & boundaries
+    ├── KNOWN-LIMITATIONS.md         # Honest operational & model limitations
+    ├── CODE-DOCUMENTATION-IMPLEMENTATION-REPORT.md
+    ├── api/API-REFERENCE.md         # Complete verified FastAPI endpoint reference
+    ├── database/DATABASE-GUIDE.md   # Schema, ERD, roles, PostGIS & migration guide
+    ├── development/
+    │   ├── LOCAL-SETUP.md           # Step-by-step developer setup & troubleshooting
+    │   └── ENVIRONMENT-CONFIGURATION.md
+    ├── testing/TESTING-GUIDE.md     # Backend, frontend & integration QA commands
+    ├── guides/INFRAPULSE-COMPLETE-USER-GUIDE-AND-DEMO-MANUAL.pdf
+    ├── ai/                          # AI-01 through AI-03 evaluation & implementation reports
+    ├── security/                    # Audit immutability hardening report
+    └── ux/                          # Role-based dashboard & P0–P3 UX reports
 ```
 
 ---
 
-## 3. Local Development Setup
+## 7. Quick Start (Docker Compose)
 
-### Prerequisites
-- **Windows 11** (or compatible Linux/macOS host)
-- **Python 3.13** (`py -3.13 --version`)
-- **Node.js 24+** and **npm**
-- **Docker Desktop** with Docker Compose v2+ (daemon running for Day 2+ infrastructure)
+**Prerequisites:** Git, Docker Desktop (with Compose v2), Python 3.13 (for running host-side role provisioning, Alembic migrations, CLI commands, and backend tests), and Node.js 24+ (for frontend checks/dev).
 
-### Environment File (`.env`)
-Copy `.env.example` to `.env` manually and replace placeholder passwords/secrets before starting services:
+From the repository root (PowerShell):
 
 ```powershell
+# 1. Create your local .env from the template and replace placeholder secrets
 Copy-Item .env.example .env
-```
 
-Never commit `.env`, private keys, or model credentials to Git.
-
-### Backend Setup (Python 3.13)
-
-```powershell
+# 2. Create the backend Python 3.13 virtual environment (once)
 py -3.13 -m venv backend/.venv
 backend/.venv/Scripts/python.exe -m pip install --upgrade pip
 backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
-```
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
 
-Run the backend API locally (from `backend/`):
-
-```powershell
-backend/.venv/Scripts/python.exe -m uvicorn app.main:app --app-dir backend --reload --port 8000
-```
-
-### Frontend Setup
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
----
-
-## 4. Docker Compose Topology
-
-`docker-compose.yml` orchestrates four services for the local POC:
-- `db`: `postgis/postgis:17-3.5` with persistent `postgres_data` volume.
-- `seaweedfs`: `chrislusf/seaweedfs:4.56` running single-node master/volume/filer/S3 gateway with authenticated identities generated at startup from environment variables and persistent `seaweedfs_data` volume (local POC topology, not production HA).
-- `backend`: FastAPI app built from `infrastructure/docker/backend.Dockerfile`.
-- `frontend`: Vite dev server built from `infrastructure/docker/frontend.Dockerfile`.
-
-Validate and start services (ensure Docker Desktop is running):
-
-```powershell
-docker compose --env-file .env.example config
-docker compose up -d --build
-docker compose ps
-```
-
-Stop services without deleting persistent volumes:
-
-```powershell
-docker compose down
-```
-
----
-
-## 5. Manual Run & End-to-End Testing Guide
-
-Use this checklist to start the full stack and manually verify every feature in the browser.
-
-### Step 1: Prepare `.env`, Python `.venv`, Start Services & Initialize DB / Storage
-
-> **Port tip:** Choose **one** runtime mode so ports `8000` and `5173` do not conflict:
-> - **Docker mode (recommended below):** runs `db`, `seaweedfs`, `backend`, and `frontend` in containers (`docker compose up -d --build`).
-> - **Host-dev mode:** run `docker compose up -d db seaweedfs` only, then start `uvicorn` and `npm run dev` from Section 3 on the host.
-
-From the repository root:
-
-```powershell
-# 0. First-time setup (skip if .env and backend/.venv already exist)
-# Copy-Item .env.example .env   # then replace placeholder secrets in .env
-# py -3.13 -m venv backend/.venv
-# backend/.venv/Scripts/python.exe -m pip install --upgrade pip
-# backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
-
-# 1. Start PostgreSQL/PostGIS and SeaweedFS first, then provision separated DB roles idempotently
+# 3. Start PostgreSQL/PostGIS and SeaweedFS, provision least-privilege DB roles, migrate
 docker compose up -d db seaweedfs
 $env:PYTHONPATH='backend'; backend/.venv/Scripts/python.exe backend/scripts/provision_db_roles.py
-
-# 2. Apply all Alembic database migrations (runs via MIGRATOR_DB_* and seeds reference data)
 backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini upgrade head
-backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini current
 
-# 3. Build & start Backend API and Frontend Vite server, then initialize private S3 storage
+# 4. Build and start the full stack, then initialize the private evidence bucket
 docker compose up -d --build
 docker compose ps
-Push-Location backend
-.\.venv\Scripts\python.exe -m app.cli init-storage
-Pop-Location
+Push-Location backend; .\.venv\Scripts\python.exe -m app.cli init-storage; Pop-Location
 ```
 
-### Step 2: Verify Service Endpoints
+Verify the running stack:
+- **Frontend:** `http://localhost:5173`
+- **Root / API Health:** `http://localhost:8000/health` and `http://localhost:8000/api/v1/health`
+- **Swagger UI (non-production):** `http://localhost:8000/api/v1/docs`
+- **ReDoc (non-production):** `http://localhost:8000/api/v1/redoc`
 
-Open or check the running endpoints:
-- **Frontend App:** `http://localhost:5173`
-- **Backend Liveness:** `http://localhost:8000/health` and `http://localhost:8000/api/v1/health` (returns `status: "ok"`, `vision_enabled: false`)
-- **Interactive API Docs (Swagger):** `http://localhost:8000/api/v1/docs`
-
-### Step 3: Provision Users & a Project via CLI
-
-InfraPulse has no open self-registration; accounts and project roles are provisioned via the controlled CLI from `backend/`.
-
-#### Option 1 — One-Command Development Demo Seeder (Recommended for Local Dev)
-
-The `seed-demo` command is strictly guarded (`APP_ENV=development` and `DEMO_SEED_ENABLED=true` required; refused in `staging`, `production`, or `test`) and idempotently provisions the 4 project-role users, 1 project, 2 contractors, compatibility rules, 2 `ACTIVE` work zones, 3 sample work packages, reservations, and 1 dependency without overwriting modified data. When `DEMO_PLATFORM_ADMIN_PASSWORD` is also configured (or via `seed-demo-platform-admin`), it idempotently provisions the dedicated 5th development demo `PLATFORM_ADMINISTRATOR` account without disturbing existing administrators or bypassing the one-time `bootstrap-platform-admin` lock.
-
-1. Set the demo configuration in your Git-ignored `.env` (using your own 12–128 character passwords):
-   ```ini
-   DEMO_SEED_ENABLED=true
-   DEMO_ADMIN_PASSWORD=<12-to-128-char-password>
-   DEMO_SUPERVISOR_PASSWORD=<12-to-128-char-password>
-   DEMO_ENGINEER_PASSWORD=<12-to-128-char-password>
-   DEMO_INSPECTOR_PASSWORD=<12-to-128-char-password>
-   DEMO_PLATFORM_ADMIN_PASSWORD=<12-to-128-char-password>
-   ```
-2. Preview changes first (makes zero database writes), then apply from the repository root:
-   ```powershell
-   # Preview without modifying the database
-   Push-Location backend; .\.venv\Scripts\python.exe -m app.cli seed-demo --dry-run; Pop-Location
-
-   # Provision (safe to rerun idempotently; reuses existing matching records without overwriting passwords)
-   Push-Location backend; .\.venv\Scripts\python.exe -m app.cli seed-demo; Pop-Location
-
-   # Or provision/verify only the dedicated demo PLATFORM_ADMINISTRATOR account (development-only)
-   Push-Location backend; .\.venv\Scripts\python.exe -m app.cli seed-demo-platform-admin; Pop-Location
-   ```
-3. Open `http://localhost:5173/login` in **separate browser tabs** (sessions are stored in React memory per tab) and sign in using the password you set in `.env`:
-   - `admin@infrapulse.example.com` → `PROJECT_ADMINISTRATOR`
-   - `supervisor@infrapulse.example.com` → `CONTRACTOR_SUPERVISOR` (`Alpha Civil Works`)
-   - `engineer@infrapulse.example.com` → `FIELD_ENGINEER` (`Alpha Civil Works`, assigned to the ready demo work packages)
-   - `inspector@infrapulse.example.com` → `QUALITY_INSPECTOR`
-   - `platformadmin@infrapulse.example.com` → `PLATFORM_ADMINISTRATOR` (installation-wide `/platform-admin`; local dev demo credential `123456789012345` when provisioned for local demo, disabled outside `APP_ENV=development` and `DEMO_SEED_ENABLED=true`)
-4. **Disable demo seeding** at any time (or before any non-dev run) by setting `DEMO_SEED_ENABLED=false` in `.env` (the default in `.env.example`).
-
-#### Option 2 — Manual CLI Provisioning
-
-```powershell
-cd backend
-
-# Create users interactively (repeat for Admin, Contractor Supervisor, Field Engineer, Quality Inspector)
-.\.venv\Scripts\python.exe -m app.cli create-user
-
-# Create a project and assign the initial PROJECT_ADMINISTRATOR
-.\.venv\Scripts\python.exe -m app.cli create-project --name "Metro Corridor Phase 1" --admin-email admin@example.com
-
-# Assign additional project roles (use the project UUID printed above; contractor-scoped roles need --contractor-id after creating contractors in the UI)
-.\.venv\Scripts\python.exe -m app.cli assign-project-role --project-id <PROJECT_UUID> --email inspector@example.com --role QUALITY_INSPECTOR
-.\.venv\Scripts\python.exe -m app.cli assign-project-role --project-id <PROJECT_UUID> --email supervisor@example.com --role CONTRACTOR_SUPERVISOR --contractor-id <CONTRACTOR_UUID>
-.\.venv\Scripts\python.exe -m app.cli assign-project-role --project-id <PROJECT_UUID> --email engineer@example.com --role FIELD_ENGINEER --contractor-id <CONTRACTOR_UUID>
-
-cd ..
-```
-
-### Step 4: Manual Browser Walkthrough (`http://localhost:5173`)
-
-1. **Login & RBAC (`/login`, `/profile`):**
-   - Sign in as `PROJECT_ADMINISTRATOR` and verify `/profile` shows your active session and project membership.
-2. **Contractors & Members (`/projects/:projectId/contractors`, `/projects/:projectId/members`):**
-   - Create one or more contractors, then assign `CONTRACTOR_SUPERVISOR` / `FIELD_ENGINEER` (with contractor) and `QUALITY_INSPECTOR` (without contractor) via CLI or the Members UI.
-3. **Geospatial Work Zones (`/projects/:projectId/work-zones`):**
-   - Draw a work-zone polygon on the Leaflet + Geoman map, save it (persisted as SRID 4326 `MultiPolygon`), and transition its status to `ACTIVE`.
-4. **Coordination, Conflicts & Dependencies (`/projects/:projectId/coordination`):**
-   - Create two work packages with overlapping zone + time + `INCOMPATIBLE` activities (`ROAD_CUTTING` vs `ROAD_RESTORATION`) and verify conflict detection blocks the conflicting reservation with an explanation.
-   - Add a mandatory dependency (`ROAD_CUTTING` -> `UNDERGROUND_CABLE_INSTALLATION`) and verify the successor remains blocked until the predecessor is `ACCEPTED`.
-5. **Execution & Evidence Upload (as `FIELD_ENGINEER`):**
-   - Sign in as the assigned `FIELD_ENGINEER`, transition the ready work package `READY_TO_START` -> `IN_PROGRESS` -> `EVIDENCE_PENDING`.
-   - Upload valid JPEG/PNG photos for all mandatory checklist items (stored privately in SeaweedFS with SHA-256 checksums) and submit for inspection (`UNDER_INSPECTION`).
-6. **Human Inspection & Rework Loop (as `QUALITY_INSPECTOR` -> `FIELD_ENGINEER` -> `QUALITY_INSPECTOR`):**
-   - Sign in as `QUALITY_INSPECTOR`, review the checklist/images, and record `REWORK_REQUIRED` with comments.
-   - Sign back in as `FIELD_ENGINEER`, reopen for rework (`REWORK_REQUIRED` -> `EVIDENCE_PENDING`), upload fresh evidence, and resubmit (`UNDER_INSPECTION`).
-   - Sign in as `QUALITY_INSPECTOR` and record `ACCEPTED`; verify any dependent successor work package automatically becomes `READY_TO_START`.
-7. **Audit Trail & Inspection Timeline (`/projects/:projectId/audit`):**
-   - As `PROJECT_ADMINISTRATOR` or `QUALITY_INSPECTOR`, open `/projects/:projectId/audit` and verify `AUDIT HISTORY — APPEND ONLY`, filters (`Work Package`, `Action`, `Actor`, `Submission ID`, IST `Asia/Kolkata` calendar date range converted to inclusive UTC bounds), and `Inspection Timeline (Read-Only)` inside the coordination inspection panel.
-   - Note: All database timestamps remain UTC and API payloads serialize explicit UTC (`Z` / `+00:00`), while UI displays and schedules convert to `Asia/Kolkata` (IST) and initial empty maps center on Chennai (`13.0827`, `80.2707`, zoom `12`).
-   - As `FIELD_ENGINEER` or `CONTRACTOR_SUPERVISOR`, navigate directly to `/projects/:projectId/audit` and confirm access is blocked with `403`.
-
-### Step 5: Stop Containers When Done
-
-```powershell
-# Stops containers while keeping postgres_data and seaweedfs_data volumes intact
-docker compose down
-```
+For user provisioning, demo seeding (`seed-demo`), Linux/macOS equivalents, and troubleshooting, see [LOCAL-SETUP.md](docs/development/LOCAL-SETUP.md).
 
 ---
 
-## 6. Automated Verification Commands
+## 8. Documentation Map
 
-**Backend (repository root):**
-```powershell
-backend/.venv/Scripts/python.exe -m pytest backend/tests -q
-backend/.venv/Scripts/python.exe -m ruff check backend
-backend/.venv/Scripts/python.exe -m mypy backend/app
-backend/.venv/Scripts/python.exe -m alembic -c backend/alembic.ini check
-```
-
-**Frontend (`frontend/`):**
-```powershell
-npm run typecheck
-npm run lint
-npm test -- --run
-npm run build
-```
+| Guide | Purpose |
+|---|---|
+| [LOCAL-SETUP.md](docs/development/LOCAL-SETUP.md) | Prerequisites, Docker vs. host-dev setup, CLI provisioning, troubleshooting |
+| [ENVIRONMENT-CONFIGURATION.md](docs/development/ENVIRONMENT-CONFIGURATION.md) | Complete reference of all backend, Docker, DB, storage, AI, SMTP, and Vite variables |
+| [API-REFERENCE.md](docs/api/API-REFERENCE.md) | Verified inventory of all 76 paths / 92 FastAPI operations, RBAC rules, error envelope |
+| [DATABASE-GUIDE.md](docs/database/DATABASE-GUIDE.md) | PostgreSQL/PostGIS schema (25 tables), Mermaid ERD, separated DB roles, 19-revision Alembic chain |
+| [TESTING-GUIDE.md](docs/testing/TESTING-GUIDE.md) | Backend, frontend, static analysis, migration, and integration verification commands |
+| [KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md) | AI, visual inspection, geofencing, evidence authenticity, DB/deployment, and testing caveats |
+| [CODE-DOCUMENTATION-IMPLEMENTATION-REPORT.md](docs/CODE-DOCUMENTATION-IMPLEMENTATION-REPORT.md) | Verification report, inconsistencies found, executed checks, and completion matrix |
+| [User Guide & Demo Manual (PDF)](docs/guides/INFRAPULSE-COMPLETE-USER-GUIDE-AND-DEMO-MANUAL.pdf) | Full 19-stage end-to-end operator walkthrough (not duplicated here) |
+| [PRD.md](docs/PRD.md) · [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [DESIGN.md](DESIGN.md) | Product requirements, architectural boundaries, and visual design system |
+| [AI-03 Report](docs/ai/AI-03-MULTIMODEL-QUOTA-AWARE-VISION-EXPLANATION-IMPLEMENTATION-REPORT.md) | Dual-chain AI routing, quota scoping, prompt v2 semantics, and live smoke-test notes |
+| [Audit Immutability Hardening](docs/security/AUDIT_IMMUTABILITY_HARDENING.md) | Database trigger & least-privilege hardening for `audit_events` |
 
 ---
 
-## 7. Four-Week Delivery Roadmap
+## 9. Security & AI Governance Highlights
 
-| Phase | Week | Status & Scope |
-|---|---|---|
-| **Phase 1** | **Week 1** | **Complete** — Foundation: repo/env setup, Docker Compose (PostGIS + SeaweedFS), DB schema/migrations, JWT/Argon2 auth, 4-role RBAC, project/contractor APIs, Leaflet + Geoman persisted work zones |
-| **Phase 2** | **Week 2** | **Complete** — Coordination engine: activity compatibility, work packages, 3D PostGIS/UTC/activity conflict checks, advisory locking, task dependencies & readiness |
-| **Phase 3** | **Week 3** | **Days 13–14 & 16–18 Complete; Day 15 Deferred** — Evidence & inspection: execution states, validated image upload to SeaweedFS, checklist completeness, human inspector decisions, rework loop, append-only audit trail & timeline *(CPU-only YOLOX-S ONNX screening deferred)* |
-| **Phase 4** | **Week 4** | **Pending** — Integration & release: end-to-end hardening, security audit, automated tests, responsive UI polish, demo fixtures, measured evaluation, documentation & rehearsal |
+- **Zero open self-registration:** Accounts are created via controlled CLI or single-use `PROJECT_ADMINISTRATOR` onboarding invitations.
+- **Separated database privileges:** Runtime FastAPI connects as `APP_DB_USER` (`NOSUPERUSER`, `NOINHERIT`, insert/select-only on `audit_events`). Alembic runs as `MIGRATOR_DB_USER` via `SET LOCAL ROLE infrapulse_owner`.
+- **Private evidence storage:** Photographs remain in private SeaweedFS (`infrapulse-evidence`) and are streamed only through RBAC-checked backend endpoints after SHA-256 verification.
+- **Secrets hygiene:** Never commit `.env`, API tokens, JWT secrets, or real credentials. Cloud AI keys are backend-only (never exposed in `VITE_*` browser bundles).
+- **Advisory AI only:** AI screening and generative explanations default to `false`, never alter `work_packages.status` or `human_decisions`, and frame generated narratives as tentative visual interpretations — not verified site facts or classifier reasoning.
+
+---
+
+## 10. Project Status & Known Limitations
+
+InfraPulse has completed its core multi-role platform, dual-mode GIS work-zone coordination, 3D conflict/dependency engine, private evidence storage & geofencing, human QA/rework lifecycle, append-only audit trail, role-based dashboards, and optional AI-03 dual-chain screening & explanation architecture.
+
+Key caveats (full list in [KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md)):
+- Local Docker Compose topology uses single-node SeaweedFS and Vite dev server (POC topology, not production HA).
+- AI circuit-breaker and local RPM/TPM/RPD usage budgets are process-local (independent per worker in multi-worker deployments).
+- AI provider confidence values are uncalibrated scores, not measured engineering accuracy.
+- `gemini-3.1-flash-lite` is retained only as a temporary fallback (scheduled shutdown **May 7, 2027**).
+- `VISION_ENABLED` (legacy local ONNX placeholder) remains disabled and unpopulated; cloud AI screening is controlled independently by `AI_INSPECTION_ENABLED` and `AI_EXPLANATIONS_ENABLED`.

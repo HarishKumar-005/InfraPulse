@@ -13,6 +13,7 @@ import type {
   WorkPackageRead,
 } from '../../types/workPackage'
 import type { WorkZoneFeature } from '../../types/workZone'
+import { isWorkPackageOverdue } from '../dashboard/workspaceContext'
 import { AssignEngineerDialog } from './AssignEngineerDialog'
 import { ReserveExistingSlotDialog } from './ReserveExistingSlotDialog'
 import {
@@ -68,6 +69,14 @@ export interface WorkPackagesAndReservationsPanelProps {
   onRetryReservations: () => void
   resStatusFilter: ReservationStatus | ''
   onResStatusFilterChange: (next: ReservationStatus | '') => void
+  activeTab?: 'packages' | 'reservations'
+  onActiveTabChange?: (tab: 'packages' | 'reservations') => void
+  wpSearchTerm?: string
+  onWpSearchTermChange?: (next: string) => void
+  resSearchTerm?: string
+  onResSearchTermChange?: (next: string) => void
+  dueFilter?: '' | 'overdue'
+  onDueFilterChange?: (next: '' | 'overdue') => void
   selectedWorkPackageId: string | null
   selectedReadiness: WorkPackageReadinessDetailResponse | null
   availableZoneIds: ReadonlySet<string>
@@ -104,6 +113,14 @@ export function WorkPackagesAndReservationsPanel({
   onRetryReservations,
   resStatusFilter,
   onResStatusFilterChange,
+  activeTab: controlledActiveTab,
+  onActiveTabChange,
+  wpSearchTerm: controlledWpSearchTerm,
+  onWpSearchTermChange,
+  resSearchTerm: controlledResSearchTerm,
+  onResSearchTermChange,
+  dueFilter: controlledDueFilter,
+  onDueFilterChange,
   selectedWorkPackageId,
   selectedReadiness,
   availableZoneIds,
@@ -122,9 +139,18 @@ export function WorkPackagesAndReservationsPanel({
   const cancelDialogTitleId = useId()
   const queryClient = useQueryClient()
 
-  const [activeTab, setActiveTab] = useState<'packages' | 'reservations'>('packages')
-  const [wpSearchTerm, setWpSearchTerm] = useState('')
-  const [resSearchTerm, setResSearchTerm] = useState('')
+  const [localActiveTab, setLocalActiveTab] = useState<'packages' | 'reservations'>('packages')
+  const [localWpSearchTerm, setLocalWpSearchTerm] = useState('')
+  const [localResSearchTerm, setLocalResSearchTerm] = useState('')
+  const [localDueFilter, setLocalDueFilter] = useState<'' | 'overdue'>('')
+  const activeTab = controlledActiveTab ?? localActiveTab
+  const setActiveTab = onActiveTabChange ?? setLocalActiveTab
+  const wpSearchTerm = controlledWpSearchTerm ?? localWpSearchTerm
+  const setWpSearchTerm = onWpSearchTermChange ?? setLocalWpSearchTerm
+  const resSearchTerm = controlledResSearchTerm ?? localResSearchTerm
+  const setResSearchTerm = onResSearchTermChange ?? setLocalResSearchTerm
+  const dueFilter = controlledDueFilter ?? localDueFilter
+  const setDueFilter = onDueFilterChange ?? setLocalDueFilter
   const [pendingCancelRes, setPendingCancelRes] = useState<ReservationRead | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelReasonError, setCancelReasonError] = useState<string | null>(null)
@@ -506,6 +532,16 @@ export function WorkPackagesAndReservationsPanel({
                   ))}
                 </Select>
               </div>
+              {dueFilter === 'overdue' && (
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  onClick={() => setDueFilter('')}
+                >
+                  Filter: Past planned end · Clear
+                </Button>
+              )}
               {zones.length > 0 && onZoneFilterChange && (
                 <div className="flex items-center gap-2">
                   <label
@@ -566,6 +602,9 @@ export function WorkPackagesAndReservationsPanel({
           {(() => {
             const normalizedSearch = wpSearchTerm.trim().toLowerCase()
             const visibleWorkPackages = workPackages.filter((wp) => {
+              if (dueFilter === 'overdue' && !isWorkPackageOverdue(wp)) {
+                return false
+              }
               if (zoneFilterId && wp.work_zone_id !== zoneFilterId) {
                 return false
               }
@@ -589,8 +628,8 @@ export function WorkPackagesAndReservationsPanel({
             if (!workPackagesLoading && !workPackagesError && visibleWorkPackages.length === 0) {
               return (
                 <div className="rounded-control border border-line-200 bg-survey-50 p-4 text-[13px] text-graphite-700">
-                  {normalizedSearch || zoneFilterId
-                    ? 'No work packages match the active search or zone filter.'
+                  {normalizedSearch || zoneFilterId || dueFilter === 'overdue'
+                    ? 'No work packages match the active search, schedule, or zone filter.'
                     : wpStatusFilter
                       ? `No authorised work packages found with status "${workPackageStatusVisual(wpStatusFilter).label}".`
                       : 'No authorised work packages have been submitted for this project yet.'}

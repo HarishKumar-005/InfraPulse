@@ -5,7 +5,6 @@ import {
   roleLabelOrSystem,
 } from '../../features/coordination/statusHelpers'
 import type { ProjectDetailResponse } from '../../types/project'
-import { Icon } from '../ui/Icon'
 import { Badge } from '../ui/Primitives'
 
 export type ProjectNavSection =
@@ -121,27 +120,51 @@ export function ProjectSubNav({ project, activeSection, subtitle, compact = fals
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Link
-            to="/projects"
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-control px-1.5 text-[12px] font-medium text-graphite-600 hover:bg-survey-50 hover:text-survey-blue-700"
-          >
-            <Icon name="chevronLeft" size={14} />
-            <span>Projects</span>
-          </Link>
-          <span className="text-graphite-300" aria-hidden="true">
-            /
-          </span>
-          <Link
-            to={`/projects/${project.id}`}
-            className="min-w-0 truncate text-[14px] font-semibold text-graphite-900 hover:text-survey-blue-700"
-          >
-            {project.name}
-          </Link>
-          {subtitle && (
-            <span className="text-[12px] text-graphite-500">· {subtitle}</span>
-          )}
-        </div>
+        <nav aria-label="Breadcrumb" className="min-w-0">
+          <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] leading-[18px]">
+            <li className="inline-flex items-center">
+              <Link
+                to="/"
+                className="inline-flex min-h-[32px] items-center rounded-control px-1.5 font-medium text-graphite-700 hover:bg-survey-50 hover:text-survey-blue-700"
+              >
+                My Workspace
+              </Link>
+            </li>
+            <li className="inline-flex items-center gap-1.5">
+              <span className="text-graphite-500" aria-hidden="true">
+                /
+              </span>
+              <Link
+                to="/projects"
+                className="inline-flex min-h-[32px] items-center rounded-control px-1.5 font-medium text-graphite-700 hover:bg-survey-50 hover:text-survey-blue-700"
+              >
+                Projects
+              </Link>
+            </li>
+            <li className="inline-flex min-w-0 items-center gap-1.5">
+              <span className="text-graphite-500" aria-hidden="true">
+                /
+              </span>
+              <Link
+                to={`/projects/${project.id}`}
+                aria-current={!subtitle && resolvedSection === 'overview' ? 'page' : undefined}
+                className="min-w-0 truncate text-[14px] font-semibold text-graphite-900 hover:text-survey-blue-700"
+              >
+                {project.name}
+              </Link>
+            </li>
+            {subtitle && (
+              <li className="inline-flex items-center gap-1.5">
+                <span className="text-graphite-500" aria-hidden="true">
+                  /
+                </span>
+                <span aria-current="page" className="font-semibold text-graphite-700">
+                  {subtitle}
+                </span>
+              </li>
+            )}
+          </ol>
+        </nav>
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge className={`border ${statusVisual.classes}`}>

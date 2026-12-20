@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/ui/Icon'
 import { Alert, Badge, Button, Dialog } from '../../components/ui/Primitives'
 import { SearchField } from '../../components/ui/SearchField'
@@ -25,15 +25,29 @@ import {
   type AvailabilityPreviewContext,
   WorkRequestFormPanel,
 } from '../coordination/WorkRequestFormPanel'
-import type { ResolvedWorkspaceState } from './workspaceContext'
 import {
+  type ResolvedWorkspaceState,
+  getAttentionOwnership,
+  isActiveUnassignedPackage,
+  isWorkPackageOverdue,
+} from './workspaceContext'
+import {
+  AttentionOwnershipBadge,
   type AttentionSummaryItem,
   AttentionSummaryStrip,
+  DueIndicatorBadge,
   WorkPackageStatusBadge,
   WorkspaceHeader,
 } from './WorkspaceShell'
 
 type SupervisorTab = 'packages' | 'reservations'
+type SupervisorPkgFilter =
+  | 'ALL'
+  | 'REWORK'
+  | 'UNASSIGNED'
+  | 'NEEDS_COORDINATION'
+  | 'OVERDUE'
+  | 'ACTIVE'
 
 const ATTENTION_PRIORITY: Record<WorkPackageStatus, number> = {
   REWORK_REQUIRED: 0,
@@ -62,11 +76,18 @@ export function ContractorSupervisorWorkspace({
   const projectId = project.id
   const isProjectActive = project.status === 'ACTIVE'
   const navigate = useNavigate()
+  const location = useLocation()
+  const currentReturnTo = `${location.pathname}${location.search}`
+  const returnState = useMemo(
+    () => ({ returnTo: currentReturnTo, returnLabel: 'Back to Schedule & Requests' }),
+    [currentReturnTo],
+  )
   const queryClient = useQueryClient()
   const requestDialogTitleId = useId()
   const requestDialogRef = useRef<HTMLDialogElement>(null)
 
   const [activeTab, setActiveTab] = useState<SupervisorTab>('packages')
+  const [pkgFilter, setPkgFilter] = useState<SupervisorPkgFilter>('ALL')
   const [searchTerm, setSearchTerm] = useState('')
   const [requestDrawerOpen, setRequestDrawerOpen] = useState(false)
   const [latestPreview, setLatestPreview] = useState<AvailabilityPreviewContext | null>(null)
@@ -150,6 +171,26 @@ export function ContractorSupervisorWorkspace({
     const q = searchTerm.trim().toLowerCase()
     return [...contractorPackages]
       .filter((wp) => {
+        if (pkgFilter === 'REWORK' && wp.status !== 'REWORK_REQUIRED') return false
+        if (pkgFilter === 'UNASSIGNED' && !isActiveUnassignedPackage(wp)) return false
+        if (
+          pkgFilter === 'NEEDS_COORDINATION' &&
+          wp.status !== 'BLOCKED' &&
+          wp.status !== 'REQUESTED'
+        ) {
+          return false
+        }
+        if (pkgFilter === 'OVERDUE' && !isWorkPackageOverdue(wp)) return false
+        if (
+          pkgFilter === 'ACTIVE' &&
+          wp.status !== 'READY_TO_START' &&
+          wp.status !== 'RESERVED' &&
+          wp.status !== 'IN_PROGRESS' &&
+          wp.status !== 'EVIDENCE_PENDING' &&
+          wp.status !== 'UNDER_INSPECTION'
+        ) {
+          return false
+        }
         if (!q) return true
         return (
           wp.title.toLowerCase().includes(q) ||
@@ -163,7 +204,7 @@ export function ContractorSupervisorWorkspace({
         if (diff !== 0) return diff
         return new Date(a.planned_start_at).getTime() - new Date(b.planned_start_at).getTime()
       })
-  }, [contractorPackages, searchTerm])
+  }, [contractorPackages, pkgFilter, searchTerm])
 
   const filteredReservations = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
@@ -182,6 +223,8 @@ export function ContractorSupervisorWorkspace({
     let rework = 0
     let blockedOrRequested = 0
     let activeCount = 0
+    let unassigned = 0
+    let overdue = 0
     for (const wp of contractorPackages) {
       if (wp.status === 'REWORK_REQUIRED') rework += 1
       else if (wp.status === 'BLOCKED' || wp.status === 'REQUESTED') blockedOrRequested += 1
@@ -194,12 +237,65 @@ export function ContractorSupervisorWorkspace({
       ) {
         activeCount += 1
       }
+      if (isActiveUnassignedPackage(wp)) unassigned += 1
+      if (isWorkPackageOverdue(wp)) overdue += 1
     }
     const confirmedReservations = contractorReservations.filter(
       (r) => r.status === 'CONFIRMED',
     ).length
-    return { rework, blockedOrRequested, activeCount, confirmedReservations }
+    return { rework, blockedOrRequested, activeCount, unassigned, overdue, confirmedReservations }
   }, [contractorPackages, contractorReservations])
+
+  const supervisorAttentionItems = useMemo(() => {
+    const items: Array<{
+      id: string
+      wp: WorkPackageRead
+      reason: string
+      ctaLabel: string
+      to: string
+      tone: 'critical' | 'warning'
+    }> = []
+    for (const wp of contractorPackages) {
+      if (wp.status === 'REWORK_REQUIRED') {
+        items.push({
+          id: `sup-rework-${wp.id}`,
+          wp,
+          reason: 'Returned for corrections by Quality Inspector.',
+          ctaLabel: 'Review Corrections',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=evidence`,
+          tone: 'critical',
+        })
+      } else if (wp.status === 'REQUESTED') {
+        items.push({
+          id: `sup-req-${wp.id}`,
+          wp,
+          reason: 'No confirmed zone reservation yet — review slot availability.',
+          ctaLabel: 'Review Request & Slot',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=planning`,
+          tone: 'warning',
+        })
+      } else if (isActiveUnassignedPackage(wp)) {
+        items.push({
+          id: `sup-unassigned-${wp.id}`,
+          wp,
+          reason: 'No Field Engineer assigned to this active work package.',
+          ctaLabel: 'Assign Field Engineer',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=planning`,
+          tone: 'warning',
+        })
+      } else if (wp.status === 'BLOCKED') {
+        items.push({
+          id: `sup-blocked-${wp.id}`,
+          wp,
+          reason: 'Blocked waiting for a mandatory prerequisite to be accepted.',
+          ctaLabel: 'Inspect Prerequisite',
+          to: `/projects/${projectId}/work-packages/${wp.id}?tab=planning`,
+          tone: 'warning',
+        })
+      }
+    }
+    return items.slice(0, 5)
+  }, [contractorPackages, projectId])
 
   const zones = zonesQuery.data?.features ?? []
   const activeZones = zones.filter((z) => z.properties.status === ('ACTIVE' as WorkZoneStatus))
@@ -207,19 +303,35 @@ export function ContractorSupervisorWorkspace({
   const effectiveZoneMode = projectDetailQuery.data?.zone_mode ?? project.zone_mode ?? 'DYNAMIC'
 
   const summaryItems: AttentionSummaryItem[] = [
-    ...(metrics.rework > 0
-      ? [
-          {
-            id: 'cs-rework',
-            label: 'Corrections required',
-            count: metrics.rework,
-            tone: 'critical' as const,
-            icon: 'alertTriangle' as const,
-            helper: 'Rework needed on contractor work',
-            onClick: () => setActiveTab('packages'),
+    metrics.rework > 0
+      ? {
+          id: 'cs-rework',
+          label: 'Corrections required',
+          count: metrics.rework,
+          tone: 'critical',
+          icon: 'alertTriangle',
+          helper: 'Rework needed on contractor work',
+          active: activeTab === 'packages' && pkgFilter === 'REWORK',
+          onClick: () => {
+            const switchingTab = activeTab !== 'packages'
+            setActiveTab('packages')
+            setPkgFilter((prev) => (!switchingTab && prev === 'REWORK' ? 'ALL' : 'REWORK'))
           },
-        ]
-      : []),
+        }
+      : {
+          id: 'cs-unassigned',
+          label: 'Unassigned field work',
+          count: metrics.unassigned,
+          tone: metrics.unassigned > 0 ? 'warning' : 'neutral',
+          icon: 'users',
+          helper: metrics.unassigned > 0 ? 'Assign an engineer to proceed' : 'All active work assigned',
+          active: activeTab === 'packages' && pkgFilter === 'UNASSIGNED',
+          onClick: () => {
+            const switchingTab = activeTab !== 'packages'
+            setActiveTab('packages')
+            setPkgFilter((prev) => (!switchingTab && prev === 'UNASSIGNED' ? 'ALL' : 'UNASSIGNED'))
+          },
+        },
     {
       id: 'cs-blocked-req',
       label: 'Needs coordination',
@@ -227,7 +339,14 @@ export function ContractorSupervisorWorkspace({
       tone: metrics.blockedOrRequested > 0 ? 'warning' : 'neutral',
       icon: 'clock',
       helper: 'Blocked or pending request slot',
-      onClick: () => setActiveTab('packages'),
+      active: activeTab === 'packages' && pkgFilter === 'NEEDS_COORDINATION',
+      onClick: () => {
+        const switchingTab = activeTab !== 'packages'
+        setActiveTab('packages')
+        setPkgFilter((prev) =>
+          !switchingTab && prev === 'NEEDS_COORDINATION' ? 'ALL' : 'NEEDS_COORDINATION',
+        )
+      },
     },
     {
       id: 'cs-reservations',
@@ -236,6 +355,7 @@ export function ContractorSupervisorWorkspace({
       tone: metrics.confirmedReservations > 0 ? 'info' : 'neutral',
       icon: 'layers',
       helper: 'Reserved zone time windows',
+      active: activeTab === 'reservations',
       onClick: () => setActiveTab('reservations'),
     },
     {
@@ -245,7 +365,12 @@ export function ContractorSupervisorWorkspace({
       tone: metrics.activeCount > 0 ? 'info' : 'neutral',
       icon: 'activity',
       helper: 'Ready, in progress, or under review',
-      onClick: () => setActiveTab('packages'),
+      active: activeTab === 'packages' && pkgFilter === 'ACTIVE',
+      onClick: () => {
+        const switchingTab = activeTab !== 'packages'
+        setActiveTab('packages')
+        setPkgFilter((prev) => (!switchingTab && prev === 'ACTIVE' ? 'ALL' : 'ACTIVE'))
+      },
     },
   ]
 
@@ -269,6 +394,12 @@ export function ContractorSupervisorWorkspace({
         workspaceState={workspaceState}
         onSelectProjectContext={onSelectProjectContext}
         isPlatformAdmin={isPlatformAdmin}
+        lastUpdatedAt={Math.max(workPackagesQuery.dataUpdatedAt, reservationsQuery.dataUpdatedAt)}
+        isRefreshing={workPackagesQuery.isFetching || reservationsQuery.isFetching}
+        onRefresh={() => {
+          void workPackagesQuery.refetch()
+          void reservationsQuery.refetch()
+        }}
         primaryAction={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <Link
@@ -330,7 +461,58 @@ export function ContractorSupervisorWorkspace({
       )}
 
       {!isLoading && !loadError && (
-        <AttentionSummaryStrip heading="Schedule summary" items={summaryItems} />
+        <>
+          <AttentionSummaryStrip heading="Schedule summary" items={summaryItems} />
+
+          {supervisorAttentionItems.length > 0 && (
+            <section
+              aria-labelledby="cs-attention-heading"
+              className="rounded-record border border-line-300 bg-drafting-0 p-4 sm:p-5"
+            >
+              <div className="border-b border-line-200 pb-2.5">
+                <h2 id="cs-attention-heading" className="text-[16px] font-semibold text-graphite-900">
+                  Needs Your Attention ({supervisorAttentionItems.length})
+                </h2>
+                <p className="mt-0.5 text-[12.5px] text-graphite-700">
+                  Highest-priority items belonging to your contractor requiring assignment, reservation review, or rework.
+                </p>
+              </div>
+              <ul className="divide-y divide-line-200">
+                {supervisorAttentionItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-col justify-between gap-3 py-3 last:pb-0 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14.5px] font-semibold text-graphite-900">
+                          {item.wp.title}
+                        </span>
+                        <WorkPackageStatusBadge status={item.wp.status} />
+                        <AttentionOwnershipBadge
+                          ownership={getAttentionOwnership(item.wp, 'CONTRACTOR_SUPERVISOR')}
+                        />
+                        {isWorkPackageOverdue(item.wp) && <DueIndicatorBadge overdue />}
+                      </div>
+                      <p className="text-[12.5px] text-graphite-700">
+                        {item.reason} · {item.wp.work_zone_name}
+                      </p>
+                    </div>
+                    <Link
+                      to={item.to}
+                      state={returnState}
+                      className={`ui-button ui-button--compact min-h-11 w-full shrink-0 sm:min-h-9 sm:w-auto ${
+                        item.tone === 'critical' ? 'ui-button--danger' : 'ui-button--secondary'
+                      }`}
+                    >
+                      {item.ctaLabel}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
 
       <section aria-labelledby="cs-list-heading" className="space-y-4">
@@ -385,18 +567,70 @@ export function ContractorSupervisorWorkspace({
 
         {!isLoading && !loadError && activeTab === 'packages' && (
           <>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Contractor package filters">
+              {(
+                [
+                  { id: 'ALL', label: `All (${contractorPackages.length})` },
+                  ...(metrics.unassigned > 0
+                    ? [{ id: 'UNASSIGNED' as const, label: `Unassigned (${metrics.unassigned})` }]
+                    : []),
+                  ...(metrics.rework > 0
+                    ? [{ id: 'REWORK' as const, label: `Corrections required (${metrics.rework})` }]
+                    : []),
+                  ...(metrics.blockedOrRequested > 0
+                    ? [{ id: 'NEEDS_COORDINATION' as const, label: `Needs coordination (${metrics.blockedOrRequested})` }]
+                    : []),
+                  ...(metrics.overdue > 0
+                    ? [{ id: 'OVERDUE' as const, label: `Past planned end (${metrics.overdue})` }]
+                    : []),
+                  { id: 'ACTIVE', label: `Active (${metrics.activeCount})` },
+                ] as const
+              ).map((item) => {
+                const active = pkgFilter === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setPkgFilter(item.id)}
+                    className={`min-h-11 rounded-control border px-3 text-[12.5px] font-semibold transition-colors ${
+                      active
+                        ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
+                        : 'border-line-300 bg-drafting-0 text-graphite-800 hover:bg-survey-50'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                )
+              })}
+            </div>
+
             {sortedPackages.length === 0 ? (
               <div className="rounded-record border border-line-300 bg-drafting-0 p-6 text-center">
                 <p className="text-[15px] font-semibold text-graphite-900">
                   {contractorPackages.length === 0
                     ? 'No work packages requested yet'
-                    : 'No packages match your search'}
+                    : 'No packages match your active filter'}
                 </p>
                 <p className="mt-1 text-[13px] text-graphite-700">
                   {contractorPackages.length === 0
                     ? 'Submit a work request to check zone availability and reserve a schedule window.'
-                    : 'Clear your search query to view all contractor packages.'}
+                    : 'Clear your filter or search query to view all contractor packages.'}
                 </p>
+                {contractorPackages.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="compact"
+                    className="mt-3"
+                    onClick={() => {
+                      setPkgFilter('ALL')
+                      setSearchTerm('')
+                    }}
+                  >
+                    Show all contractor packages
+                  </Button>
+                )}
               </div>
             ) : (
               <ul className="divide-y divide-line-200 overflow-hidden rounded-record border border-line-300 bg-drafting-0">
@@ -404,21 +638,36 @@ export function ContractorSupervisorWorkspace({
                   const zoneDisplay = wp.zone_code
                     ? `[${wp.zone_code}] ${wp.work_zone_name}`
                     : wp.work_zone_name
+                  const unassigned = isActiveUnassignedPackage(wp)
+                  const overdue = isWorkPackageOverdue(wp)
+                  const actionLabel =
+                    wp.status === 'REWORK_REQUIRED'
+                      ? 'Review Corrections'
+                      : wp.status === 'REQUESTED'
+                        ? 'Review Slot'
+                        : unassigned
+                          ? 'Assign Engineer'
+                          : 'Open Workspace'
+                  const targetTab = wp.status === 'REWORK_REQUIRED' ? 'evidence' : 'planning'
                   return (
                     <li
                       key={wp.id}
                       className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
                     >
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Link
-                            to={`/projects/${projectId}/work-packages/${wp.id}?tab=planning`}
-                            state={{ returnTo: '/', returnLabel: 'Back to Schedule & Requests' }}
+                            to={`/projects/${projectId}/work-packages/${wp.id}?tab=${targetTab}`}
+                            state={returnState}
                             className="text-[15px] font-semibold text-graphite-900 hover:text-survey-blue-700 hover:underline"
                           >
                             {wp.title}
                           </Link>
                           <WorkPackageStatusBadge status={wp.status} />
+                          <AttentionOwnershipBadge
+                            ownership={getAttentionOwnership(wp, 'CONTRACTOR_SUPERVISOR')}
+                          />
+                          {overdue && <DueIndicatorBadge overdue />}
                         </div>
                         <p className="text-[13px] text-graphite-700">
                           {wp.activity_name} · {zoneDisplay} ·{' '}
@@ -432,11 +681,11 @@ export function ContractorSupervisorWorkspace({
 
                       <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                         <Link
-                          to={`/projects/${projectId}/work-packages/${wp.id}?tab=planning`}
-                          state={{ returnTo: '/', returnLabel: 'Back to Schedule & Requests' }}
+                          to={`/projects/${projectId}/work-packages/${wp.id}?tab=${targetTab}`}
+                          state={returnState}
                           className="ui-button ui-button--secondary min-h-11"
                         >
-                          Open
+                          {actionLabel}
                         </Link>
                       </div>
                     </li>
@@ -472,7 +721,7 @@ export function ContractorSupervisorWorkspace({
                         <div className="flex flex-wrap items-center gap-2.5">
                           <Link
                             to={`/projects/${projectId}/work-packages/${res.work_package_id}?tab=planning`}
-                            state={{ returnTo: '/', returnLabel: 'Back to Schedule & Requests' }}
+                            state={returnState}
                             className="text-[15px] font-semibold text-graphite-900 hover:text-survey-blue-700 hover:underline"
                           >
                             {linkedWp?.title ?? res.activity_name}
@@ -493,10 +742,10 @@ export function ContractorSupervisorWorkspace({
 
                       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
                         <Link
-                          to={`/projects/${projectId}/coordination`}
+                          to={`/projects/${projectId}/coordination?tab=reservations&zoneId=${encodeURIComponent(res.work_zone_id)}`}
                           className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto"
                         >
-                          Manage in Hub
+                          Open Zone Schedule
                         </Link>
                       </div>
                     </li>

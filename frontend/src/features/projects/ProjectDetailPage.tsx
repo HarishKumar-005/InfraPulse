@@ -421,7 +421,7 @@ export function ProjectDetailPage() {
       {canReadWorkPackages && workPackagesQuery.isSuccess && workPackages && (
         <section aria-label="Operational summary" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <Link
-            to={`/projects/${project.id}/coordination`}
+            to={`/projects/${project.id}/coordination?tab=packages`}
             className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
           >
             <p className="text-[12px] font-semibold text-graphite-600">Work packages</p>
@@ -433,7 +433,7 @@ export function ProjectDetailPage() {
             </p>
           </Link>
           <Link
-            to={`/projects/${project.id}/coordination`}
+            to={`/projects/${project.id}/coordination?tab=packages&status=BLOCKED`}
             className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
           >
             <p className="text-[12px] font-semibold text-graphite-600">Blocked</p>
@@ -443,7 +443,7 @@ export function ProjectDetailPage() {
             <p className="mt-0.5 text-[12px] text-graphite-600">Waiting on prerequisite or slot</p>
           </Link>
           <Link
-            to={`/projects/${project.id}/coordination`}
+            to={`/projects/${project.id}/coordination?tab=packages&status=UNDER_INSPECTION`}
             className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
           >
             <p className="text-[12px] font-semibold text-graphite-600">Awaiting inspection</p>
@@ -453,7 +453,7 @@ export function ProjectDetailPage() {
             <p className="mt-0.5 text-[12px] text-graphite-600">Submitted for Quality Inspector review</p>
           </Link>
           <Link
-            to={`/projects/${project.id}/coordination`}
+            to={`/projects/${project.id}/coordination?tab=packages&status=REWORK_REQUIRED`}
             className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
           >
             <p className="text-[12px] font-semibold text-graphite-600">Corrections required</p>
@@ -463,7 +463,7 @@ export function ProjectDetailPage() {
             <p className="mt-0.5 text-[12px] text-graphite-600">Returned for rework</p>
           </Link>
           <Link
-            to={`/projects/${project.id}/coordination`}
+            to={`/projects/${project.id}/coordination?tab=packages&status=ACCEPTED`}
             className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
           >
             <p className="text-[12px] font-semibold text-graphite-600">Accepted work packages</p>

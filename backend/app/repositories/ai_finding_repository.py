@@ -68,6 +68,7 @@ class AIFindingRepository:
             criterion_findings_json=None,
             latency_ms=None,
             usage_json=None,
+            routing_metadata_json=None,
             error_code=None,
             error_message=None,
             started_at=started_at,
@@ -99,6 +100,7 @@ class AIFindingRepository:
         criterion_findings_json: list[dict[str, Any]],
         latency_ms: int | None,
         usage_json: dict[str, Any] | None,
+        routing_metadata_json: dict[str, Any] | None = None,
         completed_at: datetime,
     ) -> AIFinding:
         """Transition a PENDING ai_findings row to COMPLETED with normalized findings."""
@@ -114,6 +116,7 @@ class AIFindingRepository:
         finding.criterion_findings_json = criterion_findings_json
         finding.latency_ms = latency_ms
         finding.usage_json = usage_json
+        finding.routing_metadata_json = routing_metadata_json
         finding.error_code = None
         finding.error_message = None
         finding.completed_at = completed_at
@@ -127,6 +130,7 @@ class AIFindingRepository:
         finding_id: uuid.UUID,
         error_code: str,
         error_message: str,
+        routing_metadata_json: dict[str, Any] | None = None,
         completed_at: datetime,
     ) -> AIFinding:
         """Transition a PENDING ai_findings row to FAILED with sanitized failure details."""
@@ -137,6 +141,7 @@ class AIFindingRepository:
         finding.error_code = error_code[:64]
         finding.error_message = error_message[:500]
         finding.criterion_findings_json = None
+        finding.routing_metadata_json = routing_metadata_json
         finding.completed_at = completed_at
         session.flush()
         return finding

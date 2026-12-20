@@ -17,7 +17,10 @@ import {
 } from '../coordination/statusHelpers'
 import {
   ALL_SAME_ROLE_VALUE,
+  type AttentionOwnershipKind,
+  type AttentionOwnershipMeta,
   type ResolvedWorkspaceState,
+  formatRefreshedTime,
   roleLabelPlain,
   workspaceDescriptorForRole,
 } from './workspaceContext'
@@ -31,6 +34,7 @@ export interface AttentionSummaryItem {
   tone: SemanticTone
   icon: IconName
   helper?: string
+  to?: string
   onClick?: () => void
   active?: boolean
 }
@@ -52,6 +56,88 @@ const TONE_ICON_CLASSES: Record<SemanticTone, string> = {
   info: 'text-survey-blue-700',
   success: 'text-approval-pine-700',
   neutral: 'text-graphite-600',
+}
+
+const OWNERSHIP_CLASSES: Record<AttentionOwnershipKind, string> = {
+  action: 'border-survey-blue-700/50 bg-survey-blue-100 text-survey-blue-700',
+  blocked: 'border-fault-rust-700/60 bg-fault-rust-100 text-fault-rust-700',
+  waiting: 'border-line-300 bg-survey-50 text-graphite-700',
+  completed: 'border-line-300 bg-paper-100 text-graphite-700',
+}
+
+export function AttentionOwnershipBadge({ ownership }: { ownership: AttentionOwnershipMeta }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-[11.5px] font-semibold ${OWNERSHIP_CLASSES[ownership.kind]}`}
+    >
+      <Icon name={ownership.icon} size={12} />
+      <span>{ownership.label}</span>
+    </span>
+  )
+}
+
+export function DueIndicatorBadge({
+  overdue,
+  today,
+  overdueLabel = 'Past planned end',
+}: {
+  overdue: boolean
+  today?: boolean
+  overdueLabel?: string
+}) {
+  if (overdue) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-badge border border-hazard-crimson-700/60 bg-hazard-crimson-100 px-2 py-0.5 text-[11.5px] font-semibold text-hazard-crimson-700">
+        <Icon name="clock" size={12} />
+        <span>{overdueLabel}</span>
+      </span>
+    )
+  }
+  if (today) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-badge border border-survey-blue-700/50 bg-survey-blue-100 px-2 py-0.5 text-[11.5px] font-semibold text-survey-blue-700">
+        <Icon name="clock" size={12} />
+        <span>Scheduled today</span>
+      </span>
+    )
+  }
+  return null
+}
+
+export function DataFreshnessBar({
+  lastUpdatedAt,
+  onRefresh,
+  isRefreshing = false,
+  label = 'Refresh dashboard data',
+}: {
+  lastUpdatedAt?: number
+  onRefresh?: () => void
+  isRefreshing?: boolean
+  label?: string
+}) {
+  const formatted = lastUpdatedAt ? formatRefreshedTime(lastUpdatedAt) : null
+  if (!formatted && !onRefresh) {
+    return null
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12px] text-graphite-600">
+      {formatted && (
+        <span className="tabular-nums-mono">Updated {formatted}</span>
+      )}
+      {onRefresh && (
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isRefreshing}
+          aria-label={label}
+          className="inline-flex min-h-8 items-center gap-1 rounded-control border border-line-200 bg-drafting-0 px-2.5 text-[12px] font-semibold text-graphite-700 transition-colors hover:bg-survey-50 hover:text-graphite-900 disabled:opacity-60"
+        >
+          <Icon name="refresh" size={13} />
+          <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+        </button>
+      )}
+    </div>
+  )
 }
 
 export function WorkPackageStatusBadge({ status }: { status: WorkPackageStatus }) {
@@ -110,6 +196,18 @@ export function AttentionSummaryStrip({
             </>
           )
 
+          if (item.to) {
+            return (
+              <Link
+                key={item.id}
+                to={item.to}
+                className={`${baseClasses} min-h-11 cursor-pointer hover:bg-survey-50 hover:border-survey-blue-700`}
+              >
+                {body}
+              </Link>
+            )
+          }
+
           if (item.onClick) {
             return (
               <button
@@ -140,11 +238,17 @@ export function WorkspaceHeader({
   onSelectProjectContext,
   isPlatformAdmin,
   primaryAction,
+  lastUpdatedAt,
+  onRefresh,
+  isRefreshing,
 }: {
   workspaceState: Extract<ResolvedWorkspaceState, { kind: 'PROJECT_WORKSPACE' }>
   onSelectProjectContext: (nextValue: string) => void
   isPlatformAdmin?: boolean
   primaryAction?: React.ReactNode
+  lastUpdatedAt?: number
+  onRefresh?: () => void
+  isRefreshing?: boolean
 }) {
   const selectId = useId()
   const descriptor = workspaceDescriptorForRole(workspaceState.activeRole)
@@ -189,6 +293,8 @@ export function WorkspaceHeader({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-graphite-600">
+            <span className="text-graphite-700">My Workspace</span>
+            <span aria-hidden="true">/</span>
             <span>{descriptor.roleLabel}</span>
             {workspaceState.scopeMode === 'SINGLE_PROJECT' ? (
               <>
@@ -218,6 +324,18 @@ export function WorkspaceHeader({
           </div>
           <h1 className="mt-1 text-graphite-900">{descriptor.title}</h1>
           <p className="mt-1 text-[14px] text-graphite-700">{descriptor.subtitle}</p>
+          {workspaceState.hasDistinctRoles && (
+            <p className="mt-1.5 text-[12px] text-graphite-600">
+              Your role varies by project. Switching Project context updates permissions and available actions.
+            </p>
+          )}
+          <div className="mt-2">
+            <DataFreshnessBar
+              lastUpdatedAt={lastUpdatedAt}
+              onRefresh={onRefresh}
+              isRefreshing={isRefreshing}
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

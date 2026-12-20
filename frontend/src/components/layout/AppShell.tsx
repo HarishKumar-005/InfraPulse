@@ -32,16 +32,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     Boolean(user?.is_platform_admin) && !hasProjectMemberships
 
   const baseNavItems = hideProjectNavForPlatformOnlyAdmin
-    ? BASE_NAV_DESTINATIONS.filter(
-        (item) => item.to !== '/work-zone-map' && item.to !== '/projects',
-      )
+    ? BASE_NAV_DESTINATIONS.filter((item) => item.to === '/profile')
     : BASE_NAV_DESTINATIONS
 
   const navDestinations = user?.is_platform_admin
-    ? [
-        ...baseNavItems,
-        { to: '/platform-admin', label: 'Platform Admin', icon: 'shield' as const },
-      ]
+    ? hideProjectNavForPlatformOnlyAdmin
+      ? [
+          { to: '/platform-admin', label: 'Platform Admin', icon: 'shield' as const },
+          ...baseNavItems,
+        ]
+      : [
+          ...baseNavItems,
+          { to: '/platform-admin', label: 'Platform Admin', icon: 'shield' as const },
+        ]
     : baseNavItems
 
   const workspace =
@@ -50,18 +53,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : pathname.startsWith('/work-zone-map')
         ? 'Geospatial workspace'
         : pathname.startsWith('/platform-admin')
-        ? 'Platform administration'
-        : pathname === '/profile'
-          ? 'Account settings'
-          : pathname.includes('/coordination')
-            ? 'Coordination workspace'
-            : pathname.includes('/spatial-analysis')
-              ? 'Spatial analysis workspace'
-              : pathname.includes('/work-zones')
-                ? 'Geospatial work zones'
-              : pathname.includes('/audit')
-                ? 'Audit history'
-                : 'Project workspace'
+          ? 'Platform administration'
+          : pathname === '/profile'
+            ? 'Account settings'
+            : pathname.includes('/work-packages/')
+              ? 'Work-package workspace'
+              : pathname.includes('/coordination')
+                ? 'Coordination workspace'
+                : pathname.includes('/spatial-analysis')
+                  ? 'Spatial analysis workspace'
+                  : pathname.includes('/work-zones')
+                    ? 'Geospatial work zones'
+                    : pathname.includes('/contractors')
+                      ? 'Project contractors'
+                      : pathname.includes('/members')
+                        ? 'Project team members'
+                        : pathname.includes('/activities')
+                          ? 'Activity compatibility rules'
+                          : pathname.includes('/checklists')
+                            ? 'Evidence checklists'
+                            : pathname.includes('/audit')
+                              ? 'Audit history'
+                              : pathname.startsWith('/projects/')
+                                ? 'Project overview'
+                                : pathname === '/projects'
+                                  ? 'Projects directory'
+                                  : 'Project workspace'
 
   return (
     <div className="app-shell">

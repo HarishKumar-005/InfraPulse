@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.providers.errors import VisionProviderError
 from app.ai.providers.gemini_decision import build_gemini_sdk_client
+from app.ai.routing.circuit_breaker import LocalUsageBudgetTracker, ModelCircuitBreaker
 from app.api.v1.error_handlers import register_exception_handlers
 from app.api.v1.routers import api_v1_router
 from app.core.config import Settings, get_settings
@@ -38,9 +39,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app_instance.state.http_client = http_client
         gemini_client = None
-        if (
+        if resolved_settings.GEMINI_API_KEY is not None and (
             resolved_settings.AI_PROVIDER == "gemini"
-            and resolved_settings.GEMINI_API_KEY is not None
+            or resolved_settings.AI_CLASSIFIER_FALLBACK_ENABLED
+            or resolved_settings.AI_EXPLANATIONS_ENABLED
         ):
             try:
                 gemini_client = build_gemini_sdk_client(api_key=resolved_settings.GEMINI_API_KEY)
@@ -68,6 +70,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = resolved_settings
     application.state.rate_limiter = SlidingWindowRateLimiter()
+    application.state.ai_circuit_breaker = ModelCircuitBreaker()
+    application.state.ai_budget_tracker = LocalUsageBudgetTracker(
+        model_budgets=resolved_settings.resolved_model_quota_budgets(),
+    )
 
     application.add_middleware(
         CORSMiddleware,

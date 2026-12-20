@@ -60,6 +60,7 @@ from app.ai.providers.base import (
     ProviderUsageMetadata,
     VisionInspectionRequest,
     VisionInspectionResult,
+    extract_structured_finding_details,
 )
 from app.ai.providers.errors import (
     VisionAuthenticationError,
@@ -82,7 +83,7 @@ logger = logging.getLogger(__name__)
 GEMINI_PROVIDER_ID = "google_gemini"
 DEFAULT_GEMINI_DECISION_MODEL_ID = "gemini-decision-2"
 GEMINI_API_VERSION = "v1beta"
-GEMINI_PROMPT_VERSION = "gemini-decision-prompt-v2"
+GEMINI_PROMPT_VERSION = "gemini-decision-prompt-v3"
 
 # Documented probability distribution tolerance matching CriterionFinding invariant.
 PROBABILITY_SUM_TOLERANCE = 0.02
@@ -121,16 +122,18 @@ _ALLOWED_VISUAL_OUTCOMES: frozenset[VisualAssessmentOutcome] = frozenset(
 
 _OUTCOME_CRITERIA_DESCRIPTIONS: dict[VisualAssessmentOutcome, str] = {
     VisualAssessmentOutcome.VISIBLY_SATISFIED: (
-        "The required visual condition is sufficiently observable in the photo(s) and appears "
-        "visibly satisfied without apparent defects."
+        "The required visual condition is clearly observable in the photo(s) and appears "
+        "visibly satisfied without apparent defects. Do not rely on non-visual assumptions."
     ),
     VisualAssessmentOutcome.VISIBLE_ISSUE: (
         "A specific, identifiable visible condition in the photo(s) conflicts with the criterion "
-        "(defect, missing required visible element, unfinished stage, or clear hazard)."
+        "(defect, missing required visible element, unfinished stage, or clear hazard). Never "
+        "select this when the relevant area is ambiguous, occluded, or out of frame."
     ),
     VisualAssessmentOutcome.INCONCLUSIVE: (
         "Relevant visual information for the criterion is visible in the photo(s), but visual "
-        "ambiguity prevents reliably determining whether the criterion is satisfied."
+        "ambiguity (angle, lighting, distance, or partial view) prevents reliably determining "
+        "whether the criterion is satisfied. Prefer this over inventing a defect."
     ),
     VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE: (
         "Required visual detail is missing, obstructed, backfilled/concealed, poorly framed, "
@@ -399,10 +402,15 @@ class GeminiDecisionProvider:
         lines.extend(
             [
                 f"Image Count: {len(request.images)}",
-                "Scope Note: Assess ONLY what is visibly observable in the supplied image(s). "
-                "Each question is independent. Do not infer hidden subsurface conditions, "
-                "material strength, compaction density, exact dimensions, or engineering "
-                "compliance.",
+                "Scope Note: Assess ONLY what is visibly observable in the supplied image(s) "
+                "and where in the frame it appears relative to the criterion. Each question is "
+                "independent. Clearly separate visible evidence from engineering properties "
+                "that photographs cannot establish: never infer measured compaction density, "
+                "material strength, pavement thickness, subsurface depth, mix grade, electrical "
+                "continuity, or engineering compliance. If no reliable visual observation is "
+                "possible, choose INCONCLUSIVE or INSUFFICIENT_EVIDENCE rather than inventing "
+                "a defect. This decision classifier outputs categorical probabilities only "
+                "(zero output tokens; no free-text rationale).",
             ]
         )
         return "\n".join(lines)
@@ -518,7 +526,10 @@ class GeminiDecisionProvider:
                         f"Based strictly on visible evidence in the image(s), does the work "
                         f"visibly satisfy '{criterion.name}' ({criterion.criterion_id})? "
                         f"{criterion.description}{guidance_suffix} "
-                        "Evaluate visible appearance only; do not assume hidden or measured facts."
+                        "Focus only on what is visibly observable and relevant to this criterion. "
+                        "Do not claim measured compaction, material strength, thickness, depth, "
+                        "or non-visual engineering compliance. Do not invent defects when visual "
+                        "evidence is unclear."
                     ),
                     "criteria": {
                         "true_description": _OUTCOME_CRITERIA_DESCRIPTIONS[
@@ -545,8 +556,13 @@ class GeminiDecisionProvider:
                     f"Assess visual criterion '{criterion.name}' ({criterion.criterion_id}) "
                     f"from visible photographic evidence only: {criterion.description}"
                     f"{guidance_suffix} "
-                    "Evaluate visible appearance only; do not assume hidden dimensions, depth, "
-                    "material strength, compaction, or engineering compliance."
+                    "Evaluate strictly what is visibly observable, where it appears in frame, "
+                    "and why it matters to this visual criterion. Distinguish visible evidence "
+                    "from engineering properties photographs cannot establish: never claim "
+                    "measured compaction, material strength, layer thickness, exact depth, mix "
+                    "grade, or engineering compliance. If the visual evidence is ambiguous or "
+                    "unreliable, choose INCONCLUSIVE; if occluded, backfilled, blurry, or out "
+                    "of frame, choose INSUFFICIENT_EVIDENCE rather than inventing a defect."
                 ),
                 "criteria": {
                     outcome.value: _OUTCOME_CRITERIA_DESCRIPTIONS[outcome]
@@ -750,13 +766,15 @@ class GeminiDecisionProvider:
                 provider_id=self.provider_id,
             )
 
+        details = extract_structured_finding_details(answer, provider_id=self.provider_id)
         try:
             return CriterionFinding(
                 criterion_id=criterion_req.criterion_id,
+                criterion_name=criterion_req.name if any(details.values()) else None,
                 outcome=outcome,
                 confidence=confidence,
                 outcome_probabilities=parsed_probs,
-                explanation=None,
+                **details,
             )
         except ValueError as exc:
             raise VisionInvalidResponseError(
@@ -808,6 +826,7 @@ class GeminiDecisionProvider:
                 provider_id=self.provider_id,
             )
 
+        details = extract_structured_finding_details(answer, provider_id=self.provider_id)
         outcome = (
             VisualAssessmentOutcome.VISIBLY_SATISFIED
             if prob_yes >= 0.5
@@ -819,10 +838,11 @@ class GeminiDecisionProvider:
         }
         return CriterionFinding(
             criterion_id=criterion_req.criterion_id,
+            criterion_name=criterion_req.name if any(details.values()) else None,
             outcome=outcome,
             confidence=confidence,
             outcome_probabilities=probs,
-            explanation=None,
+            **details,
         )
 
     def _parse_score_answer(
@@ -903,13 +923,15 @@ class GeminiDecisionProvider:
                 provider_id=self.provider_id,
             )
 
+        details = extract_structured_finding_details(answer, provider_id=self.provider_id)
         nearest_idx = min(len(scale) - 1, max(0, round(score_val)))
         return CriterionFinding(
             criterion_id=criterion_req.criterion_id,
+            criterion_name=criterion_req.name if any(details.values()) else None,
             outcome=scale[nearest_idx],
             confidence=confidence,
             outcome_probabilities=parsed_probs,
-            explanation=None,
+            **details,
         )
 
     def _parse_usage(self, usage_raw: Any) -> ProviderUsageMetadata | None:

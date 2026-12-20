@@ -151,9 +151,9 @@ function WorkPackageWorkspaceInner() {
     }
     if (!requestedTab || rawTabParam === 'prerequisites') {
       const nextTab = requestedTab ?? getDefaultWorkspaceTab(project.my_role_code, workPackage.status)
-      setSearchParams({ tab: nextTab }, { replace: true })
+      setSearchParams({ tab: nextTab }, { replace: true, state: location.state })
     }
-  }, [project, workPackage, requestedTab, rawTabParam, setSearchParams])
+  }, [project, workPackage, requestedTab, rawTabParam, setSearchParams, location.state])
 
   const activeTab: WorkPackageWorkspaceTab = useMemo(() => {
     if (requestedTab) {
@@ -273,7 +273,8 @@ function WorkPackageWorkspaceInner() {
     if (nextTab === activeTab) {
       return
     }
-    const applyTab = () => setSearchParams({ tab: nextTab }, { replace: true })
+    const applyTab = () =>
+      setSearchParams({ tab: nextTab }, { replace: true, state: location.state })
     if (draftGuard) {
       draftGuard.confirmNavigation(applyTab)
       return

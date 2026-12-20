@@ -836,12 +836,13 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     expect(screen.getByText('Unable to assess')).toBeInTheDocument()
     expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
     expect(screen.getByText('Manual check')).toBeInTheDocument()
+    expect(screen.getAllByText('No detailed explanation returned')).toHaveLength(4)
     expect(
-      screen.getByText(/obscured, cropped, or not visible in this photograph/i),
-    ).toBeInTheDocument()
+      screen.queryByText(/obscured, cropped, or not visible in this photograph/i),
+    ).not.toBeInTheDocument()
     expect(
-      screen.getByText(/photo is ambiguous for this check/i),
-    ).toBeInTheDocument()
+      screen.queryByText(/photo is ambiguous for this check/i),
+    ).not.toBeInTheDocument()
 
     // Switch to historical v1 run inside Technical details -> legacy combined criterion ID humanizes gracefully
     fireEvent.click(screen.getByText('Technical details'))
@@ -1102,5 +1103,529 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     const rescreenBtn = await screen.findByRole('button', { name: 'Re-screen photo' })
     fireEvent.click(rescreenBtn)
     await waitFor(() => expect(triggerSpy).toHaveBeenCalledWith(PROJECT_ID, EV_ID, undefined))
+  })
+
+  it('never fabricates generic fallback explanations when provider returns null, and shows honest missing-explanation state with separate criterion guide', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const geminiNullFinding: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      provider_id: 'google_gemini',
+      model_name: 'gemini-decision-2',
+      prompt_version: 'gemini-decision-prompt-v3',
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_FINISH_AND_JOINTS',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.87,
+          outcome_probabilities: {
+            VISIBLY_SATISFIED: 0.05,
+            VISIBLE_ISSUE: 0.87,
+            INCONCLUSIVE: 0.04,
+            INSUFFICIENT_EVIDENCE: 0.04,
+          },
+          explanation: null,
+        },
+      ],
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        criteria_specs: [
+          {
+            ...SAMPLE_SPECS[0],
+            inspection_guidance: 'Inspect tie-in joints only when clearly visible in frame.',
+          },
+          SAMPLE_SPECS[1],
+          SAMPLE_SPECS[2],
+        ],
+        latest_finding: geminiNullFinding,
+        findings: [geminiNullFinding],
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={SAMPLE_EVIDENCE}
+          requirementCode="COMPLETED_SURFACE"
+          requirementLabel="Completed Surface"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('No detailed explanation returned')).toBeInTheDocument()
+    expect(
+      screen.getByText(/This classification model outputs a screening outcome only/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/A possible visible concern was flagged/i),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/No visible concern was spotted/i),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(/Criterion guide:/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Inspect tie-in joints only when clearly visible in frame\./i),
+    ).toBeInTheDocument()
+    // Prompt version stays inside Technical details
+    expect(screen.queryByText('gemini-decision-prompt-v3')).not.toBeVisible()
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(screen.getByText('gemini-decision-prompt-v3')).toBeVisible()
+  })
+
+  it('renders distinct structured observations, reasons, suggested checks, limitations, and INCONCLUSIVE as Unable to assess', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const richFinding: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      id: 'ai-find-rich',
+      provider_id: 'custom_structured_provider',
+      model_name: 'structured-vision-v1',
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.PAVEMENT_INTEGRITY',
+          criterion_name: 'Visible Surface Absence of Potholes & Cracks',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.91,
+          outcome_probabilities: null,
+          explanation: 'Surface void visible near the left wheel track.',
+          visual_observation: 'Circular asphalt cavity along the lower-left edge of the patch.',
+          reason_flagged: 'Visible cavity conflicts with an intact wearing course.',
+          evidence_refs: ['img-1'],
+          suggested_inspection_focus: 'Measure depression depth and inspect edge raveling.',
+          uncertainty_or_limitation: 'Cannot assess subsurface compaction from a photo.',
+        },
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.JOINTS_AND_FLUSHNESS',
+          criterion_name: 'Visible Edge Flushness & Joint Sealing',
+          outcome: 'INCONCLUSIVE',
+          confidence: 0.45,
+          outcome_probabilities: null,
+          explanation: null,
+          visual_observation: 'Heavy shadow obscures the eastern curb tie-in seam.',
+          reason_flagged: null,
+          evidence_refs: ['img-1'],
+          suggested_inspection_focus: 'Capture a well-lit close-up of the tie-in seam.',
+          uncertainty_or_limitation: 'Lighting shadow limits reliable visual assessment.',
+        },
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_COMPLETION',
+          criterion_name: 'Visible Completed Surface Coverage',
+          outcome: 'INSUFFICIENT_EVIDENCE',
+          confidence: 0.62,
+          outcome_probabilities: null,
+          explanation: null,
+          visual_observation: null,
+          reason_flagged: null,
+          evidence_refs: null,
+          suggested_inspection_focus: null,
+          uncertainty_or_limitation: null,
+        },
+      ],
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        latest_finding: richFinding,
+        findings: [richFinding],
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={SAMPLE_EVIDENCE}
+          requirementCode="COMPLETED_SURFACE"
+          requirementLabel="Completed Surface"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(
+      await screen.findByText('Visible Surface Absence of Potholes & Cracks'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Circular asphalt cavity along the lower-left edge of the patch.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Visible cavity conflicts with an intact wearing course.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Surface void visible near the left wheel track.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Measure depression depth and inspect edge raveling.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Cannot assess subsurface compaction from a photo.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Heavy shadow obscures the eastern curb tie-in seam.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Unable to assess')).toBeInTheDocument()
+    expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
+    // The 3rd finding had no narrative fields -> explicit missing-explanation text (not fabricated)
+    expect(screen.getByText('No detailed explanation returned')).toBeInTheDocument()
+  })
+
+  it('displays AI-03 disagreement warning, explanation status badges, and fallback attempts inside Technical details', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ai03Finding: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      id: 'ai-find-03',
+      provider_id: 'google_gemini',
+      model_name: 'gemini-decision-2',
+      prompt_version: 'gemini-decision-prompt-v3',
+      routing_metadata: {
+        classification_provider_id: 'google_gemini',
+        classification_model_name: 'gemini-decision-2',
+        classification_prompt_version: 'gemini-decision-prompt-v3',
+        classification_attempts: [
+          {
+            task_type: 'classification',
+            provider_id: 'cloudflare_workers_ai',
+            model_id: '@cf/cloudflare/clef-flash',
+            attempt_number: 1,
+            started_at: '2026-12-20T10:00:00Z',
+            completed_at: '2026-12-20T10:00:01Z',
+            success: false,
+            failure_category: 'QUOTA_RPM_LIMITED',
+            failover_triggered: true,
+          },
+          {
+            task_type: 'classification',
+            provider_id: 'google_gemini',
+            model_id: 'gemini-decision-2',
+            attempt_number: 2,
+            started_at: '2026-12-20T10:00:01Z',
+            completed_at: '2026-12-20T10:00:02Z',
+            success: true,
+          },
+        ],
+        explanation_status: 'COMPLETED',
+        explanation_provider_id: 'google_gemini',
+        explanation_model_name: 'gemini-3.1-flash-lite',
+        explanation_prompt_version: 'gemini-explanation-prompt-v1',
+        explanation_latency_ms: 420,
+        explanation_attempts: [
+          {
+            task_type: 'explanation',
+            provider_id: 'google_gemini',
+            model_id: 'gemini-3.5-flash-lite',
+            attempt_number: 1,
+            started_at: '2026-12-20T10:00:02Z',
+            completed_at: '2026-12-20T10:00:03Z',
+            success: false,
+            failure_category: 'QUOTA_RPD_EXHAUSTED',
+            failover_triggered: true,
+          },
+          {
+            task_type: 'explanation',
+            provider_id: 'google_gemini',
+            model_id: 'gemini-3.1-flash-lite',
+            attempt_number: 2,
+            started_at: '2026-12-20T10:00:03Z',
+            completed_at: '2026-12-20T10:00:04Z',
+            success: true,
+          },
+        ],
+      },
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_FINISH_AND_JOINTS',
+          criterion_name: 'Surface Finish & Edge Joints',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.78,
+          outcome_probabilities: null,
+          explanation: null,
+          visual_observation: 'Asphalt seam appears continuous across visible lane width.',
+          reason_flagged: 'Classifier returned VISIBLE_ISSUE, but seam looks intact.',
+          suggested_inspection_focus: 'Confirm full edge tie-in against original site photo.',
+          uncertainty_or_limitation: 'Lighting prevents checking micro-cracking.',
+          evidence_refs: ['img-1'],
+          classification_consistency: 'CONTRADICTS_CLASSIFICATION',
+          explanation_status: 'COMPLETED',
+          explanation_provider_id: 'google_gemini',
+          explanation_model_name: 'gemini-3.1-flash-lite',
+          explanation_prompt_version: 'gemini-explanation-prompt-v1',
+        },
+      ],
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        ai_explanations_enabled: true,
+        latest_finding: ai03Finding,
+        findings: [ai03Finding],
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={SAMPLE_EVIDENCE}
+          requirementCode="COMPLETED_SURFACE"
+          requirementLabel="Completed Surface"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Explanation completed')).toBeInTheDocument()
+    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Classifier \/ explanation disagreement:/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/This AI visual interpretation conflicts with the VISIBLE_ISSUE classification/i),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Asphalt seam appears continuous across visible lane width.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /This is an AI-generated interpretation, not confirmation of actual site conditions or the classifier's internal reasoning\./i,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('QUOTA_RPD_EXHAUSTED')).not.toBeVisible()
+
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(screen.getByText('Model chain attempts (4)')).toBeVisible()
+    expect(screen.getByText('QUOTA_RPM_LIMITED')).toBeVisible()
+    expect(screen.getByText('QUOTA_RPD_EXHAUSTED')).toBeVisible()
+    expect(screen.getAllByText(/gemini-3\.1-flash-lite/i).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText(/Google Gemini \(gemini-3\.1-flash-lite\)/i)).toBeVisible()
+  })
+
+  it('shows All configured models temporarily unavailable without hiding classifier outcome', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const failedExpFinding: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      id: 'ai-find-exp-down',
+      routing_metadata: {
+        explanation_status: 'ALL_MODELS_UNAVAILABLE',
+        explanation_error_code: 'QUOTA_RPD_EXHAUSTED',
+        explanation_error_message: 'Daily quota exhausted across configured models.',
+        explanation_attempts: [],
+      },
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_FINISH_AND_JOINTS',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.78,
+          outcome_probabilities: null,
+          explanation: null,
+          explanation_status: 'ALL_MODELS_UNAVAILABLE',
+          explanation_error_code: 'QUOTA_RPD_EXHAUSTED',
+        },
+      ],
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        ai_explanations_enabled: true,
+        latest_finding: failedExpFinding,
+        findings: [failedExpFinding],
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={SAMPLE_EVIDENCE}
+          requirementCode="COMPLETED_SURFACE"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(
+      await screen.findByText('All configured models temporarily unavailable'),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(
+      screen.getByText(
+        'Explanation unavailable — all configured models temporarily unavailable',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('frames persisted live smoke-test finding bf5b7aff as AI visual interpretation and hides technical details by default', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const liveEvidence: EvidenceItemRead = {
+      ...SAMPLE_EVIDENCE,
+      id: '46b6d8b6-c291-48f1-9cb4-a463f19ac010',
+      work_package_id: '690d31fb-852c-48ef-84a9-913900dc12dd',
+      original_filename: '07_trench_missing_protection.png',
+      content_type: 'image/png',
+    }
+    const persistedLiveFinding: AIFindingRead = {
+      id: 'bf5b7aff-af6b-466d-b2c4-d65f3a75af07',
+      evidence_id: '46b6d8b6-c291-48f1-9cb4-a463f19ac010',
+      evaluation_sequence: 2,
+      request_id: 'smoke-req-2',
+      status: 'COMPLETED',
+      is_advisory: true,
+      provider_id: 'google_gemini',
+      model_name: 'gemini-decision-2',
+      model_version: null,
+      preprocessing_version: 'ai-prep-v1',
+      policy_version: '2026-12-v2',
+      prompt_version: 'gemini-decision-prompt-v3',
+      evidence_sha256: 'c'.repeat(64),
+      latency_ms: 1615,
+      usage: { input_tokens: 1811, output_tokens: 0, total_tokens: 1811, estimated_cost_usd: null },
+      routing_metadata: {
+        classification_provider_id: 'google_gemini',
+        classification_model_name: 'gemini-decision-2',
+        classification_prompt_version: 'gemini-decision-prompt-v3',
+        classification_attempts: [
+          {
+            task_type: 'classification',
+            provider_id: 'google_gemini',
+            model_id: 'gemini-decision-2',
+            attempt_number: 1,
+            started_at: '2026-12-20T14:00:00Z',
+            completed_at: '2026-12-20T14:00:02Z',
+            success: true,
+          },
+        ],
+        explanation_status: 'COMPLETED',
+        explanation_provider_id: 'google_gemini',
+        explanation_model_name: 'gemini-3.5-flash-lite',
+        explanation_prompt_version: 'gemini-explanation-prompt-v1',
+        explanation_latency_ms: 3584,
+        explanation_attempts: [
+          {
+            task_type: 'explanation',
+            provider_id: 'google_gemini',
+            model_id: 'gemini-3.5-flash-lite',
+            attempt_number: 1,
+            started_at: '2026-12-20T14:00:02Z',
+            completed_at: '2026-12-20T14:00:05Z',
+            success: true,
+          },
+        ],
+      },
+      criterion_findings: [
+        {
+          criterion_id:
+            'UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_VISIBILITY_AND_CONTINUITY',
+          criterion_name: 'Warning Tape Visibility & Continuity',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.883477833195941,
+          outcome_probabilities: null,
+          explanation: null,
+          visual_observation:
+            'An open excavation trench runs alongside a paved sidewalk and a roadway, with excavated soil piled high beside it. A pipe or conduit is visible running along the bottom of portions of the open trench, but no warning tape is visible above or along the conduit alignment in img-1.',
+          reason_flagged:
+            'The classifier returned VISIBLE_ISSUE because warning tape is not visible above the exposed conduit alignment in the open trench.',
+          evidence_refs: ['img-1'],
+          suggested_inspection_focus:
+            'Verify on site whether warning tape is present in unexcavated sections or needs to be laid directly above the conduit run prior to final backfilling.',
+          uncertainty_or_limitation:
+            'The angle and lighting only show parts of the open trench floor, and tape might be obscured or not yet installed.',
+          classification_consistency: 'SUPPORTS_CLASSIFICATION',
+          explanation_status: 'COMPLETED',
+          explanation_provider_id: 'google_gemini',
+          explanation_model_name: 'gemini-3.5-flash-lite',
+          explanation_prompt_version: 'gemini-explanation-prompt-v1',
+        },
+      ],
+      error_code: null,
+      error_message: null,
+      started_at: '2026-12-20T14:00:00Z',
+      completed_at: '2026-12-20T14:00:05Z',
+      created_at: '2026-12-20T14:00:00Z',
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        activity_code: 'UNDERGROUND_CABLE_INSTALLATION',
+        requirement_code: 'WARNING_TAPE_LAYER',
+        evidence_id: liveEvidence.id,
+        work_package_id: liveEvidence.work_package_id,
+        ai_explanations_enabled: true,
+        criteria_specs: [
+          {
+            criterion_id:
+              'UNDERGROUND_CABLE_INSTALLATION.WARNING_TAPE_LAYER.TAPE_VISIBILITY_AND_CONTINUITY',
+            name: 'Warning Tape Visibility & Continuity',
+            description: 'Visible continuous warning tape above conduit before backfilling.',
+            verification_method: 'VISUAL',
+            required_evidence_type: 'PHOTOGRAPH',
+          },
+        ],
+        latest_finding: persistedLiveFinding,
+        findings: [persistedLiveFinding],
+      }),
+    )
+
+    const { rerender } = render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId="d85161ca-1cb1-4c88-a729-3d62dfe021a2"
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={liveEvidence}
+          requirementCode="WARNING_TAPE_LAYER"
+          requirementLabel="Warning Tape Layer"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('Warning Tape Visibility & Continuity')).toBeInTheDocument()
+    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Explanation completed')).toBeInTheDocument()
+    expect(screen.getByText(/AI visual interpretation:/i)).toBeInTheDocument()
+    expect(screen.getByText(/Why this may matter \(interpretation\):/i)).toBeInTheDocument()
+    expect(screen.getByText(/Suggested inspection focus:/i)).toBeInTheDocument()
+    expect(screen.getByText(/Uncertainty \/ limitation:/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /This visual interpretation is consistent with the VISIBLE_ISSUE classification\. Consistency is not independent verification\./i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /This is an AI-generated interpretation, not confirmation of actual site conditions or the classifier's internal reasoning\./i,
+      ),
+    ).toBeInTheDocument()
+
+    // Scores, models, and prompt version remain inside collapsed Technical details
+    expect(screen.queryByText(/Provider score: 88\.3%/i)).not.toBeVisible()
+    expect(screen.queryByText(/gemini-explanation-prompt-v1/i)).not.toBeVisible()
+    expect(screen.queryByText('Model chain attempts (2)')).not.toBeVisible()
+
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(screen.getByText(/Provider score: 88\.3%/i)).toBeVisible()
+    expect(screen.getByText(/Google Gemini Decision 2 \(gemini-decision-2\)/i)).toBeVisible()
+    expect(screen.getByText(/Google Gemini \(gemini-3\.5-flash-lite\)/i)).toBeVisible()
+    expect(screen.getByText(/gemini-explanation-prompt-v1/i)).toBeVisible()
+    expect(screen.getByText('Model chain attempts (2)')).toBeVisible()
+
+    // Non-inspector roles never see screening trigger buttons
+    rerender(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId="d85161ca-1cb1-4c88-a729-3d62dfe021a2"
+          isProjectActive
+          myRoleCode="FIELD_ENGINEER"
+          evidence={liveEvidence}
+          requirementCode="WARNING_TAPE_LAYER"
+          requirementLabel="Warning Tape Layer"
+        />
+      </QueryClientProvider>,
+    )
+    expect(
+      screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i }),
+    ).not.toBeInTheDocument()
   })
 })

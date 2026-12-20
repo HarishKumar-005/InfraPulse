@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { WorkZoneMap } from '../../components/maps/WorkZoneMap'
 import { ProjectSubNav } from '../../components/layout/ProjectSubNav'
 import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
@@ -72,13 +72,24 @@ function parseGeoJsonGeometryText(rawText: string): GeoJsonZoneGeometry {
 
 export function WorkZonesPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
+  const [searchParams] = useSearchParams()
   const isValidProjectUuid = UUID_PATTERN.test(projectId)
   const queryClient = useQueryClient()
   const { pushToast } = useToast()
 
-  const [statusFilter, setStatusFilter] = useState<WorkZoneStatus | ''>('')
+  const rawStatusParam = searchParams.get('status') ?? ''
+  const initialStatusFilter: WorkZoneStatus | '' =
+    rawStatusParam === 'DRAFT' ||
+    rawStatusParam === 'ACTIVE' ||
+    rawStatusParam === 'SUSPENDED' ||
+    rawStatusParam === 'ARCHIVED'
+      ? rawStatusParam
+      : ''
+  const initialZoneIdParam = searchParams.get('zoneId')
+
+  const [statusFilter, setStatusFilter] = useState<WorkZoneStatus | ''>(initialStatusFilter)
   const [zoneSearch, setZoneSearch] = useState('')
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(initialZoneIdParam)
   const [fitRequestKey, setFitRequestKey] = useState(0)
   const [mode, setMode] = useState<'view' | 'draw-new' | 'edit-draft'>('view')
   const [viewModeOverride, setViewModeOverride] = useState<ZoneMode | null>(null)
@@ -720,6 +731,8 @@ export function WorkZonesPage() {
               mode={effectiveMapMode}
               pendingNewGeometry={canDrawOrEditDynamic || canDrawNewStaticHelper ? pendingNewGeometry : null}
               editingZone={effectiveMapMode === 'edit-draft' ? selectedZone : null}
+              focusZoneId={initialZoneIdParam}
+              focusZoneRequestKey={initialZoneIdParam ? 1 : 0}
               fitRequestKey={fitRequestKey}
               onDraftGeometryCaptured={(geo) => {
                 setPendingNewGeometry(geo)

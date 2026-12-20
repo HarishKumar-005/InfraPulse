@@ -274,7 +274,7 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     alembic_cfg = Config(str(_REPO_ROOT / "backend" / "alembic.ini"))
     script_dir = ScriptDirectory.from_config(alembic_cfg)
     heads = script_dir.get_heads()
-    assert heads == ["4434a4cb32d8"]
+    assert heads == ["2d9ef637df79"]
 
     rev_013 = script_dir.get_revision("af4297707628")
     assert rev_013 is not None
@@ -295,6 +295,10 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     rev_grant = script_dir.get_revision("4434a4cb32d8")
     assert rev_grant is not None
     assert rev_grant.down_revision == "51a6456075ac"
+
+    rev_ai03 = script_dir.get_revision("2d9ef637df79")
+    assert rev_ai03 is not None
+    assert rev_ai03.down_revision == "4434a4cb32d8"
 
     upgrade_src = inspect.getsource(ai_migration.upgrade)
     downgrade_src = inspect.getsource(ai_migration.downgrade)

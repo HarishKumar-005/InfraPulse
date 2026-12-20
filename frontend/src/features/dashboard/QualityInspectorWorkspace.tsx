@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '../../components/ui/Icon'
 import { Alert, Button } from '../../components/ui/Primitives'
 import { SearchField } from '../../components/ui/SearchField'
@@ -10,15 +10,29 @@ import { workPackageApi } from '../../services/workPackageApi'
 import type { ProjectSummary } from '../../types/project'
 import type { WorkPackageRead } from '../../types/workPackage'
 import { formatAppDateTime } from '../coordination/statusHelpers'
-import type { ResolvedWorkspaceState } from './workspaceContext'
 import {
+  type ResolvedWorkspaceState,
+  formatElapsedDuration,
+  getAttentionOwnership,
+  isWorkPackageOverdue,
+} from './workspaceContext'
+import {
+  AttentionOwnershipBadge,
   type AttentionSummaryItem,
   AttentionSummaryStrip,
+  DueIndicatorBadge,
   WorkPackageStatusBadge,
   WorkspaceHeader,
+  WorkZonePreviewDialog,
+  type ZonePreviewTarget,
 } from './WorkspaceShell'
 
-type InspectorFilter = 'UNDER_INSPECTION' | 'REWORK_REQUIRED' | 'ACCEPTED' | 'ALL'
+type InspectorFilter =
+  | 'UNDER_INSPECTION'
+  | 'OVERDUE_INSPECTION'
+  | 'REWORK_REQUIRED'
+  | 'ACCEPTED'
+  | 'ALL'
 
 interface EnrichedInspectionItem {
   wp: WorkPackageRead
@@ -36,6 +50,15 @@ export function QualityInspectorWorkspace({
 }) {
   const [filter, setFilter] = useState<InspectorFilter>('UNDER_INSPECTION')
   const [searchTerm, setSearchTerm] = useState('')
+  const [zonePreview, setZonePreview] = useState<ZonePreviewTarget | null>(null)
+  const location = useLocation()
+  const returnState = useMemo(
+    () => ({
+      returnTo: `${location.pathname}${location.search}`,
+      returnLabel: 'Back to Pending Inspections',
+    }),
+    [location.pathname, location.search],
+  )
 
   const projectsInScope = workspaceState.activeProjectsInScope
 
@@ -67,20 +90,28 @@ export function QualityInspectorWorkspace({
 
   const counts = useMemo(() => {
     let awaiting = 0
+    let overdueAwaiting = 0
     let rework = 0
     let accepted = 0
     for (const { wp } of allPackages) {
-      if (wp.status === 'UNDER_INSPECTION') awaiting += 1
-      else if (wp.status === 'REWORK_REQUIRED') rework += 1
-      else if (wp.status === 'ACCEPTED') accepted += 1
+      if (wp.status === 'UNDER_INSPECTION') {
+        awaiting += 1
+        if (isWorkPackageOverdue(wp)) overdueAwaiting += 1
+      } else if (wp.status === 'REWORK_REQUIRED') {
+        rework += 1
+      } else if (wp.status === 'ACCEPTED') {
+        accepted += 1
+      }
     }
-    return { awaiting, rework, accepted }
+    return { awaiting, overdueAwaiting, rework, accepted }
   }, [allPackages])
 
   const filteredQueue = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
     const items = allPackages.filter(({ wp, project }) => {
-      if (filter !== 'ALL' && wp.status !== filter) {
+      if (filter === 'OVERDUE_INSPECTION') {
+        if (wp.status !== 'UNDER_INSPECTION' || !isWorkPackageOverdue(wp)) return false
+      } else if (filter !== 'ALL' && wp.status !== filter) {
         return false
       }
       if (!q) return true
@@ -112,6 +143,20 @@ export function QualityInspectorWorkspace({
       active: filter === 'UNDER_INSPECTION',
       onClick: () => setFilter('UNDER_INSPECTION'),
     },
+    ...(counts.overdueAwaiting > 0
+      ? [
+          {
+            id: 'overdue-awaiting',
+            label: 'Past planned end',
+            count: counts.overdueAwaiting,
+            tone: 'warning' as const,
+            icon: 'clock' as const,
+            helper: 'Pending review past planned end',
+            active: filter === 'OVERDUE_INSPECTION',
+            onClick: () => setFilter('OVERDUE_INSPECTION'),
+          },
+        ]
+      : []),
     {
       id: 'rework',
       label: 'Corrections required',
@@ -134,6 +179,12 @@ export function QualityInspectorWorkspace({
     },
   ]
 
+  const lastUpdatedAt = packageQueries.reduce(
+    (max, q) => (q.dataUpdatedAt > max ? q.dataUpdatedAt : max),
+    0,
+  )
+  const isRefreshing = packageQueries.some((q) => q.isFetching)
+
   const isMultiProject = workspaceState.scopeMode === 'ALL_SAME_ROLE'
   const showSingleProjectHubLink =
     workspaceState.scopeMode === 'SINGLE_PROJECT' && workspaceState.activeProject
@@ -147,6 +198,11 @@ export function QualityInspectorWorkspace({
         workspaceState={workspaceState}
         onSelectProjectContext={onSelectProjectContext}
         isPlatformAdmin={isPlatformAdmin}
+        lastUpdatedAt={lastUpdatedAt}
+        isRefreshing={isRefreshing}
+        onRefresh={() => {
+          packageQueries.forEach((q) => void q.refetch())
+        }}
         primaryAction={
           showSingleProjectHubLink ? (
             <Link
@@ -194,7 +250,17 @@ export function QualityInspectorWorkspace({
       )}
 
       {!isLoading && !firstErrorQuery && (
-        <AttentionSummaryStrip heading="Inspection workload" items={summaryItems} />
+        <>
+          <AttentionSummaryStrip heading="Inspection workload" items={summaryItems} />
+          <div className="flex items-start gap-2 rounded-control border border-dashed border-advisory-indigo-700/60 bg-advisory-indigo-100/70 px-3.5 py-2.5 text-[12.5px] text-graphite-900">
+            <Icon name="shield" size={15} className="mt-0.5 shrink-0 text-advisory-indigo-700" />
+            <p>
+              <span className="font-semibold text-advisory-indigo-700">AI ADVISORY — NON-BINDING:</span>{' '}
+              Automated screening status and evidence photos are reviewed inside each inspection workspace.
+              Only authorised Quality Inspectors record official acceptance or rework decisions.
+            </p>
+          </div>
+        </>
       )}
 
       <section aria-labelledby="qi-queue-heading" className="space-y-4">
@@ -224,6 +290,9 @@ export function QualityInspectorWorkspace({
           {(
             [
               { id: 'UNDER_INSPECTION', label: `Awaiting inspection (${counts.awaiting})` },
+              ...(counts.overdueAwaiting > 0
+                ? [{ id: 'OVERDUE_INSPECTION' as const, label: `Past planned end (${counts.overdueAwaiting})` }]
+                : []),
               { id: 'REWORK_REQUIRED', label: `Corrections required (${counts.rework})` },
               { id: 'ACCEPTED', label: `Accepted (${counts.accepted})` },
               { id: 'ALL', label: `All packages (${allPackages.length})` },
@@ -289,15 +358,21 @@ export function QualityInspectorWorkspace({
                   className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Link
                         to={`/projects/${project.id}/work-packages/${wp.id}?tab=inspection`}
-                        state={{ returnTo: '/', returnLabel: 'Back to Pending Inspections' }}
+                        state={returnState}
                         className="text-[15px] font-semibold text-graphite-900 hover:text-survey-blue-700 hover:underline"
                       >
                         {wp.title}
                       </Link>
                       <WorkPackageStatusBadge status={wp.status} />
+                      <AttentionOwnershipBadge
+                        ownership={getAttentionOwnership(wp, 'QUALITY_INSPECTOR')}
+                      />
+                      {wp.status === 'UNDER_INSPECTION' && isWorkPackageOverdue(wp) && (
+                        <DueIndicatorBadge overdue />
+                      )}
                     </div>
 
                     <p className="text-[13px] text-graphite-700">
@@ -307,24 +382,45 @@ export function QualityInspectorWorkspace({
 
                     <p className="text-[12.5px] text-graphite-600 tabular-nums-mono">
                       Updated {formatAppDateTime(wp.updated_at)}
+                      {wp.status === 'UNDER_INSPECTION' && formatElapsedDuration(wp.updated_at)
+                        ? ` · Waiting ${formatElapsedDuration(wp.updated_at)}`
+                        : ''}
                       {wp.assigned_engineer_name
-                        ? ` · Submitted by ${wp.assigned_engineer_name}`
+                        ? ` · Engineer: ${wp.assigned_engineer_name}`
                         : ''}
                     </p>
                   </div>
 
-                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:shrink-0">
                     <Link
                       to={`/projects/${project.id}/work-packages/${wp.id}?tab=inspection`}
-                      state={{ returnTo: '/', returnLabel: 'Back to Pending Inspections' }}
+                      state={returnState}
                       className={`ui-button min-h-12 w-full sm:min-h-11 sm:w-auto ${
                         wp.status === 'UNDER_INSPECTION'
                           ? 'ui-button--primary'
                           : 'ui-button--secondary'
                       }`}
                     >
-                      {wp.status === 'UNDER_INSPECTION' ? 'Review Inspection' : 'Open Inspection'}
+                      {wp.status === 'UNDER_INSPECTION' ? 'Review Inspection' : 'Open Evidence'}
                     </Link>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      onClick={() =>
+                        setZonePreview({
+                          projectId: project.id,
+                          projectName: project.name,
+                          workZoneId: wp.work_zone_id,
+                          workZoneName: wp.work_zone_name,
+                          zoneMode: wp.assigned_zone_mode,
+                        })
+                      }
+                      aria-label={`View zone for ${wp.title}`}
+                      className="min-h-11 w-full sm:w-auto"
+                    >
+                      <Icon name="mapPin" size={15} />
+                      <span>View zone</span>
+                    </Button>
                   </div>
                 </li>
               )
@@ -332,6 +428,8 @@ export function QualityInspectorWorkspace({
           </ul>
         )}
       </section>
+
+      <WorkZonePreviewDialog target={zonePreview} onClose={() => setZonePreview(null)} />
     </section>
   )
 }

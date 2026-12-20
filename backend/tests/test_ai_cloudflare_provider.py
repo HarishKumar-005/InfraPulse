@@ -1089,3 +1089,98 @@ def test_clef_2_model_selector_and_response_validation() -> None:
     asyncio.run(_run())
     assert captured["url"].endswith(f"/ai/run/{CLEF_2_MODEL_ID}")
     assert captured["body"]["model"] == CLEF_2_REQUEST_MODEL
+
+
+def test_clef_structured_explanations_and_prompt_guardrails() -> None:
+    req = _build_sample_request()
+    captured_payloads: list[dict[str, Any]] = []
+
+    def _handler_rich(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured_payloads.append(body)
+        answers = {}
+        for idx, qid in enumerate(body["questions"].keys(), start=1):
+            answers[qid] = {
+                "type": "choice",
+                "choice": (
+                    VisualAssessmentOutcome.VISIBLE_ISSUE.value
+                    if idx == 1
+                    else VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE.value
+                ),
+                "confidence": 0.77,
+                "probabilities": {
+                    VisualAssessmentOutcome.VISIBLY_SATISFIED.value: 0.06,
+                    VisualAssessmentOutcome.VISIBLE_ISSUE.value: 0.80 if idx == 1 else 0.08,
+                    VisualAssessmentOutcome.INCONCLUSIVE.value: 0.07,
+                    VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE.value: 0.07 if idx == 1 else 0.79,
+                },
+                "visual_observation": f"Clef visual finding #{idx}.",
+                "reason_flagged": f"Flag reason #{idx}.",
+                "evidence_refs": ["img-1"],
+                "suggested_inspection_focus": f"Check focus #{idx}.",
+                "uncertainty_or_limitation": "Photograph cannot verify depth or compaction.",
+            }
+        return httpx.Response(
+            200,
+            json={
+                "success": True,
+                "result": {
+                    "model": CLEF_FLASH_REQUEST_MODEL,
+                    "answers": answers,
+                    "usage": {"input_tokens": 300, "output_tokens": 0},
+                },
+            },
+        )
+
+    def _handler_malformed(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        first_qid = next(iter(body["questions"].keys()))
+        answers = {
+            qid: {
+                "type": "choice",
+                "choice": VisualAssessmentOutcome.VISIBLY_SATISFIED.value,
+                "confidence": 0.9,
+                "probabilities": {
+                    VisualAssessmentOutcome.VISIBLY_SATISFIED.value: 0.9,
+                    VisualAssessmentOutcome.VISIBLE_ISSUE.value: 0.04,
+                    VisualAssessmentOutcome.INCONCLUSIVE.value: 0.03,
+                    VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE.value: 0.03,
+                },
+                **({"evidence_refs": ["not a valid ref!"]} if qid == first_qid else {}),
+            }
+            for qid in body["questions"]
+        }
+        return httpx.Response(
+            200,
+            json={
+                "success": True,
+                "result": {"model": CLEF_FLASH_REQUEST_MODEL, "answers": answers},
+            },
+        )
+
+    async def _run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler_rich)) as client:
+            provider = CloudflareClefProvider(
+                http_client=client, account_id="acct-1", api_token="tok-1"
+            )
+            assert provider.prompt_version == "clef-prompt-v3"
+            result = await provider.evaluate(req)
+            assert result.findings[0].visual_observation == "Clef visual finding #1."
+            assert result.findings[0].reason_flagged == "Flag reason #1."
+            assert result.findings[0].evidence_refs == ("img-1",)
+            assert result.findings[0].suggested_inspection_focus == "Check focus #1."
+            assert result.findings[0].criterion_name == req.criteria[0].name
+            assert result.findings[1].outcome == VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE
+            note = captured_payloads[0]["state"]["inspection_scope_note"].lower()
+            assert "compaction density" in note
+            assert "material strength" in note
+            assert "thickness" in note
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler_malformed)) as client:
+            provider = CloudflareClefProvider(
+                http_client=client, account_id="acct-1", api_token="tok-1"
+            )
+            with pytest.raises(VisionInvalidResponseError):
+                await provider.evaluate(req)
+
+    asyncio.run(_run())

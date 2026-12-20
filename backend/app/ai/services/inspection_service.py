@@ -26,7 +26,7 @@ from app.ai.domain.criteria import (
     CriterionResolutionStatus,
     InspectionCriterionCatalog,
 )
-from app.ai.domain.vocabulary import AIExecutionStatus
+from app.ai.domain.vocabulary import AIExecutionStatus, VisualAssessmentOutcome
 from app.ai.infrastructure.context_assembler import (
     EvidenceInspectionPreparer,
     PreparedEvidenceBundle,
@@ -43,9 +43,17 @@ from app.ai.infrastructure.errors import (
 )
 from app.ai.infrastructure.evidence_retriever import _resolve_snapshot_requirement_text
 from app.ai.providers.base import (
+    AIRoutingMetadata,
+    CriterionExplanationStatus,
     CriterionFinding,
+    ExplanationProvider,
+    ExplanationRunStatus,
     ImageInput,
+    ModelAttemptRecord,
     ProviderUsageMetadata,
+    VisionExplanationCriterionInput,
+    VisionExplanationRequest,
+    VisionExplanationResult,
     VisionInspectionRequest,
     VisionInspectionResult,
     VisionProvider,
@@ -63,8 +71,17 @@ from app.ai.providers.errors import (
     sanitize_provider_error_message,
 )
 from app.ai.providers.factory import (
+    build_classifier_chain,
+    build_explanation_chain,
     build_vision_provider,
     resolve_active_ai_provider_metadata,
+)
+from app.ai.routing.circuit_breaker import LocalUsageBudgetTracker, ModelCircuitBreaker
+from app.ai.routing.error_classifier import FailureCategory
+from app.ai.routing.model_chain import (
+    ChainExecutionError,
+    ModelCandidate,
+    execute_with_model_chain,
 )
 from app.api.v1.error_handlers import AppError
 from app.core.config import Settings
@@ -139,6 +156,10 @@ class AIInspectionService:
         authz_service: AuthorizationService | None = None,
         preparer: EvidenceInspectionPreparer | None = None,
         provider: VisionProvider | None = None,
+        classifier_chain: list[VisionProvider] | None = None,
+        explanation_chain: list[ExplanationProvider] | None = None,
+        circuit_breaker: ModelCircuitBreaker | None = None,
+        budget_tracker: LocalUsageBudgetTracker | None = None,
         catalog: InspectionCriterionCatalog = DEFAULT_CRITERION_CATALOG,
     ) -> None:
         self._storage = storage
@@ -155,6 +176,10 @@ class AIInspectionService:
             catalog=catalog,
         )
         self._provider_override = provider
+        self._classifier_chain_override = classifier_chain
+        self._explanation_chain_override = explanation_chain
+        self._circuit_breaker = circuit_breaker or ModelCircuitBreaker()
+        self._budget_tracker = budget_tracker
         self._catalog = catalog
 
     def _resolve_criteria_specs(
@@ -177,6 +202,7 @@ class AIInspectionService:
                 description=c.description,
                 verification_method=c.verification_method,
                 required_evidence_type=c.required_evidence_type,
+                inspection_guidance=c.inspection_guidance,
             )
             for c in (*resolution.visual_criteria, *resolution.non_visual_criteria)
         ]
@@ -202,6 +228,11 @@ class AIInspectionService:
         if isinstance(row.usage_json, dict) and row.usage_json:
             parsed_usage = ProviderUsageMetadata.model_validate(row.usage_json)
 
+        parsed_routing: AIRoutingMetadata | None = None
+        raw_routing = getattr(row, "routing_metadata_json", None)
+        if isinstance(raw_routing, dict) and raw_routing:
+            parsed_routing = AIRoutingMetadata.model_validate(raw_routing)
+
         return AIFindingRead(
             id=row.id,
             evidence_id=row.evidence_id,
@@ -217,6 +248,7 @@ class AIInspectionService:
             evidence_sha256=row.evidence_sha256,
             latency_ms=row.latency_ms,
             usage=parsed_usage,
+            routing_metadata=parsed_routing,
             criterion_findings=parsed_findings,
             error_code=row.error_code,
             error_message=row.error_message,
@@ -503,11 +535,15 @@ class AIInspectionService:
         request: VisionInspectionRequest,
         result: VisionInspectionResult,
         ai_inspection_enabled: bool,
+        ai_explanations_enabled: bool = False,
+        ai_classifier_fallback_enabled: bool = True,
         activity_code: str,
         requirement_code: str,
         criterion_catalog_supported: bool,
         criteria_specs: list[InspectionCriterionSpecRead],
         http_request_id: str | None,
+        findings_override: tuple[CriterionFinding, ...] | None = None,
+        routing_metadata: AIRoutingMetadata | None = None,
     ) -> AIScreeningExecutionResponse:
         raw_prompt_ver = getattr(provider, "prompt_version", None)
         prompt_version = (
@@ -515,24 +551,68 @@ class AIInspectionService:
             if isinstance(raw_prompt_ver, str) and raw_prompt_ver.strip()
             else None
         )
-        criterion_payload = [f.model_dump(mode="json") for f in result.findings]
+        final_findings = findings_override if findings_override is not None else result.findings
+        criterion_payload = [f.model_dump(mode="json") for f in final_findings]
         usage_payload: dict[str, Any] | None = (
             result.usage.model_dump(mode="json") if result.usage is not None else None
         )
-        completed_at = utc_now()
-        finding = self._ai_finding_repo.mark_completed(
-            session,
-            finding_id=finding_id,
-            provider_id=result.provider_id,
-            model_name=result.model_id,
-            model_version=result.model_version,
-            policy_version=request.policy_version,
-            prompt_version=prompt_version,
-            criterion_findings_json=criterion_payload,
-            latency_ms=result.latency_ms,
-            usage_json=usage_payload,
-            completed_at=completed_at,
+        routing_payload: dict[str, Any] | None = (
+            routing_metadata.model_dump(mode="json") if routing_metadata is not None else None
         )
+        completed_at = utc_now()
+        try:
+            finding = self._ai_finding_repo.mark_completed(
+                session,
+                finding_id=finding_id,
+                provider_id=result.provider_id,
+                model_name=result.model_id,
+                model_version=result.model_version,
+                policy_version=request.policy_version,
+                prompt_version=prompt_version,
+                criterion_findings_json=criterion_payload,
+                latency_ms=result.latency_ms,
+                usage_json=usage_payload,
+                routing_metadata_json=routing_payload,
+                completed_at=completed_at,
+            )
+        except TypeError:
+            finding = self._ai_finding_repo.mark_completed(
+                session,
+                finding_id=finding_id,
+                provider_id=result.provider_id,
+                model_name=result.model_id,
+                model_version=result.model_version,
+                policy_version=request.policy_version,
+                prompt_version=prompt_version,
+                criterion_findings_json=criterion_payload,
+                latency_ms=result.latency_ms,
+                usage_json=usage_payload,
+                completed_at=completed_at,
+            )
+        audit_details: dict[str, Any] = {
+            "ai_finding_id": str(finding.id),
+            "evidence_id": str(evidence_id),
+            "work_package_id": str(work_package_id),
+            "evaluation_sequence": evaluation_sequence,
+            "correlation_id": str(correlation_id),
+            "provider_id": result.provider_id,
+            "model_name": result.model_id,
+            "policy_version": request.policy_version,
+            "status": AIExecutionStatus.COMPLETED.value,
+            "findings_count": len(final_findings),
+            "latency_ms": result.latency_ms,
+            "is_advisory": True,
+        }
+        if routing_metadata is not None:
+            audit_details["explanation_status"] = routing_metadata.explanation_status.value
+            audit_details["explanation_provider_id"] = routing_metadata.explanation_provider_id
+            audit_details["explanation_model_name"] = routing_metadata.explanation_model_name
+            audit_details["classification_attempts_count"] = len(
+                routing_metadata.classification_attempts
+            )
+            audit_details["explanation_attempts_count"] = len(
+                routing_metadata.explanation_attempts
+            )
         self._audit_repo.create_event(
             session,
             project_id=project_id,
@@ -542,26 +622,15 @@ class AIInspectionService:
             entity_type="ai_finding",
             entity_id=str(finding.id),
             request_id=http_request_id,
-            details={
-                "ai_finding_id": str(finding.id),
-                "evidence_id": str(evidence_id),
-                "work_package_id": str(work_package_id),
-                "evaluation_sequence": evaluation_sequence,
-                "correlation_id": str(correlation_id),
-                "provider_id": result.provider_id,
-                "model_name": result.model_id,
-                "policy_version": request.policy_version,
-                "status": AIExecutionStatus.COMPLETED.value,
-                "findings_count": len(result.findings),
-                "latency_ms": result.latency_ms,
-                "is_advisory": True,
-            },
+            details=audit_details,
         )
         session.commit()
         return AIScreeningExecutionResponse(
             ai_inspection_enabled=ai_inspection_enabled,
-            active_provider_id=provider.provider_id,
-            active_model_name=provider.model_id,
+            ai_explanations_enabled=ai_explanations_enabled,
+            ai_classifier_fallback_enabled=ai_classifier_fallback_enabled,
+            active_provider_id=result.provider_id,
+            active_model_name=result.model_id,
             activity_code=activity_code,
             requirement_code=requirement_code,
             criterion_catalog_supported=criterion_catalog_supported,
@@ -587,18 +656,32 @@ class AIInspectionService:
         error_code: str,
         error_message: str,
         http_request_id: str | None,
+        routing_metadata: AIRoutingMetadata | None = None,
     ) -> None:
         session.rollback()
         safe_message = sanitize_provider_error_message(error_message)
         safe_code = error_code.strip()[:64] or "ai_screening_failed"
+        routing_payload: dict[str, Any] | None = (
+            routing_metadata.model_dump(mode="json") if routing_metadata is not None else None
+        )
         try:
-            self._ai_finding_repo.mark_failed(
-                session,
-                finding_id=finding_id,
-                error_code=safe_code,
-                error_message=safe_message,
-                completed_at=utc_now(),
-            )
+            try:
+                self._ai_finding_repo.mark_failed(
+                    session,
+                    finding_id=finding_id,
+                    error_code=safe_code,
+                    error_message=safe_message,
+                    routing_metadata_json=routing_payload,
+                    completed_at=utc_now(),
+                )
+            except TypeError:
+                self._ai_finding_repo.mark_failed(
+                    session,
+                    finding_id=finding_id,
+                    error_code=safe_code,
+                    error_message=safe_message,
+                    completed_at=utc_now(),
+                )
             self._audit_repo.create_event(
                 session,
                 project_id=project_id,
@@ -630,6 +713,298 @@ class AIInspectionService:
                 evidence_id,
             )
 
+    def _resolve_classifier_providers(
+        self,
+        settings: Settings,
+        *,
+        http_client: httpx.AsyncClient | None,
+        gemini_client: Any | None = None,
+    ) -> list[VisionProvider]:
+        if self._classifier_chain_override is not None:
+            return list(self._classifier_chain_override)
+        if self._provider_override is not None:
+            return [self._provider_override]
+        chain = build_classifier_chain(
+            settings,
+            http_client=http_client,
+            gemini_client=gemini_client,
+        )
+        if not chain:
+            # Delegate to single-provider resolver so exact error codes/messages match legacy tests.
+            return [
+                self._resolve_provider(
+                    settings,
+                    http_client=http_client,
+                    gemini_client=gemini_client,
+                )
+            ]
+        return chain
+
+    def _resolve_explanation_providers(
+        self,
+        settings: Settings,
+        *,
+        gemini_client: Any | None = None,
+    ) -> list[ExplanationProvider]:
+        if self._explanation_chain_override is not None:
+            return list(self._explanation_chain_override)
+        if not settings.AI_EXPLANATIONS_ENABLED:
+            return []
+        return list(build_explanation_chain(settings, gemini_client=gemini_client))
+
+    async def _run_explanation_chain(
+        self,
+        *,
+        settings: Settings,
+        bundle: PreparedEvidenceBundle,
+        correlation_id: uuid.UUID,
+        provider_request: VisionInspectionRequest,
+        classification_result: VisionInspectionResult,
+        classification_prompt_version: str | None,
+        classification_attempts: tuple[ModelAttemptRecord, ...],
+        gemini_client: Any | None,
+    ) -> tuple[tuple[CriterionFinding, ...], AIRoutingMetadata]:
+        """Run Chain B for applicable criteria without ever failing or altering classifications."""
+        spec_by_id = {c.criterion_id: c for c in bundle.context.visual_criteria}
+        explain_enabled = settings.AI_EXPLANATIONS_ENABLED or (
+            self._explanation_chain_override is not None
+        )
+        if not explain_enabled:
+            routing = AIRoutingMetadata(
+                classification_provider_id=classification_result.provider_id,
+                classification_model_name=classification_result.model_id,
+                classification_prompt_version=classification_prompt_version,
+                classification_attempts=classification_attempts,
+                explanation_status=ExplanationRunStatus.DISABLED,
+            )
+            return classification_result.findings, routing
+
+        # Select criteria warranting explanation to conserve generative model quota.
+        target_findings: list[CriterionFinding] = []
+        skipped_satisfied_ids: set[str] = set()
+        for f in classification_result.findings:
+            if (
+                f.outcome == VisualAssessmentOutcome.VISIBLY_SATISFIED
+                and not settings.AI_EXPLAIN_SATISFIED_CRITERIA
+            ):
+                skipped_satisfied_ids.add(f.criterion_id)
+            elif f.outcome in (
+                VisualAssessmentOutcome.VISIBLE_ISSUE,
+                VisualAssessmentOutcome.INCONCLUSIVE,
+                VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE,
+                VisualAssessmentOutcome.VISIBLY_SATISFIED,
+            ):
+                target_findings.append(f)
+
+        if not target_findings:
+            updated = tuple(
+                f.model_copy(
+                    update={"explanation_status": CriterionExplanationStatus.SKIPPED_SATISFIED}
+                )
+                if f.criterion_id in skipped_satisfied_ids
+                else f
+                for f in classification_result.findings
+            )
+            routing = AIRoutingMetadata(
+                classification_provider_id=classification_result.provider_id,
+                classification_model_name=classification_result.model_id,
+                classification_prompt_version=classification_prompt_version,
+                classification_attempts=classification_attempts,
+                explanation_status=ExplanationRunStatus.SKIPPED_NO_APPLICABLE_CRITERIA,
+            )
+            return updated, routing
+
+        exp_providers = self._resolve_explanation_providers(settings, gemini_client=gemini_client)
+        if not exp_providers:
+            updated = tuple(
+                f.model_copy(
+                    update={
+                        "explanation_status": (
+                            CriterionExplanationStatus.SKIPPED_SATISFIED
+                            if f.criterion_id in skipped_satisfied_ids
+                            else CriterionExplanationStatus.UNAVAILABLE
+                        ),
+                        "explanation_error_code": (
+                            None
+                            if f.criterion_id in skipped_satisfied_ids
+                            else FailureCategory.UNCONFIGURED.value
+                        ),
+                    }
+                )
+                for f in classification_result.findings
+            )
+            routing = AIRoutingMetadata(
+                classification_provider_id=classification_result.provider_id,
+                classification_model_name=classification_result.model_id,
+                classification_prompt_version=classification_prompt_version,
+                classification_attempts=classification_attempts,
+                explanation_status=ExplanationRunStatus.UNAVAILABLE,
+                explanation_error_code=FailureCategory.UNCONFIGURED.value,
+                explanation_error_message=(
+                    "No multimodal explanation models are configured with credentials."
+                ),
+            )
+            return updated, routing
+
+        exp_request = VisionExplanationRequest(
+            correlation_id=correlation_id,
+            activity_code=bundle.context.activity_code,
+            requirement_code=bundle.context.requirement_code,
+            criteria=tuple(
+                VisionExplanationCriterionInput(
+                    criterion_id=f.criterion_id,
+                    name=spec_by_id[f.criterion_id].name,
+                    description=spec_by_id[f.criterion_id].description,
+                    inspection_guidance=spec_by_id[f.criterion_id].inspection_guidance,
+                    classifier_outcome=f.outcome,
+                    classifier_provider_id=classification_result.provider_id,
+                    classifier_model_id=classification_result.model_id,
+                )
+                for f in target_findings
+                if f.criterion_id in spec_by_id
+            ),
+            images=provider_request.images,
+            policy_version=bundle.context.policy_version,
+            activity_name=bundle.context.activity_name,
+            requirement_label=bundle.context.requirement_label,
+            requirement_description=bundle.context.requirement_description,
+            photo_guidance=bundle.context.photo_guidance,
+        )
+
+        def _make_invoke(ep: ExplanationProvider) -> Any:
+            async def _call() -> VisionExplanationResult:
+                res = await ep.explain(exp_request)
+                res.validate_against_request(exp_request)
+                return res
+
+            return _call
+
+        candidates = [
+            ModelCandidate(
+                provider_id=ep.provider_id,
+                model_id=ep.model_id,
+                invoke=_make_invoke(ep),
+                estimated_tokens=settings.GEMINI_EXPLANATION_MAX_OUTPUT_TOKENS + 1500,
+                quota_scope_id=settings.resolve_provider_quota_scope(ep.provider_id),
+            )
+            for ep in exp_providers
+        ]
+
+        try:
+            chain_res = await execute_with_model_chain(
+                task_type="explanation",
+                candidates=candidates,
+                circuit_breaker=self._circuit_breaker,
+                budget_tracker=self._budget_tracker,
+                max_attempts_per_model=settings.AI_MODEL_CHAIN_MAX_ATTEMPTS_PER_MODEL,
+                max_fallbacks=settings.AI_MODEL_CHAIN_MAX_FALLBACKS,
+                max_total_attempts=settings.AI_MODEL_CHAIN_MAX_TOTAL_ATTEMPTS,
+                token_extractor=lambda r: (
+                    int(r.usage.total_tokens)
+                    if r.usage and r.usage.total_tokens is not None
+                    else 0
+                ),
+            )
+        except ChainExecutionError as exc:
+            fail_status = (
+                CriterionExplanationStatus.ALL_MODELS_UNAVAILABLE
+                if exc.all_models_unavailable
+                else CriterionExplanationStatus.UNAVAILABLE
+            )
+            run_status = (
+                ExplanationRunStatus.ALL_MODELS_UNAVAILABLE
+                if exc.all_models_unavailable
+                else ExplanationRunStatus.UNAVAILABLE
+            )
+            err_code = (
+                exc.last_error.category.value
+                if exc.last_error is not None
+                else FailureCategory.UNKNOWN_ERROR.value
+            )
+            err_msg = (
+                exc.last_error.safe_message
+                if exc.last_error is not None
+                else "Explanation generation failed across configured models."
+            )
+            updated = tuple(
+                f.model_copy(
+                    update={
+                        "explanation_status": (
+                            CriterionExplanationStatus.SKIPPED_SATISFIED
+                            if f.criterion_id in skipped_satisfied_ids
+                            else fail_status
+                        ),
+                        "explanation_error_code": (
+                            None if f.criterion_id in skipped_satisfied_ids else err_code
+                        ),
+                    }
+                )
+                for f in classification_result.findings
+            )
+            routing = AIRoutingMetadata(
+                classification_provider_id=classification_result.provider_id,
+                classification_model_name=classification_result.model_id,
+                classification_prompt_version=classification_prompt_version,
+                classification_attempts=classification_attempts,
+                explanation_status=run_status,
+                explanation_error_code=err_code,
+                explanation_error_message=err_msg,
+                explanation_attempts=exc.attempts,
+            )
+            return updated, routing
+
+        exp_result = chain_res.value
+        exp_by_id = {item.criterion_id: item for item in exp_result.explanations}
+        merged: list[CriterionFinding] = []
+        for f in classification_result.findings:
+            exp_item = exp_by_id.get(f.criterion_id)
+            if exp_item is not None:
+                merged.append(
+                    f.model_copy(
+                        update={
+                            "criterion_name": exp_item.criterion_name,
+                            "visual_observation": exp_item.visual_observation,
+                            "reason_flagged": exp_item.reason_flagged,
+                            "suggested_inspection_focus": exp_item.suggested_inspection_focus,
+                            "uncertainty_or_limitation": exp_item.uncertainty_or_limitation,
+                            "evidence_refs": exp_item.evidence_refs,
+                            "classification_consistency": exp_item.classification_consistency,
+                            "explanation_status": CriterionExplanationStatus.COMPLETED,
+                            "explanation_provider_id": exp_result.provider_id,
+                            "explanation_model_name": exp_result.model_id,
+                            "explanation_prompt_version": exp_result.prompt_version,
+                            "explanation_error_code": None,
+                        }
+                    )
+                )
+            elif f.criterion_id in skipped_satisfied_ids:
+                merged.append(
+                    f.model_copy(
+                        update={"explanation_status": CriterionExplanationStatus.SKIPPED_SATISFIED}
+                    )
+                )
+            else:
+                merged.append(
+                    f.model_copy(
+                        update={"explanation_status": CriterionExplanationStatus.UNAVAILABLE}
+                    )
+                )
+
+        routing = AIRoutingMetadata(
+            classification_provider_id=classification_result.provider_id,
+            classification_model_name=classification_result.model_id,
+            classification_prompt_version=classification_prompt_version,
+            classification_attempts=classification_attempts,
+            explanation_status=ExplanationRunStatus.COMPLETED,
+            explanation_provider_id=exp_result.provider_id,
+            explanation_model_name=exp_result.model_id,
+            explanation_prompt_version=exp_result.prompt_version,
+            explanation_latency_ms=exp_result.latency_ms,
+            explanation_attempts=chain_res.attempts,
+            usage_budget_snapshot=chain_res.budget_snapshot,
+        )
+        return tuple(merged), routing
+
     async def trigger_screening(
         self,
         session: Session,
@@ -645,7 +1020,7 @@ class AIInspectionService:
         trigger_source: str = "MANUAL_OPERATOR",
         allow_submission_auto_trigger: bool = False,
     ) -> AIScreeningExecutionResponse:
-        """Execute an authorized advisory AI screening request with two-phase persistence."""
+        """Execute an authorized advisory AI screening request with dual-chain failover."""
         if not settings.AI_INSPECTION_ENABLED:
             raise AppError(
                 code="AI_INSPECTION_DISABLED",
@@ -663,11 +1038,12 @@ class AIInspectionService:
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
-        provider = self._resolve_provider(
+        classifier_providers = self._resolve_classifier_providers(
             settings,
             http_client=http_client,
             gemini_client=gemini_client,
         )
+        provider = classifier_providers[0]
         correlation_id = uuid.uuid4()
 
         (
@@ -698,8 +1074,10 @@ class AIInspectionService:
         if reused_row is not None:
             return AIScreeningExecutionResponse(
                 ai_inspection_enabled=settings.AI_INSPECTION_ENABLED,
-                active_provider_id=provider.provider_id,
-                active_model_name=provider.model_id,
+                ai_explanations_enabled=settings.AI_EXPLANATIONS_ENABLED,
+                ai_classifier_fallback_enabled=settings.AI_CLASSIFIER_FALLBACK_ENABLED,
+                active_provider_id=reused_row.provider_id or provider.provider_id,
+                active_model_name=reused_row.model_name or provider.model_id,
                 activity_code=act_code,
                 requirement_code=req_code,
                 criterion_catalog_supported=catalog_supported,
@@ -710,6 +1088,8 @@ class AIInspectionService:
                 finding=self._to_finding_dto(reused_row),
             )
 
+        classification_attempts: tuple[ModelAttemptRecord, ...] = ()
+        winning_provider: VisionProvider = provider
         try:
             bundle = await run_in_threadpool(
                 self._prepare_evidence_bundle,
@@ -738,8 +1118,113 @@ class AIInspectionService:
                 requirement_description=bundle.context.requirement_description,
                 photo_guidance=bundle.context.photo_guidance,
             )
-            result = await provider.evaluate(provider_request)
-            result.validate_against_request(provider_request)
+
+            if len(classifier_providers) == 1 and self._classifier_chain_override is None:
+                # Preserve direct single-provider execution semantics for existing unit tests.
+                result = await provider.evaluate(provider_request)
+                result.validate_against_request(provider_request)
+                winning_provider = provider
+            else:
+                provider_by_key = {(p.provider_id, p.model_id): p for p in classifier_providers}
+
+                def _make_cls_invoke(cp: VisionProvider) -> Any:
+                    async def _call() -> VisionInspectionResult:
+                        res = await cp.evaluate(provider_request)
+                        res.validate_against_request(provider_request)
+                        return res
+
+                    return _call
+
+                cls_candidates = [
+                    ModelCandidate(
+                        provider_id=cp.provider_id,
+                        model_id=cp.model_id,
+                        invoke=_make_cls_invoke(cp),
+                        quota_scope_id=settings.resolve_provider_quota_scope(cp.provider_id),
+                    )
+                    for cp in classifier_providers
+                ]
+                cls_budget_tracker = (
+                    self._budget_tracker
+                    if self._budget_tracker is not None
+                    and all(
+                        self._budget_tracker.has_budget(cp.model_id)
+                        for cp in classifier_providers
+                    )
+                    else None
+                )
+                chain_out = await execute_with_model_chain(
+                    task_type="classification",
+                    candidates=cls_candidates,
+                    circuit_breaker=self._circuit_breaker,
+                    budget_tracker=cls_budget_tracker,
+                    max_attempts_per_model=settings.AI_MODEL_CHAIN_MAX_ATTEMPTS_PER_MODEL,
+                    max_fallbacks=settings.AI_MODEL_CHAIN_MAX_FALLBACKS,
+                    max_total_attempts=settings.AI_MODEL_CHAIN_MAX_TOTAL_ATTEMPTS,
+                    token_extractor=lambda r: (
+                        int(r.usage.total_tokens)
+                        if r.usage and r.usage.total_tokens is not None
+                        else 0
+                    ),
+                )
+                result = chain_out.value
+                classification_attempts = chain_out.attempts
+                winning_provider = provider_by_key.get(
+                    (chain_out.provider_id, chain_out.model_id), provider
+                )
+        except ChainExecutionError as chain_exc:
+            raw_err = chain_exc.original_exception
+            if isinstance(raw_err, VisionProviderError):
+                app_code, safe_msg, http_status = _map_provider_error(raw_err)
+                err_code = raw_err.code
+            else:
+                err_code = (
+                    chain_exc.last_error.category.value
+                    if chain_exc.last_error is not None
+                    else FailureCategory.UNKNOWN_ERROR.value
+                )
+                safe_msg = (
+                    chain_exc.last_error.safe_message
+                    if chain_exc.last_error is not None
+                    else "All configured classification models are temporarily unavailable."
+                )
+                app_code = (
+                    "AI_PROVIDER_RATE_LIMITED"
+                    if err_code in (
+                        FailureCategory.QUOTA_RPM_LIMITED.value,
+                        FailureCategory.QUOTA_TPM_LIMITED.value,
+                        FailureCategory.QUOTA_RPD_EXHAUSTED.value,
+                        FailureCategory.RATE_LIMITED.value,
+                    )
+                    else "AI_PROVIDER_UNAVAILABLE"
+                )
+                http_status = (
+                    status.HTTP_429_TOO_MANY_REQUESTS
+                    if app_code == "AI_PROVIDER_RATE_LIMITED"
+                    else status.HTTP_503_SERVICE_UNAVAILABLE
+                )
+            fail_routing = AIRoutingMetadata(
+                classification_provider_id=provider.provider_id,
+                classification_model_name=provider.model_id,
+                classification_attempts=chain_exc.attempts,
+            )
+            await run_in_threadpool(
+                self._finalize_failed,
+                session,
+                finding_id=finding_id,
+                project_id=project_id,
+                work_package_id=wp_id,
+                evidence_id=evidence_id,
+                evaluation_sequence=seq,
+                correlation_id=correlation_id,
+                auth=auth,
+                provider=provider,
+                error_code=err_code,
+                error_message=safe_msg,
+                http_request_id=http_request_id,
+                routing_metadata=fail_routing,
+            )
+            raise AppError(code=app_code, message=safe_msg, status_code=http_status) from chain_exc
         except asyncio.CancelledError:
             self._finalize_failed(
                 session,
@@ -838,6 +1323,23 @@ class AIInspectionService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             ) from exc
 
+        cls_prompt_raw = getattr(winning_provider, "prompt_version", None)
+        cls_prompt_version = (
+            cls_prompt_raw.strip()[:64]
+            if isinstance(cls_prompt_raw, str) and cls_prompt_raw.strip()
+            else None
+        )
+        merged_findings, routing_metadata = await self._run_explanation_chain(
+            settings=settings,
+            bundle=bundle,
+            correlation_id=correlation_id,
+            provider_request=provider_request,
+            classification_result=result,
+            classification_prompt_version=cls_prompt_version,
+            classification_attempts=classification_attempts,
+            gemini_client=gemini_client,
+        )
+
         return await run_in_threadpool(
             self._finalize_completed,
             session,
@@ -848,15 +1350,19 @@ class AIInspectionService:
             evaluation_sequence=seq,
             correlation_id=correlation_id,
             auth=auth,
-            provider=provider,
+            provider=winning_provider,
             request=provider_request,
             result=result,
             ai_inspection_enabled=settings.AI_INSPECTION_ENABLED,
+            ai_explanations_enabled=settings.AI_EXPLANATIONS_ENABLED,
+            ai_classifier_fallback_enabled=settings.AI_CLASSIFIER_FALLBACK_ENABLED,
             activity_code=act_code,
             requirement_code=req_code,
             criterion_catalog_supported=catalog_supported,
             criteria_specs=criteria_specs,
             http_request_id=http_request_id,
+            findings_override=merged_findings,
+            routing_metadata=routing_metadata,
         )
 
     def list_screening_history(
@@ -901,6 +1407,10 @@ class AIInspectionService:
         active_provider_id, active_model_name = self._resolve_active_provider_metadata(settings)
         return AIScreeningHistoryResponse(
             ai_inspection_enabled=bool(settings.AI_INSPECTION_ENABLED) if settings else False,
+            ai_explanations_enabled=bool(settings.AI_EXPLANATIONS_ENABLED) if settings else False,
+            ai_classifier_fallback_enabled=(
+                bool(settings.AI_CLASSIFIER_FALLBACK_ENABLED) if settings else True
+            ),
             active_provider_id=active_provider_id,
             active_model_name=active_model_name,
             activity_code=act_code,
@@ -1003,6 +1513,10 @@ class AIInspectionService:
         active_provider_id, active_model_name = self._resolve_active_provider_metadata(settings)
         return WorkPackageAIScreeningResponse(
             ai_inspection_enabled=bool(settings.AI_INSPECTION_ENABLED) if settings else False,
+            ai_explanations_enabled=bool(settings.AI_EXPLANATIONS_ENABLED) if settings else False,
+            ai_classifier_fallback_enabled=(
+                bool(settings.AI_CLASSIFIER_FALLBACK_ENABLED) if settings else True
+            ),
             active_provider_id=active_provider_id,
             active_model_name=active_model_name,
             work_package_id=wp.id,

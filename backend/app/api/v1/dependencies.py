@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.ai.providers.base import VisionProvider
+from app.ai.routing.circuit_breaker import LocalUsageBudgetTracker, ModelCircuitBreaker
 from app.ai.services.inspection_service import AIInspectionService
 from app.api.v1.error_handlers import AppError
 from app.core.config import Settings, get_settings
@@ -146,12 +147,31 @@ def get_vision_provider_override() -> VisionProvider | None:
     return None
 
 
+def get_ai_circuit_breaker(request: Request) -> ModelCircuitBreaker | None:
+    """Provide the FastAPI-app-scoped model circuit breaker when initialized."""
+    breaker = getattr(request.app.state, "ai_circuit_breaker", None)
+    return breaker if isinstance(breaker, ModelCircuitBreaker) else None
+
+
+def get_ai_budget_tracker(request: Request) -> LocalUsageBudgetTracker | None:
+    """Provide the FastAPI-app-scoped conservative local usage budget tracker."""
+    tracker = getattr(request.app.state, "ai_budget_tracker", None)
+    return tracker if isinstance(tracker, LocalUsageBudgetTracker) else None
+
+
 def get_ai_inspection_service(
     storage: Annotated[EvidenceObjectStorage, Depends(get_evidence_storage)],
     provider: Annotated[VisionProvider | None, Depends(get_vision_provider_override)],
+    circuit_breaker: Annotated[ModelCircuitBreaker | None, Depends(get_ai_circuit_breaker)],
+    budget_tracker: Annotated[LocalUsageBudgetTracker | None, Depends(get_ai_budget_tracker)],
 ) -> AIInspectionService:
-    """Provide AIInspectionService wired to private storage and optional provider override."""
-    return AIInspectionService(storage=storage, provider=provider)
+    """Provide AIInspectionService wired to private storage, breaker, and budget tracker."""
+    return AIInspectionService(
+        storage=storage,
+        provider=provider,
+        circuit_breaker=circuit_breaker,
+        budget_tracker=budget_tracker,
+    )
 
 
 def get_geofence_service() -> GeofenceService:

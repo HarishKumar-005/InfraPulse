@@ -187,31 +187,36 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('AI Visual Screening')).toBeInTheDocument()
-    expect(screen.getByText('AI ADVISORY — NON-BINDING')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        /AI-generated visual findings are advisory only\. Final quality acceptance or rejection must be determined by an authorized human Quality Inspector\./i,
-      ),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Surface Finish & Edge Joints')).toBeInTheDocument()
+    expect(screen.getByText('AI Screening')).toBeInTheDocument()
+    expect(screen.getByText('Advisory only — inspector verifies')).toBeInTheDocument()
 
-    // Latest run (#2) omits null confidence/explanation without inventing values
-    expect(await screen.findByText('Execution #2')).toBeInTheDocument()
-    expect(screen.getByText('VISIBLY_SATISFIED')).toBeInTheDocument()
-    expect(screen.getByText('Surface Finish & Edge Joints')).toBeInTheDocument()
+    // Default plain-language view hides raw IDs, scores, and execution metadata
+    expect(screen.getAllByText('No visible issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Photo: road-surface\.jpg \(Completed Surface\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/Verify directly as Quality Inspector/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Execution ID:/i)).not.toBeVisible()
     expect(screen.queryByText(/Model confidence/i)).not.toBeInTheDocument()
 
-    // Non-visual & deterministic criteria are separated and never marked photo-verified
+    // Non-visual & deterministic criteria are separated and clearly labelled for manual check
+    expect(screen.getByText('Additional verification required')).toBeInTheDocument()
+    expect(screen.getByText('Not checked by photo AI')).toBeInTheDocument()
     expect(screen.getByText('Compacted Pavement Thickness Core')).toBeInTheDocument()
     expect(screen.getByText('Evidence Timestamp & Checksum Match')).toBeInTheDocument()
-    expect(screen.getAllByText('NOT_VISUALLY_VERIFIABLE')).toHaveLength(2)
+    expect(screen.getAllByText('Manual check')).toHaveLength(2)
 
-    // History lists both #1 and #2 and lets inspector inspect earlier #1
-    expect(screen.getByText('Screening History (2)')).toBeInTheDocument()
+    // Progressive disclosure: expand Technical details for scores, raw IDs, and screening history
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(screen.getByText('Screening history (2)')).toBeInTheDocument()
+    expect(screen.getAllByText('#2 · COMPLETED').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText(/Provider score:/i)).not.toBeInTheDocument()
+
+    // Switch to earlier run #1 -> plain-language summary updates and raw score is inside Technical details
     fireEvent.click(screen.getByRole('button', { name: 'View #1' }))
-    expect(await screen.findByText('Execution #1')).toBeInTheDocument()
-    expect(screen.getByText('VISIBLE_ISSUE')).toBeInTheDocument()
-    expect(screen.getByText(/Model confidence \(non-calibrated\): 78\.0%/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Viewing earlier screening run \(#1\)/i)).toBeInTheDocument()
+    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Provider score: 78\.0%/i)).toBeInTheDocument()
+    expect(screen.getByText(/Distribution:/i)).toBeInTheDocument()
   })
 
   it('handles PENDING, FAILED + Retry, and disabled AI feature flag without fabricating findings', async () => {
@@ -248,14 +253,23 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
+    expect(await screen.findByText('Screening in progress')).toBeInTheDocument()
     expect(
-      await screen.findByText('Screening In Progress / Awaiting Completion'),
+      screen.getByText(/Incomplete runs are never treated as clear/i),
     ).toBeInTheDocument()
-    expect(screen.queryByText('Visual Criterion Findings')).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'AI screening findings' })).not.toBeInTheDocument()
 
     // Simulate switching/reloading into FAILED state and retrying
     await qc.invalidateQueries({ queryKey: ['evidence-ai-screening', PROJECT_ID, EV_ID] })
-    expect(await screen.findByText('vision_timeout')).toBeInTheDocument()
+    expect(await screen.findByText('Screening incomplete')).toBeInTheDocument()
+    expect(
+      screen.getByText('Timed out waiting for provider response.'),
+    ).toBeInTheDocument()
+    // Error code lives inside collapsed Technical details, not default view
+    expect(screen.queryByText('vision_timeout')).not.toBeVisible()
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(screen.getByText('vision_timeout')).toBeVisible()
+
     const triggerDeferred: { resolve?: (val: AIScreeningExecutionResponse) => void } = {}
     const triggerSpy = vi.spyOn(workPackageApi, 'triggerEvidenceAIScreening').mockImplementation(
       () =>
@@ -264,13 +278,14 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
         }),
     )
 
-    const retryBtn = screen.getByRole('button', { name: 'Retry AI Screening' })
+    const retryBtn = screen.getByRole('button', { name: 'Retry screening' })
     fireEvent.click(retryBtn)
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Running AI Screening...' })).toBeDisabled(),
+      expect(screen.getByText('Screening in progress')).toBeInTheDocument(),
     )
     expect(triggerSpy).toHaveBeenCalledTimes(1)
+    expect(triggerSpy).toHaveBeenCalledWith(PROJECT_ID, EV_ID, undefined)
 
     triggerDeferred.resolve?.({
       is_advisory: true,
@@ -285,10 +300,10 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       finding: COMPLETED_FINDING_2,
     })
 
-    expect(await screen.findByText('Execution #2')).toBeInTheDocument()
+    expect((await screen.findAllByText('#2 · COMPLETED')).length).toBeGreaterThanOrEqual(1)
     expect(historySpy).toHaveBeenCalled()
 
-    // AI disabled & unsupported catalog checks disable the trigger cleanly
+    // AI disabled hides trigger cleanly without error alarm or spinner
     historySpy.mockResolvedValueOnce(
       makeHistory({
         ai_inspection_enabled: false,
@@ -305,9 +320,13 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
         />
       </QueryClientProvider>,
     )
-    expect(await screen.findByText(/AI Screening Disabled on Server/i)).toBeInTheDocument()
-    expect(screen.getByText(/Unsupported Requirement for Visual AI/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Run AI Screening' })).toBeDisabled()
+    expect(
+      await screen.findByText('AI screening unavailable for this project'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Continue reviewing the original photograph directly/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i })).not.toBeInTheDocument()
   })
 
   it('hides Run AI Screening for contractor roles & archived projects, and leaves human inspection independent on failure', async () => {
@@ -331,8 +350,10 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('AI Visual Screening')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /AI Screening/i })).not.toBeInTheDocument()
+    expect(await screen.findByText('AI Screening')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i }),
+    ).not.toBeInTheDocument()
 
     // Full HumanInspectionPanel remains operational even when AI screening failed/disabled
     const wpInspect: WorkPackageRead = {
@@ -446,13 +467,14 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     )
 
     expect(await screen.findByText('HUMAN INSPECTION DECISION')).toBeInTheDocument()
-    expect(screen.getByText('AI Visual Screening')).toBeInTheDocument()
+    expect(screen.getByText('AI Screening')).toBeInTheDocument()
     expect(
-      await screen.findByText(/Disabled on server · 1 historical advisory record/i),
+      await screen.findByText('AI screening unavailable for this project'),
     ).toBeInTheDocument()
-    expect(screen.queryByText('vision_timeout')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /details/i }))
-    expect(await screen.findByText('vision_timeout')).toBeInTheDocument()
+    // Historical diagnostic code stays tucked inside collapsed Technical details
+    expect(screen.queryByText('vision_timeout')).not.toBeVisible()
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(await screen.findByText('vision_timeout')).toBeVisible()
     const decideBtn = screen.getByRole('button', { name: /Record Inspection Decision/i })
     expect(decideBtn).toBeDisabled()
     fireEvent.click(screen.getByRole('radio', { name: /Accept completed work/i }))
@@ -509,15 +531,22 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('INCONCLUSIVE')).toBeInTheDocument()
-    expect(screen.getByText('INSUFFICIENT_EVIDENCE')).toBeInTheDocument()
+    expect(await screen.findByText('Unable to assess')).toBeInTheDocument()
+    expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
 
-    // Click Run AI Screening -> 503 AI_INSPECTION_DISABLED surfaces cleanly & disables run
-    fireEvent.click(screen.getByRole('button', { name: 'Run AI Screening' }))
-    expect(await screen.findByText('AI_INSPECTION_DISABLED')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Run AI Screening' })).toBeDisabled()
+    // Completed screening hides prominent trigger; quiet Re-screen lives inside Technical details
+    expect(screen.queryByRole('button', { name: 'Run AI Screening' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Technical details'))
+    // Click Re-screen photo -> 503 AI_INSPECTION_DISABLED surfaces cleanly & removes trigger
+    fireEvent.click(screen.getByRole('button', { name: 'Re-screen photo' }))
+    expect(
+      await screen.findByText('AI screening unavailable for this project'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i }),
+    ).not.toBeInTheDocument()
 
-    // Archived project hides Run AI Screening even for QUALITY_INSPECTOR
+    // Archived project hides screening trigger even for QUALITY_INSPECTOR
     rerender(
       <QueryClientProvider client={qc}>
         <AIScreeningPanel
@@ -528,7 +557,9 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
         />
       </QueryClientProvider>,
     )
-    expect(screen.queryByRole('button', { name: /AI Screening/i })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i }),
+    ).not.toBeInTheDocument()
   })
 
   it('replaces the evidence preview <img> element when switching slides without retaining stale bitmaps', async () => {
@@ -800,26 +831,25 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
+    expect(await screen.findByText('No visible issue detected')).toBeInTheDocument()
+    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Unable to assess')).toBeInTheDocument()
+    expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
+    expect(screen.getByText('Manual check')).toBeInTheDocument()
     expect(
-      await screen.findByText(/4 separate checks — evaluated independently/i),
-    ).toBeInTheDocument()
-    expect(screen.getByText('VISIBLY_SATISFIED')).toBeInTheDocument()
-    expect(screen.getByText('VISIBLE_ISSUE')).toBeInTheDocument()
-    expect(screen.getByText('INCONCLUSIVE')).toBeInTheDocument()
-    expect(screen.getByText('INSUFFICIENT_EVIDENCE')).toBeInTheDocument()
-    expect(screen.getByText('NOT_VISUALLY_VERIFIABLE')).toBeInTheDocument()
-    expect(
-      screen.getByText(/Detail is missing, obstructed, backfilled\/concealed, or cropped out/i),
+      screen.getByText(/obscured, cropped, or not visible in this photograph/i),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(/Relevant visual context is present, but visual ambiguity prevents reliable/i),
+      screen.getByText(/photo is ambiguous for this check/i),
     ).toBeInTheDocument()
 
-    // Switch to historical v1 run -> legacy combined criterion ID renders gracefully
+    // Switch to historical v1 run inside Technical details -> legacy combined criterion ID humanizes gracefully
+    fireEvent.click(screen.getByText('Technical details'))
     fireEvent.click(screen.getByRole('button', { name: 'View #1' }))
     expect(
-      await screen.findByText(/Historical criterion record \(policy 2026-12-v1\)/i),
+      await screen.findByText('Barriers And Shoring'),
     ).toBeInTheDocument()
+    expect(screen.getByText(/2026-12-v1/i)).toBeVisible()
   })
 
   it('displays normalized Gemini Decision 2 findings alongside historical Cloudflare Clef runs without provider-specific UI code', async () => {
@@ -880,15 +910,23 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('Execution #2')).toBeInTheDocument()
-    expect(screen.getAllByText(/google_gemini/i).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByText(/gemini-decision-2/i).length).toBeGreaterThanOrEqual(1)
+    expect(await screen.findByText('Surface Finish & Edge Joints')).toBeInTheDocument()
+    expect(screen.getAllByText('No visible issue detected').length).toBeGreaterThanOrEqual(1)
+    // Provider ID, model name, and uncalibrated score are hidden in default view
+    for (const el of screen.queryAllByText(/google_gemini/i)) {
+      expect(el).not.toBeVisible()
+    }
+    for (const el of screen.queryAllByText(/91\.0%/i)) {
+      expect(el).not.toBeVisible()
+    }
+    // Expanding Technical details exposes normalized provider metadata and historical Cloudflare run
+    fireEvent.click(screen.getByText('Technical details'))
+    expect(screen.getByText(/Google Gemini Decision 2 \(gemini-decision-2\)/i)).toBeVisible()
     expect(screen.getAllByText(/91\.0%/i).length).toBeGreaterThanOrEqual(1)
 
     // Historical Cloudflare run remains switchable and readable
     fireEvent.click(screen.getByRole('button', { name: 'View #1' }))
-    expect(await screen.findByText('Execution #1')).toBeInTheDocument()
-    expect(screen.getAllByText(/cloudflare_workers_ai/i).length).toBeGreaterThanOrEqual(1)
+    expect(await screen.findByText(/Cloudflare Workers AI \(@cf\/cloudflare\/clef-flash\)/i)).toBeVisible()
   })
 
   it('integrates AI screening status badges and inline panel inside EvidenceChecklistPanel with strict RBAC and Re-screen semantics', async () => {
@@ -1032,17 +1070,22 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('AI Advisory: 1 issue flagged')).toBeInTheDocument()
+    expect(await screen.findByText('1 potential issue detected')).toBeInTheDocument()
     // Zero per-evidence history calls until expanded
     expect(summarySpy).toHaveBeenCalledTimes(1)
     expect(historySpy).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'AI screening' }))
-    expect(await screen.findByText('Execution #1')).toBeInTheDocument()
-    expect(screen.getByText(/Gemini selected-option choice probability/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Run AI Screening' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Surface Finish & Edge Joints')).toBeInTheDocument()
+    expect(screen.getByText('AI Screening')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i })).not.toBeInTheDocument()
 
-    // Switch role to QUALITY_INSPECTOR -> explicit Run AI Screening button triggers manual re-screen
+    // Expand AI Screening's Technical details (last summary) to verify provider-specific score note
+    const techSummaries = screen.getAllByText('Technical details')
+    fireEvent.click(techSummaries[techSummaries.length - 1])
+    expect(screen.getByText(/Provider choice probability \(uncalibrated/i)).toBeVisible()
+
+    // Switch role to QUALITY_INSPECTOR -> quiet Re-screen photo inside Technical details triggers manual re-screen
     rerender(
       <QueryClientProvider client={qc}>
         <EvidenceChecklistPanel
@@ -1056,7 +1099,7 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    const rescreenBtn = await screen.findByRole('button', { name: 'Run AI Screening' })
+    const rescreenBtn = await screen.findByRole('button', { name: 'Re-screen photo' })
     fireEvent.click(rescreenBtn)
     await waitFor(() => expect(triggerSpy).toHaveBeenCalledWith(PROJECT_ID, EV_ID, undefined))
   })

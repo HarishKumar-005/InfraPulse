@@ -21,6 +21,7 @@ import {
   formatAppDateTime,
   formatGeofencePlainLabel,
   locationProvenanceLabel,
+  pluralize,
   workPackageStatusVisual,
 } from './statusHelpers'
 
@@ -833,39 +834,38 @@ export function EvidenceChecklistPanel({
               const aiSummary = aiSummaryByEvidenceId.get(ev.id)
               const latestAi = aiSummary?.latest_finding ?? null
               const isAiOpen = openAIScreeningEvId === ev.id
-              let aiPillLabel = 'AI Advisory: Not screened'
+              let aiPillLabel = 'Screening pending'
               let aiPillClasses = 'border-line-300 bg-drafting-0 text-graphite-700'
               if (aiSummary && (!aiSummary.criterion_catalog_supported || !aiSummary.has_visual_criteria)) {
-                aiPillLabel = 'AI: Non-visual criteria'
+                aiPillLabel = 'Additional verification required'
+                aiPillClasses = 'border-line-300 bg-survey-50 text-graphite-700'
+              } else if (aiSummaryQuery.data && !aiSummaryQuery.data.ai_inspection_enabled) {
+                aiPillLabel = 'AI screening unavailable'
                 aiPillClasses = 'border-line-300 bg-survey-50 text-graphite-700'
               } else if (latestAi?.status === 'PENDING') {
-                aiPillLabel = 'AI Advisory: Screening in progress'
-                aiPillClasses = 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
+                aiPillLabel = 'Screening in progress'
+                aiPillClasses = 'border-line-300 bg-survey-50 text-graphite-700'
               } else if (latestAi?.status === 'FAILED') {
-                aiPillLabel = 'AI Advisory: Screening failed'
+                aiPillLabel = 'Screening incomplete'
                 aiPillClasses =
-                  'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700'
+                  'border-hazard-crimson-700/50 bg-hazard-crimson-100 text-hazard-crimson-700'
               } else if (latestAi?.status === 'COMPLETED') {
                 const issueCount = latestAi.criterion_findings.filter(
                   (f) => f.outcome === 'VISIBLE_ISSUE',
                 ).length
-                const uncertainCount = latestAi.criterion_findings.filter(
+                const inconclusiveCount = latestAi.criterion_findings.filter(
                   (f) => f.outcome === 'INCONCLUSIVE' || f.outcome === 'INSUFFICIENT_EVIDENCE',
                 ).length
-                const satisfiedCount = latestAi.criterion_findings.filter(
-                  (f) => f.outcome === 'VISIBLY_SATISFIED',
-                ).length
                 if (issueCount > 0) {
-                  aiPillLabel = `AI Advisory: ${issueCount} issue${issueCount === 1 ? '' : 's'} flagged`
+                  aiPillLabel = `${pluralize(issueCount, 'potential issue')} detected`
                   aiPillClasses =
-                    'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700'
-                } else if (uncertainCount > 0) {
-                  aiPillLabel = `AI Advisory: ${uncertainCount} inconclusive/insufficient`
-                  aiPillClasses = 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
+                    'border-hazard-crimson-700/50 bg-hazard-crimson-100 text-hazard-crimson-700'
+                } else if (inconclusiveCount > 0) {
+                  aiPillLabel = `${pluralize(inconclusiveCount, 'check')} unable to assess`
+                  aiPillClasses = 'border-[#9A6300]/45 bg-[#FFF6E5] text-[#7A4F00]'
                 } else {
-                  aiPillLabel = `AI Advisory: ${satisfiedCount} visibly satisfied`
-                  aiPillClasses =
-                    'border-advisory-indigo-700 bg-advisory-indigo-100 text-advisory-indigo-700'
+                  aiPillLabel = 'No visible issue detected'
+                  aiPillClasses = 'border-[#2E6F4E]/45 bg-[#EDF6F0] text-[#22543B]'
                 }
               }
 

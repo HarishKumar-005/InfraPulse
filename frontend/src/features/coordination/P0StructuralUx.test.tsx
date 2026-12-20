@@ -402,7 +402,7 @@ describe('InfraPulse P0 Structural UX Repair Contracts', () => {
 
     // Decision controls are immediately rendered alongside compact AI bar without developer backticks
     expect(await screen.findByText('HUMAN INSPECTION DECISION')).toBeInTheDocument()
-    expect(await screen.findByText(/Disabled on server · Human inspection required/i)).toBeInTheDocument()
+    expect(await screen.findByText('AI screening unavailable for this project')).toBeInTheDocument()
     expect(screen.queryByText(/`AI_INSPECTION_ENABLED=false`/)).not.toBeInTheDocument()
 
     // Zone map stays unmounted and workZoneApi.get isn't fired until toggled to Zone Map
@@ -413,10 +413,11 @@ describe('InfraPulse P0 Structural UX Repair Contracts', () => {
     await waitFor(() => expect(zoneGetSpy).toHaveBeenCalledWith(PROJECT_ID, ZONE_ID, 'DYNAMIC'))
     expect(await screen.findByLabelText('Inspector evidence location map')).toBeInTheDocument()
 
-    // Expand compact AI bar on demand
-    await user.click(screen.getByRole('button', { name: 'Details' }))
-    expect(await screen.findByText(/AI Screening Disabled on Server:/i)).toBeInTheDocument()
-    expect(screen.queryByText(/`AI_INSPECTION_ENABLED=false`/)).not.toBeInTheDocument()
+    // Compact disabled AI state stays plain-language and free of developer env flags
+    expect(
+      screen.getByText(/Continue reviewing the original photograph directly/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/AI_INSPECTION_ENABLED/)).not.toBeInTheDocument()
 
     // Inspection timeline only fetches once History tab is explicitly clicked
     expect(timelineSpy).not.toHaveBeenCalled()

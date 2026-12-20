@@ -17,6 +17,7 @@ import type {
 import { AIScreeningPanel } from './AIScreeningPanel'
 import { EvidenceLocationSummary } from './EvidenceLocationSummary'
 import {
+  auditStatusLabel,
   evidenceSubmissionStatusLabel,
   formatAppDateTime,
   humanInspectionDecisionLabel,
@@ -720,11 +721,11 @@ export function HumanInspectionPanel({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900">
-                Original Evidence Canvas
+              <h3 className="text-[13px] font-semibold text-graphite-900">
+                Evidence Review
               </h3>
               <p className="text-[12px] text-graphite-700">
-                Private authenticated photos · Reviewable independently
+                Submitted photographs and location validation
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -932,20 +933,20 @@ export function HumanInspectionPanel({
                         ? slideAi.criterion_findings.filter((f) => f.outcome === 'VISIBLE_ISSUE')
                             .length
                         : 0
-                    const aiHint =
+                    const photoStatusHint =
                       slideAi?.status === 'PENDING'
-                        ? ' · AI…'
+                        ? ' · Checking…'
                         : slideAi?.status === 'FAILED'
-                          ? ' · AI!'
+                          ? ' · Incomplete'
                           : issueHits > 0
-                            ? ` · AI: ${pluralize(issueHits, 'issue')}`
+                            ? ` · ${pluralize(issueHits, 'potential issue')}`
                             : ''
                     return (
                       <Button
                         key={slide.item.id}
                         type="button"
                         aria-pressed={isCurrent}
-                        title={`${slide.requirementLabel} (${slide.requirementCode})`}
+                        title={slide.requirementLabel}
                         onClick={() => setActiveSlideIndex(idx)}
                         className={[
                           'inline-flex min-h-11 items-center rounded-control border px-2.5 text-[12px] font-semibold lg:min-h-8',
@@ -955,7 +956,7 @@ export function HumanInspectionPanel({
                         ].join(' ')}
                       >
                         {idx + 1}. {slide.requirementLabel}
-                        {aiHint}
+                        {photoStatusHint}
                       </Button>
                     )
                   })}
@@ -1013,60 +1014,84 @@ export function HumanInspectionPanel({
           )}
         </div>
 
-        {/* B. Right Sticky Column: Human Inspection Decision FIRST, Compact AI Screening BELOW */}
+        {/* B. Right Sticky Column: 1. Summary -> 2. AI Status -> 3. Plain Findings -> 4. Additional Verification -> 5. Human Decision */}
         <div className="inspection-decision-column flex flex-col gap-3">
+          {/* 1. Submission & evidence completeness summary */}
+          {isViewingHistoricalCycle && selectedCycle ? (
+            <div className="rounded-control border border-line-300 bg-drafting-0 px-3.5 py-2.5 text-[12px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-graphite-900">
+                  Submission #{selectedCycle.submission_number} ·{' '}
+                  {evidenceSubmissionStatusLabel(selectedCycle.status)}
+                </span>
+                <span className="tabular-nums-mono font-semibold text-graphite-700">
+                  {pluralize(selectedCycle.evidence_items.length, 'photo')} submitted
+                </span>
+              </div>
+              <p className="mt-0.5 text-[12px] text-graphite-700">
+                Read-only historical record
+                {checklist ? ` (Active: Submission #${checklist.active_submission_number ?? 1})` : ''}
+              </p>
+            </div>
+          ) : (
+            checklist && (
+              <div className="rounded-control border border-line-300 bg-drafting-0 px-3.5 py-2.5 text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-graphite-900">
+                    Submission #{selectedCycle?.submission_number ?? checklist.active_submission_number ?? 1} ·{' '}
+                    {evidenceSubmissionStatusLabel(
+                      selectedCycle?.status ?? checklist.active_submission_status ?? 'SUBMITTED',
+                    )}
+                  </span>
+                  <span className="tabular-nums-mono font-semibold text-survey-blue-700">
+                    {checklist.mandatory_satisfied} of {checklist.mandatory_total} required photos ({checklist.completeness_percent}%)
+                  </span>
+                </div>
+                <div
+                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-survey-50"
+                  role="progressbar"
+                  aria-label="Required evidence submitted"
+                  aria-valuenow={checklist.completeness_percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="h-full bg-survey-blue-700"
+                    style={{ width: `${Math.min(100, Math.max(0, checklist.completeness_percent))}%` }}
+                  />
+                </div>
+              </div>
+            )
+          )}
+
+          {/* 2–4. AI screening status, plain-language findings, and Additional verification required */}
+          <AIScreeningPanel
+            key={activeEvidenceId ?? 'no-evidence'}
+            projectId={projectId}
+            isProjectActive={isProjectActive}
+            myRoleCode={myRoleCode}
+            evidence={activeSlide?.item ?? null}
+            workPackageId={wpId}
+            workPackageStatus={selectedWorkPackage.status}
+            requirementCode={activeSlide?.requirementCode ?? null}
+            requirementLabel={activeSlide?.requirementLabel ?? null}
+            compactWhenDisabled
+          />
+
+          {/* 5. Human Inspection Decision */}
           <div
             role="region"
             aria-label="Human inspection decision ledger"
-            className="flex flex-col gap-3 rounded-control border border-graphite-900 bg-drafting-0 p-4"
+            className="flex flex-col gap-3 rounded-control border border-graphite-900/80 bg-drafting-0 p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
               <h3 className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900">
                 HUMAN INSPECTION DECISION
               </h3>
-              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[12px] font-semibold text-graphite-700">
-                Quality Inspector Authority
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-graphite-700">
+                Quality Inspector only
               </Badge>
             </div>
-
-            {isViewingHistoricalCycle && selectedCycle ? (
-              <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12px]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-graphite-900">
-                    Historical Submission Snapshot
-                  </span>
-                  <span className="tabular-nums-mono font-semibold text-graphite-700">
-                    {selectedCycle.evidence_items.length} file(s) stored
-                  </span>
-                </div>
-                <p className="mt-1 text-[12px] text-graphite-700">
-                  Submission #{selectedCycle.submission_number} ({selectedCycle.status}) · Read-only
-                  cycle snapshot
-                  {checklist
-                    ? ` (Active cycle: #${checklist.active_submission_number ?? 1})`
-                    : ''}
-                </p>
-              </div>
-            ) : (
-              checklist && (
-                <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12px]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-graphite-900">
-                      Evidence Checklist Coverage
-                    </span>
-                    <span className="tabular-nums-mono font-semibold text-survey-blue-700">
-                      {checklist.mandatory_satisfied}/{checklist.mandatory_total} mandatory (
-                      {checklist.completeness_percent}%)
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[12px] text-graphite-700">
-                    Active Submission #
-                    {selectedCycle?.submission_number ?? checklist.active_submission_number ?? 1} ·
-                    Independent of automated AI screening
-                  </p>
-                </div>
-              )
-            )}
 
             {decisionSuccess && (
               <Alert
@@ -1079,15 +1104,20 @@ export function HumanInspectionPanel({
                 ].join(' ')}
               >
                 <p className="font-semibold">
-                  Decision recorded: {decisionSuccess.status} ({decisionSuccess.mutation_status}) at{' '}
+                  Decision saved: {auditStatusLabel(decisionSuccess.status)} at{' '}
                   {formatAppDateTime(decisionSuccess.transitioned_at)}.
                 </p>
                 {decisionSuccess.downstream_readiness_updated.length > 0 && (
-                  <p className="mt-1 tabular-nums-mono text-[12px]">
-                    Downstream readiness updated:{' '}
+                  <p className="mt-1 text-[12px] text-graphite-700">
+                    {pluralize(
+                      decisionSuccess.downstream_readiness_updated.length,
+                      'dependent work package',
+                    )}{' '}
+                    updated (
                     {decisionSuccess.downstream_readiness_updated
-                      .map((item) => `${item.work_package_id} → ${item.status}`)
+                      .map((item) => auditStatusLabel(item.status))
                       .join(', ')}
+                    ).
                   </p>
                 )}
                 {nextPendingPackage && onOpenWorkPackage && (
@@ -1113,14 +1143,7 @@ export function HumanInspectionPanel({
                 {clientValidationError ? (
                   <p className="font-medium text-graphite-900">{clientValidationError}</p>
                 ) : decisionApiError ? (
-                  <>
-                    <p className="tabular-nums-mono text-[12px] font-semibold">
-                      {decisionApiError.code}
-                    </p>
-                    <p className="mt-0.5 font-medium text-graphite-900">
-                      {decisionApiError.message}
-                    </p>
-                  </>
+                  <p className="font-medium text-graphite-900">{decisionApiError.message}</p>
                 ) : (
                   <p>{decisionGenericError}</p>
                 )}
@@ -1133,7 +1156,7 @@ export function HumanInspectionPanel({
                 role="status"
                 className="rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700"
               >
-                Loading recorded human inspection ledger...
+                Loading recorded inspection decision…
               </Alert>
             )}
 
@@ -1160,15 +1183,15 @@ export function HumanInspectionPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge
                     className={[
-                      'inline-block rounded-badge border px-2 py-0.5 tabular-nums-mono text-[12px] font-semibold',
+                      'inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold',
                       latestDecision.decision === 'ACCEPTED'
                         ? 'border-approval-pine-700 bg-drafting-0 text-approval-pine-700'
                         : 'border-hazard-crimson-700 bg-drafting-0 text-hazard-crimson-700',
                     ].join(' ')}
                   >
                     {latestDecision.decision === 'ACCEPTED'
-                      ? 'SIGNED · ACCEPTED'
-                      : 'REJECTED · REWORK_REQUIRED'}
+                      ? 'Accepted'
+                      : 'Corrections required'}
                   </Badge>
                   <span className="tabular-nums-mono text-[12px] text-graphite-700">
                     {formatAppDateTime(latestDecision.decided_at)}
@@ -1178,15 +1201,17 @@ export function HumanInspectionPanel({
                 <p className="mt-2 text-[12px] font-semibold text-graphite-900">
                   Inspector: {latestDecision.inspector_name}
                 </p>
-                <p className="tabular-nums-mono text-[12px] text-graphite-700">
-                  Inspector ID: {latestDecision.inspector_id} · Evidence refs:{' '}
-                  {latestDecision.evidence_ids.length}
-                </p>
+                <TechnicalDetails label="Decision reference" className="mt-1">
+                  <p className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                    Inspector ID: {latestDecision.inspector_id} · Evidence items:{' '}
+                    {latestDecision.evidence_ids.length}
+                  </p>
+                </TechnicalDetails>
 
                 {latestDecision.rework_reasons.length > 0 && (
                   <div className="mt-2">
-                    <p className="text-[12px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
-                      Rework Reasons
+                    <p className="text-[12px] font-semibold text-hazard-crimson-700">
+                      Corrections requested
                     </p>
                     <ul className="mt-1 list-disc pl-4 text-[12px] text-graphite-900">
                       {latestDecision.rework_reasons.map((reason, idx) => (
@@ -1209,8 +1234,8 @@ export function HumanInspectionPanel({
             {isViewingHistoricalCycle && latestCycle && selectedCycle && (
               <div className="rounded-control border border-line-300 bg-paper-100 p-3 text-[12px] text-graphite-900">
                 <p className="font-semibold">
-                  Viewing Historical Cycle (Submission #{selectedCycle.submission_number} ·{' '}
-                  {selectedCycle.status})
+                  Viewing earlier submission (#{selectedCycle.submission_number} ·{' '}
+                  {evidenceSubmissionStatusLabel(selectedCycle.status)})
                 </p>
                 {selectedWorkPackage.status === 'UNDER_INSPECTION' && myRoleCode === 'QUALITY_INSPECTOR' && (
                   <Button
@@ -1219,7 +1244,8 @@ export function HumanInspectionPanel({
                       setSelectedCycleId(latestCycle.submission_id)
                       setActiveSlideIndex(0)
                     }}
-                    variant="outline" className="mt-2"
+                    variant="outline"
+                    className="mt-2"
                   >
                     Switch to active Submission #{latestCycle.submission_number}
                   </Button>
@@ -1230,11 +1256,11 @@ export function HumanInspectionPanel({
             {isInspectorEditable ? (
               <div className="flex flex-col gap-3 border-t border-line-200 pt-3">
                 <fieldset ref={outcomeGroupRef} className="flex flex-col gap-2">
-                  <legend id={outcomeLegendId} className="text-[12px] font-semibold text-graphite-900">
-                    Select Authoritative Outcome (Required)
+                  <legend id={outcomeLegendId} className="text-[12.5px] font-semibold text-graphite-900">
+                    Choose decision (required)
                   </legend>
 
-                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control border border-survey-blue-700/60 bg-survey-blue-100/50 p-2.5 text-[13px] text-graphite-900">
+                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control border border-line-300 bg-drafting-0 p-2.5 text-[13px] text-graphite-900 hover:bg-survey-50 has-[:checked]:border-survey-blue-700 has-[:checked]:bg-survey-blue-100/50">
                     <Input
                       type="radio"
                       name={`inspection-outcome-${wpId}`}
@@ -1248,16 +1274,16 @@ export function HumanInspectionPanel({
                       className="mt-1 h-4 w-4 accent-survey-blue-700"
                     />
                     <span>
-                      <span className="block font-semibold text-survey-blue-700">
+                      <span className="block font-semibold text-graphite-900">
                         Accept completed work
                       </span>
                       <span className="block text-[12px] text-graphite-700">
-                        Irreversible sign-off: marks contractor work accepted, locks the audit record, and unblocks downstream dependent packages.
+                        Final sign-off. Locks the record and unlocks dependent work packages.
                       </span>
                     </span>
                   </label>
 
-                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control border border-hazard-crimson-700/60 bg-hazard-crimson-100/50 p-2.5 text-[13px] text-graphite-900">
+                  <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-control border border-line-300 bg-drafting-0 p-2.5 text-[13px] text-graphite-900 hover:bg-survey-50 has-[:checked]:border-hazard-crimson-700 has-[:checked]:bg-hazard-crimson-100/50">
                     <Input
                       type="radio"
                       name={`inspection-outcome-${wpId}`}
@@ -1271,19 +1297,19 @@ export function HumanInspectionPanel({
                       className="mt-1 h-4 w-4 accent-hazard-crimson-700"
                     />
                     <span>
-                      <span className="block font-semibold text-hazard-crimson-700">
+                      <span className="block font-semibold text-graphite-900">
                         Request corrections
                       </span>
                       <span className="block text-[12px] text-graphite-700">
-                        Returns package for field rework and requires fresh submission evidence.
+                        Returns work for rework and requires fresh submitted evidence.
                       </span>
                     </span>
                   </label>
                 </fieldset>
 
                 {selectedOutcome === null && (
-                  <p className="text-[12px] text-graphite-700">
-                    Select Accept completed work or Request corrections before recording this inspection decision.
+                  <p className="text-[12px] text-graphite-500">
+                    Select an outcome above after reviewing the evidence and additional requirements.
                   </p>
                 )}
 
@@ -1324,7 +1350,7 @@ export function HumanInspectionPanel({
                     rows={2}
                     value={inspectionComments}
                     disabled={decisionMutation.isPending}
-                    placeholder="Optional inspector notes for the permanent ledger..."
+                    placeholder="Optional inspector notes for the permanent record..."
                     onChange={(e) => setInspectionComments(e.target.value)}
                     className="w-full rounded-control border border-line-300 bg-drafting-0 p-2 text-[13px] text-graphite-900"
                   />
@@ -1352,18 +1378,18 @@ export function HumanInspectionPanel({
               <div className="rounded-control border border-line-200 bg-survey-50 p-3 text-[12px] text-graphite-700">
                 {selectedWorkPackage.status === 'UNDER_INSPECTION'
                   ? !isProjectActive
-                    ? 'Project is ARCHIVED; inspection decisions are locked.'
+                    ? 'This project is archived; inspection decisions are locked.'
                     : isViewingHistoricalCycle
-                      ? 'Inspection decision applies only to the latest active submission cycle.'
-                      : `Decision controls are restricted to QUALITY_INSPECTOR users. Your active role is ${myRoleCode}.`
-                  : `This work package is in ${selectedWorkPackage.status} state; no pending inspection decision action is available.`}
+                      ? 'Decisions can only be recorded on the active submission cycle.'
+                      : `Only a Quality Inspector can record inspection decisions. Your current role is ${roleLabelOrSystem(myRoleCode)}.`
+                  : `No inspection decision is pending while this work package is ${auditStatusLabel(selectedWorkPackage.status).toLowerCase()}.`}
               </div>
             )}
 
             {decisionsQuery.data && decisionsQuery.data.decisions.length > 1 && (
               <div className="border-t border-line-200 pt-3">
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-graphite-700">
-                  Chronological Decision History ({decisionsQuery.data.decisions.length})
+                <p className="text-[12px] font-semibold text-graphite-700">
+                  Decision history ({decisionsQuery.data.decisions.length})
                 </p>
                 <ul className="mt-1.5 flex flex-col gap-1.5">
                   {[...decisionsQuery.data.decisions].reverse().map((dec, idx) => (
@@ -1371,8 +1397,8 @@ export function HumanInspectionPanel({
                       key={dec.id}
                       className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-[12px] text-graphite-900"
                     >
-                      <span className="tabular-nums-mono font-semibold">
-                        #{idx + 1} · {dec.decision}
+                      <span className="font-semibold">
+                        #{idx + 1} · {humanInspectionDecisionLabel(dec.decision)}
                       </span>{' '}
                       by {dec.inspector_name} ·{' '}
                       <span className="tabular-nums-mono text-graphite-700">
@@ -1390,19 +1416,6 @@ export function HumanInspectionPanel({
               </div>
             )}
           </div>
-
-          <AIScreeningPanel
-            key={activeEvidenceId ?? 'no-evidence'}
-            projectId={projectId}
-            isProjectActive={isProjectActive}
-            myRoleCode={myRoleCode}
-            evidence={activeSlide?.item ?? null}
-            workPackageId={wpId}
-            workPackageStatus={selectedWorkPackage.status}
-            requirementCode={activeSlide?.requirementCode ?? null}
-            requirementLabel={activeSlide?.requirementLabel ?? null}
-            compactWhenDisabled
-          />
         </div>
       </div>
 

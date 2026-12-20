@@ -356,10 +356,10 @@ describe('P2 Polish and Consistency (UX-E2E-012 through UX-E2E-015)', () => {
       />,
     )
 
-    expect(await screen.findByText(/1\. Trench Markout Photo · AI: 4 issues/i)).toBeInTheDocument()
+    expect(await screen.findByText(/1\. Trench Markout Photo · 4 potential issues/i)).toBeInTheDocument()
     expect(screen.getByText(/By Rohan Field · Field Engineer/i)).toBeInTheDocument()
     expect(screen.getByText(/Submission #1 \(Submitted\)/i)).toBeInTheDocument()
-    expect(screen.queryByText(/AI:4 issue\b/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/AI: 4 issues/i)).not.toBeInTheDocument()
   })
 
   it('P2-B: FormattedEmail preserves exact email text while exposing wbr breakpoints, and Select keeps ui-select chevron spacing', () => {

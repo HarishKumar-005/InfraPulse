@@ -1734,8 +1734,8 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       comments: 'Surface restoration complies with spec.',
       rework_reasons: null,
     })
-    expect(await screen.findByText(/Decision recorded: ACCEPTED/i)).toBeInTheDocument()
-    expect(await screen.findByText(/SIGNED · ACCEPTED/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Decision saved: Accepted/i)).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Recorded human inspection decision' })).toHaveTextContent('Accepted')
     expect(screen.queryByRole('button', { name: /record inspection decision/i })).not.toBeInTheDocument()
   })
 
@@ -1779,7 +1779,7 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     })
     await user.click(within(dialog).getByRole('button', { name: /confirm decision/i }))
 
-    expect(await screen.findByText(/INVALID_WORK_PACKAGE_TRANSITION/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Package already decided elsewhere\./i)).toBeInTheDocument()
   })
 
   it.each(['PROJECT_ADMINISTRATOR', 'CONTRACTOR_SUPERVISOR', 'FIELD_ENGINEER'] as const)(
@@ -2103,21 +2103,21 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
 
     // Active latest Submission #2 loads by default with fresh photo
     expect(await screen.findAllByText(/fresh_cycle2\.jpg/i)).not.toHaveLength(0)
-    expect(screen.getByText(/Active Submission #2/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Submission #2 · Submitted/i).length).toBeGreaterThanOrEqual(1)
     expect(dlSpy).toHaveBeenCalledWith(PROJECT_ID, ev2Id)
     expect(screen.getByRole('button', { name: /record inspection decision/i })).toBeInTheDocument()
 
     // Switch to historical Submission #1 (SUPERSEDED)
     await user.click(screen.getByRole('button', { name: /Submission #1 · SUPERSEDED/i }))
     expect(await screen.findAllByText(/old_cycle1\.jpg/i)).not.toHaveLength(0)
-    expect(await screen.findByText(/Viewing Historical Cycle \(Submission #1 · SUPERSEDED\)/i)).toBeInTheDocument()
-    expect(screen.getByText(/Historical Submission Snapshot/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Viewing earlier submission \(#1 · Superseded\)/i)).toBeInTheDocument()
+    expect(screen.getByText(/Read-only historical record/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /record inspection decision/i })).not.toBeInTheDocument()
 
     // Switch back to active Submission #2 cleanly
     await user.click(screen.getByRole('button', { name: /Switch to active Submission #2/i }))
     expect(await screen.findByRole('button', { name: /record inspection decision/i })).toBeInTheDocument()
-    expect(screen.getByText(/Active Submission #2/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/Submission #2 · Submitted/i).length).toBeGreaterThanOrEqual(1)
   })
 
   it('renders distinct read-only Inspection Timeline entries, unavailable actor labels, and error states across packages', async () => {

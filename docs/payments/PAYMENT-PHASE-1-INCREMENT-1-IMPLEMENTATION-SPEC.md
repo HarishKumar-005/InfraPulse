@@ -1,12 +1,12 @@
 # Payment Phase 1 — Increment 1 Implementation Specification
 
-**Document Status:** **`WAITING_FOR_STAKEHOLDER_APPROVAL`** *(Do NOT implement until B1–B5 are explicitly approved in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md))*  
+**Document Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(Team-level student prototype approval recorded for **B1–B5** on `2026-12-25` UTC by **Harish Kumar S P, Team Lead, Tech Igniters** in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md); external stakeholder approval has **not** been obtained; zero code implemented in this documentation update)*  
 **Baseline:** Branch `v5.0`, Commit `9b975b6e3a22a825f69c3fe885ea1e8e41771e00`, Alembic Head `2d9ef637df79`  
 **Increment Scope:** `FINANCE_APPROVER` Role Migration, Permission Registration, `PLATFORM_ADMINISTRATOR` Assignment/Revocation Controls, Anti-Self-Assignment/Revocation, Project Isolation, Immutable Role Audit, and Six-Role Regression Tests.  
 **Related Docs:** [Decision Record](PAYMENT-PHASE-1-DECISION-RECORD.md) · [Implementation Blueprint](PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md) · [Test & Acceptance Plan](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md) · [Final Design Readiness Report](PAYMENT-PHASE-1-FINAL-DESIGN-READINESS-REPORT.md)
 
-> [!CAUTION]
-> **Implementation Gate:** Zero code, migrations, APIs, or UI changes may begin under this specification while **B1–B5** remain `PROPOSED`. This increment creates **zero** payment tables, **zero** payment APIs, **zero** payment UI, and **zero** escrow/settlement functionality (those belong to Increments 2–3 and future Phases 2–3).
+> [!IMPORTANT]
+> **Implementation Boundary & Approval Scope:** **B1–B5** are **`APPROVED`** as a **project-level student prototype baseline only** (external client/Finance/legal approval has **not** been obtained). This increment creates **zero** payment tables, **zero** payment APIs, **zero** manual-hold APIs, **zero** payment UI, and **zero** escrow/settlement functionality (those belong to Increments 2–3 and future Phases 2–3). Existing uncommitted `v5.0` P0 baseline checkpoint remains a separate pre-migration step.
 
 ---
 
@@ -23,11 +23,12 @@
    - Add `RoleCode.FINANCE_APPROVER` to `PROJECT_WIDE_ROLES` (does **not** require `contractor_id`).
    - Add payment permission enum constants (`Permission.PAYMENT_READ = "payment:read"`, `Permission.PAYMENT_MANAGE = "payment:manage"`, `Permission.PAYMENT_EVALUATE = "payment:evaluate"`, `Permission.PAYMENT_REQUEST_AUTH = "payment:request_auth"`, `Permission.PAYMENT_AUTHORIZE = "payment:authorize"`, **`Permission.PAYMENT_CANCEL = "payment:cancel"`**, **`Permission.PAYMENT_HOLD = "payment:hold"`**).
    - **Permission mapping (strict least privilege — no unrestricted project-wide operational reads):**
+     - `PLATFORM_ADMINISTRATOR`: **zero** payment operation permissions (performs `FINANCE_APPROVER` assignment/revocation through platform administration authority only).
      - `PROJECT_ADMINISTRATOR`: adds `PAYMENT_READ`, `PAYMENT_MANAGE`, `PAYMENT_EVALUATE`, **`PAYMENT_CANCEL`**, **`PAYMENT_HOLD`** (no `PAYMENT_REQUEST_AUTH`, no `PAYMENT_AUTHORIZE`).
-     - `CONTRACTOR_SUPERVISOR`: adds `PAYMENT_READ`, `PAYMENT_REQUEST_AUTH` (own contractor only; no `PAYMENT_MANAGE`, no `PAYMENT_AUTHORIZE`, no `PAYMENT_CANCEL`, no `PAYMENT_HOLD`).
+     - `CONTRACTOR_SUPERVISOR`: adds `PAYMENT_READ`, `PAYMENT_REQUEST_AUTH` (own contractor only; may read own milestone status and existing eligibility information via `PAYMENT_READ`; **NO `PAYMENT_EVALUATE`**, no `PAYMENT_MANAGE`, no `PAYMENT_AUTHORIZE`, no `PAYMENT_CANCEL`, no `PAYMENT_HOLD`).
      - `FIELD_ENGINEER`: **zero** payment permissions (strictly excluded).
      - `QUALITY_INSPECTOR`: **zero** payment permissions by default (do **not** expose `amount`, `currency_code`, or authorization outcomes to QIs so technical QA remains insulated from commercial pressure, unless stakeholders formally approve a documented exception — see **Q1.4**).
-     - `FINANCE_APPROVER`: grants **ONLY** `PROJECT_READ` (restricted project-context permission) plus the **five** payment permissions: **`PAYMENT_READ`**, **`PAYMENT_EVALUATE`**, **`PAYMENT_AUTHORIZE`**, **`PAYMENT_CANCEL`** (pre-`AUTHORIZED` cancellation only; mandatory non-blank reason, locked revalidation, immutable audit event), and **`PAYMENT_HOLD`** (apply/clear manual compliance holds before `AUTHORIZED`; mandatory non-blank reason, locked revalidation `2001 → 2002 → 2004`, immutable `PAYMENT_MANUAL_HOLD_APPLIED` / `PAYMENT_MANUAL_HOLD_CLEARED` events). **Strictly NO `PAYMENT_MANAGE`.** Neither `PAYMENT_EVALUATE` nor `PAYMENT_MANAGE` is reused for hold operations.
+     - `FINANCE_APPROVER`: grants **ONLY** `PROJECT_READ` (restricted project-context permission) plus the **five** payment permissions: **`PAYMENT_READ`**, **`PAYMENT_EVALUATE`**, **`PAYMENT_AUTHORIZE`**, **`PAYMENT_CANCEL`** (pre-`AUTHORIZED` cancellation only; mandatory non-blank reason, locked revalidation, immutable audit event), and **`PAYMENT_HOLD`** (apply/clear manual compliance holds before `AUTHORIZED`; mandatory non-blank reason, locked revalidation `2001 → 2002 → 2004`, immutable `PAYMENT_MANUAL_HOLD_APPLIED` / `PAYMENT_MANUAL_HOLD_CLEARED` events). **Strictly NO `PAYMENT_MANAGE` and NO `PAYMENT_REQUEST_AUTH`.** Neither `PAYMENT_EVALUATE` nor `PAYMENT_MANAGE` is reused for hold operations.
        - **Explicitly NOT granted** broad project-wide `CONTRACTOR_READ`, `WORK_PACKAGE_READ`, `EVIDENCE_READ`, `INSPECTION_READ`, `AUDIT_READ`, `WORK_ZONE_READ`, `RESERVATION_READ`, `EVIDENCE_SUBMIT`, `INSPECTION_DECIDE`, `AI_SCREENING_RUN`, `MEMBERSHIP_MANAGE`, `PROJECT_MANAGE`, `PAYMENT_MANAGE`, or `PAYMENT_REQUEST_AUTH`.
        - **Milestone-scoped data access (implemented in Increment 2 read APIs):** `PAYMENT_READ` exposes *only* payment milestones inside the assigned project and, via milestone-scoped read DTOs/endpoints, strictly the **linked** contractors, **linked** Work Packages, **linked** frozen submitted evidence snapshots, corresponding `QUALITY_INSPECTOR` `human_decisions`, and **relevant** financial + linked-entity operational audit records — **never** unrelated project evidence, inspections, contractors, or audit events.
 3. **`PLATFORM_ADMINISTRATOR` Assignment & Revocation Controls:**
@@ -63,7 +64,7 @@
 ### Out of Scope (Strictly Deferred to Later Increments / Phases)
 - `payment_milestones`, `payment_milestone_work_packages`, `payment_authorization_events` tables (Increment 2).
 - `LOCK_NAMESPACE_PAYMENT = 2004` constant usage (added in Increment 2 — reserve constant only when needed).
-- ISO 4217 currency validator, payment eligibility/authorization endpoints, **manual-hold apply/clear endpoints (`/hold`, `/hold/clear`), and `PAYMENT_MANUAL_HOLD_APPLIED`/`_CLEARED` event implementation** (Increment 2 — Increment 1 *only* registers `Permission.PAYMENT_HOLD = "payment:hold"`).
+- `INR`-only currency validator, payment eligibility/authorization endpoints, **manual-hold apply/clear endpoints (`/hold`, `/hold/clear`), and `PAYMENT_MANUAL_HOLD_APPLIED`/`_CLEARED` event implementation** (Increment 2 — Increment 1 *only* registers `Permission.PAYMENT_HOLD = "payment:hold"`).
 - `PaymentsListPage`, `PaymentMilestoneDetailPage`, `FinanceApproverWorkspace` (Increment 3).
 - Payment providers, bank transfers, escrow custody, settlement (Phases 2–3).
 
@@ -122,7 +123,10 @@
 8. **Immutable Role Audit Events:** Verify `FINANCE_APPROVER_ASSIGNED` and `FINANCE_APPROVER_REVOKED` written with `actor_user_id`, `target_user_id`, `project_id`, `action`, `reason`, UTC `occurred_at`, and `request_id`; verify `audit_events` remains immutable under `infrapulse_runtime`.
 9. **Six-Role Permission Matrix & Least-Privilege Regression:** Assert exact permission sets for all 6 roles (`PLATFORM_ADMINISTRATOR`, `PROJECT_ADMINISTRATOR`, `CONTRACTOR_SUPERVISOR`, `FIELD_ENGINEER`, `QUALITY_INSPECTOR`, `FINANCE_APPROVER`) — verifying:
    - `FINANCE_APPROVER` **holds** only `PROJECT_READ`, `PAYMENT_READ`, `PAYMENT_EVALUATE`, `PAYMENT_AUTHORIZE`, `PAYMENT_CANCEL` (pre-`AUTHORIZED` only), and **`PAYMENT_HOLD`** (pre-`AUTHORIZED` apply/clear only) and **lacks** unrestricted `CONTRACTOR_READ`, `WORK_PACKAGE_READ`, `EVIDENCE_READ`, `INSPECTION_READ`, `AUDIT_READ`, `WORK_ZONE_READ`, `RESERVATION_READ`, `INSPECTION_DECIDE`, `EVIDENCE_SUBMIT`, `MEMBERSHIP_MANAGE`, `PROJECT_MANAGE`, `PAYMENT_MANAGE`, `PAYMENT_REQUEST_AUTH`.
-   - `PROJECT_ADMINISTRATOR` holds `PAYMENT_CANCEL` and **`PAYMENT_HOLD`** (no `PAYMENT_REQUEST_AUTH`, no `PAYMENT_AUTHORIZE`); `PLATFORM_ADMINISTRATOR`, `CONTRACTOR_SUPERVISOR`, `FIELD_ENGINEER`, and `QUALITY_INSPECTOR` **lack** both `PAYMENT_CANCEL` and **`PAYMENT_HOLD`**.
+   - `PROJECT_ADMINISTRATOR` holds `PAYMENT_READ`, `PAYMENT_MANAGE`, `PAYMENT_EVALUATE`, `PAYMENT_CANCEL`, and **`PAYMENT_HOLD`** (no `PAYMENT_REQUEST_AUTH`, no `PAYMENT_AUTHORIZE`).
+   - `CONTRACTOR_SUPERVISOR` holds **only** `PAYMENT_READ` and `PAYMENT_REQUEST_AUTH` (own contractor only) and **lacks** `PAYMENT_EVALUATE`, `PAYMENT_MANAGE`, `PAYMENT_AUTHORIZE`, `PAYMENT_CANCEL`, and `PAYMENT_HOLD` (cannot execute eligibility evaluation).
+   - `PLATFORM_ADMINISTRATOR` holds **zero** payment operation permissions (`PAYMENT_READ`, `PAYMENT_MANAGE`, `PAYMENT_EVALUATE`, `PAYMENT_REQUEST_AUTH`, `PAYMENT_AUTHORIZE`, `PAYMENT_CANCEL`, `PAYMENT_HOLD` all absent).
+   - `FIELD_ENGINEER` holds **zero** payment permissions.
    - Calling existing project-wide operational endpoints (`/work-packages`, `/evidence/{id}/content`, `/inspection-decisions`, `/audit-events`, `/contractors`) directly as `FINANCE_APPROVER` returns **`403`** (access in Increment 2 flows exclusively through milestone-scoped payment endpoints).
    - `QUALITY_INSPECTOR` **lacks** `PAYMENT_READ`, `PAYMENT_MANAGE`, `PAYMENT_EVALUATE`, `PAYMENT_REQUEST_AUTH`, `PAYMENT_AUTHORIZE`, `PAYMENT_CANCEL`, and `PAYMENT_HOLD` (no exposure to amounts/authorization outcomes).
    - Cross-project `FINANCE_APPROVER` calls return **`403`** / **`404`**.
@@ -136,7 +140,7 @@
 ---
 
 ## 5. Acceptance Criteria for Increment 1
-1. All **B1–B5** decisions formally signed off as `APPROVED` **before** starting Increment 1.
+1. All **B1–B5** decisions recorded as `APPROVED` for the student prototype *(completed `2026-12-25` UTC by Harish Kumar S P, Team Lead, Tech Igniters; external stakeholder approval remains unobtained — required prior to production/commercial use)*.
 2. All 10 backend test cases + 3 frontend test groups pass, plus full existing suites (`pytest`, `ruff`, `mypy`, `alembic check`, disposable `infrapulse_migration_test` round-trip, `vitest`, `typecheck`, `lint`, `build`).
 3. Zero regressions in existing `PLATFORM_ADMINISTRATOR`, `PROJECT_ADMINISTRATOR`, `CONTRACTOR_SUPERVISOR`, `FIELD_ENGINEER`, and `QUALITY_INSPECTOR` workflows.
 4. Zero payment tables, payment APIs, or payment UI created in Increment 1.

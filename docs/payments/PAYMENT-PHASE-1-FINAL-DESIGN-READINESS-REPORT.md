@@ -2,11 +2,11 @@
 
 **Report Date:** 2026-12-25  
 **Baseline:** Branch `v5.0`, Commit `9b975b6e3a22a825f69c3fe885ea1e8e41771e00` (with uncommitted P0 closure edits), Alembic Head `2d9ef637df79`  
-**Final Readiness Status:** **`READY_FOR_STAKEHOLDER_SIGN_OFF`** *(NOT `READY_FOR_IMPLEMENTATION` — formal human approval of B1–B5 is pending)*  
-**Scope:** Documentation-only finalization and design validation. Zero payment migrations, models, schemas, APIs, services, or UI files were created or modified.
+**Final Readiness Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(Project-level team approval for the **Virtusa Jatayu Season 6 student prototype** recorded on `2026-12-25` UTC by **Harish Kumar S P, Team Lead, Tech Igniters**; **external client/Finance/legal stakeholder approval has NOT been obtained**)*  
+**Scope:** Documentation-only finalization, approval recording, and **`INR`-only** amendment. Zero payment migrations, models, schemas, APIs, services, or UI files were created or modified.
 
 > [!IMPORTANT]
-> **Governance Separation:** Architecture review passed, and all seven core Payment Phase 1 documents are consistent. However, **architecture readiness is NOT stakeholder approval**. Decisions **B1–B5** remain strictly **`PROPOSED`** pending explicit sign-off by authorized human stakeholders (names, roles, and dates deliberately left blank — never fabricated).
+> **Approval Scope & Limitation:** Decisions **B1–B5** (including the **`INR`-only** amendment to **B2**) are **`APPROVED`** solely as the **InfraPulse project team's design baseline for the student prototype** in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md). **External stakeholder approval has not been obtained because no external stakeholder is currently available.** Formal production/business approval remains separate and required before any production or commercial deployment. Zero additional approvers, names, roles, or signatures are asserted.
 
 ---
 
@@ -39,7 +39,7 @@ flowchart LR
 ## 2. Document Suite & Consistency Verification
 
 All seven canonical documents under `docs/payments/` were inspected line-by-line and reconciled:
-1. [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md) (ADR — **B1–B5** `PROPOSED`)
+1. [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md) (ADR — **B1–B5** `APPROVED` *(student prototype baseline; external approval not obtained)*)
 2. [PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md](PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md)
 3. [PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md)
 4. [PAYMENT-MILESTONE-PHASE-1-READINESS-AND-IMPLEMENTATION-SPEC.md](PAYMENT-MILESTONE-PHASE-1-READINESS-AND-IMPLEMENTATION-SPEC.md)
@@ -54,13 +54,14 @@ All seven canonical documents under `docs/payments/` were inspected line-by-line
 | Deletion & History Safety | `ON DELETE RESTRICT` on all payment FKs (`milestone_id`, `work_package_id`, `payment_authorization_events.milestone_id`); zero `ON DELETE CASCADE`; runtime has no `DELETE`/`TRUNCATE` | **ALIGNED** |
 | State Machine | `PENDING`, `HELD`, `ELIGIBLE`, `AUTHORIZATION_REQUESTED`, `AUTHORIZED`, `CANCELLED` (no `SETTLED`/`PAID`/`DISBURSED`) | **ALIGNED** |
 | Cancel Authority | Explicit **`PAYMENT_CANCEL`** (`payment:cancel`) held by `PROJECT_ADMINISTRATOR` and `FINANCE_APPROVER` (pre-`AUTHORIZED` only; mandatory non-blank reason; locked `2001→2002→2004`; immutable audit event; `FINANCE_APPROVER` does **not** hold `PAYMENT_MANAGE`) | **ALIGNED** |
-| Manual Compliance Hold Authority | Explicit **`PAYMENT_HOLD`** (`payment:hold`) held by `PROJECT_ADMINISTRATOR` and `FINANCE_APPROVER` only (all other 4 roles excluded; `FINANCE_APPROVER` does **not** hold `PAYMENT_MANAGE`); explicit `POST .../hold` and `POST .../hold/clear` (mandatory non-blank reason; pre-`AUTHORIZED` only; `AUTHORIZED`/`CANCELLED` → `409`; locked `2001→2002→2004`; clearing re-evaluates without auto-`ELIGIBLE`); immutable `PAYMENT_MANUAL_HOLD_APPLIED` / `PAYMENT_MANUAL_HOLD_CLEARED` events | **ALIGNED** |
+| Manual Compliance Hold Authority | Explicit **`PAYMENT_HOLD`** (`payment:hold`) held by `PROJECT_ADMINISTRATOR` and `FINANCE_APPROVER` only (all other 4 roles excluded; `FINANCE_APPROVER` does **not** hold `PAYMENT_MANAGE`); four current-state columns (`manual_hold_active`, `manual_hold_reason`, `manual_hold_by`, `manual_hold_at`) matched identically across Blueprint & Milestone Spec; explicit `POST .../hold` (sets all 4 fields) and `POST .../hold/clear` (confirms active hold, resets to `false`/`NULL`; mandatory non-blank reason; pre-`AUTHORIZED` only; `AUTHORIZED`/`CANCELLED` → `409`; locked `2001→2002→2004`; re-evaluates without auto-`ELIGIBLE`); immutable `PAYMENT_MANUAL_HOLD_APPLIED` / `PAYMENT_MANUAL_HOLD_CLEARED` events preserve complete hold history | **ALIGNED** |
 | Contractual Verification | `PROJECT_ADMINISTRATOR` only (mandatory non-blank notes) | **ALIGNED** |
 | Request / Authorize Authority | `CONTRACTOR_SUPERVISOR` (own, `ELIGIBLE`) requests; distinct `FINANCE_APPROVER` (`authorized_by <> requested_by`) authorizes | **ALIGNED** |
 | `FIELD_ENGINEER` Visibility | Strictly excluded (`403`; hidden tab) — zero financial leakage | **ALIGNED** |
-| `MISSING_CONTRACT_AMOUNT` | Mandatory block preventing `ELIGIBLE`, `request-authorization`, and `authorize` when `amount IS NULL` | **ALIGNED** |
+| `MISSING_CONTRACT_AMOUNT` | Mandatory block preventing `ELIGIBLE`, `request-authorization`, and `authorize` when `amount IS NULL` or `currency_code IS NULL` (`contract_reference IS NULL` alone is **not** an independent eligibility failure or hold gate) | **ALIGNED** |
 | Mandatory WP Links (**Q5.1**) | All linked Work Packages mandatory in Phase 1 (`CHECK (is_mandatory IS true)`) | **ALIGNED** |
-| Geofence Policy (**B4 / Q4.1–Q4.2**) | Advisory only (strict auto-blocking disabled); explicit acknowledgement + actor + UTC timestamp recorded when warnings exist | **ALIGNED** |
+| Geofence Policy (**B4 / Q4.1–Q4.2**) | Advisory only (strict auto-blocking disabled); explicit `geofence_warning_acknowledged`, `_by`, `_at` stored on both `payment_milestones` (current/latest) and immutable `payment_authorization_events` (authoritative snapshot with `geofence_advisory_summary_json`); `false`/`NULL`/`NULL` when no warning exists | **ALIGNED** |
+| Six-Role Evaluation Permission | Only `PROJECT_ADMINISTRATOR` and `FINANCE_APPROVER` hold `PAYMENT_EVALUATE`; `CONTRACTOR_SUPERVISOR` views own status/eligibility via `PAYMENT_READ` only (`403` on `POST .../evaluate`); `PLATFORM_ADMIN`, `FE`, `QI` hold zero payment op permissions | **ALIGNED** |
 | Revalidation & Void Boundary | Revalidate under lock before request & authorize; failures commit `HELD` + events and return `409 MILESTONE_PLACED_ON_HOLD`; future corrections via compensating `AUTHORIZATION_VOIDED`/`_REVERSED` only | **ALIGNED** |
 
 ---
@@ -75,7 +76,7 @@ All seven canonical documents under `docs/payments/` were inspected line-by-line
 - **Double-Claim Prevention:** Partial unique index `uq_pmwp_active_work_package ON payment_milestone_work_packages (work_package_id) WHERE is_active IS true`; cancelling flips `is_active = false` while preserving rows.
 - **Immutability:** `payment_authorization_events` protected by SQLAlchemy ORM hooks + PostgreSQL `ENABLE ALWAYS` triggers (`42501`) + `infrapulse_runtime` `SELECT, INSERT` only. `payment_milestones` and `payment_milestone_work_packages` grant `SELECT, INSERT, UPDATE` only (zero `DELETE`/`TRUNCATE`).
 - **Financial Term Lock:** `amount`, `currency_code`, `contract_reference`, and linked `work_package` bindings lock immutably once `status IN ('AUTHORIZATION_REQUESTED', 'AUTHORIZED')`.
-- **Event Snapshots:** Every event captures `amount_snapshot`, `currency_code_snapshot`, and `contract_reference_snapshot`.
+- **Event Snapshots, Hold History & Geofence Acknowledgement Separation:** Every event captures `amount_snapshot`, `currency_code_snapshot`, and nullable `contract_reference_snapshot`. The four `payment_milestones` manual-hold columns (`manual_hold_active`, `manual_hold_reason`, `manual_hold_by`, `manual_hold_at`) hold only the **current active hold state** (reset to `false`/`NULL` when cleared), while append-only `payment_authorization_events` (`PAYMENT_MANUAL_HOLD_APPLIED` / `PAYMENT_MANUAL_HOLD_CLEARED`, incl. `actor_role_code`, `previous_manual_hold_active`, `new_manual_hold_active`, `notes`, UTC `occurred_at`, `request_id`) permanently preserves complete hold/release history. Similarly, `geofence_warning_acknowledged`, `geofence_warning_acknowledged_by`, and `geofence_warning_acknowledged_at` appear on both `payment_milestones` (current/latest authorization state) and immutable `payment_authorization_events` (authoritative historical snapshot alongside `geofence_advisory_summary_json`; `false`/`NULL`/`NULL` when no warning exists).
 
 ---
 
@@ -92,19 +93,20 @@ All seven canonical documents under `docs/payments/` were inspected line-by-line
   - `reason` (mandatory non-blank string)
   - `occurred_at` (timezone-aware UTC timestamp)
   - `request_id` (correlation ID)
-- **Least-Privilege `FINANCE_APPROVER` Access:** Holds **only** `PROJECT_READ` (restricted project-context permission) plus the five payment permissions **`PAYMENT_READ`**, **`PAYMENT_EVALUATE`**, **`PAYMENT_AUTHORIZE`**, **`PAYMENT_CANCEL`** (pre-`AUTHORIZED` only), and **`PAYMENT_HOLD`** (pre-`AUTHORIZED` manual-hold apply/clear only; **no `PAYMENT_MANAGE`**). Neither `PAYMENT_EVALUATE` nor `PAYMENT_MANAGE` is reused for hold operations. No unrestricted project-wide `CONTRACTOR_READ`, `WORK_PACKAGE_READ`, `EVIDENCE_READ`, `INSPECTION_READ`, or `AUDIT_READ` — financial review accesses strictly linked records via milestone-scoped endpoints.
+- **Least-Privilege `FINANCE_APPROVER` Access:** Holds **only** `PROJECT_READ` (restricted project-context permission) plus the five payment permissions **`PAYMENT_READ`**, **`PAYMENT_EVALUATE`**, **`PAYMENT_AUTHORIZE`**, **`PAYMENT_CANCEL`** (pre-`AUTHORIZED` only), and **`PAYMENT_HOLD`** (pre-`AUTHORIZED` manual-hold apply/clear only; **no `PAYMENT_MANAGE`** and **no `PAYMENT_REQUEST_AUTH`**). Neither `PAYMENT_EVALUATE` nor `PAYMENT_MANAGE` is reused for hold operations. No unrestricted project-wide `CONTRACTOR_READ`, `WORK_PACKAGE_READ`, `EVIDENCE_READ`, `INSPECTION_READ`, or `AUDIT_READ` — financial review accesses strictly linked records via milestone-scoped endpoints. `CONTRACTOR_SUPERVISOR` holds `PAYMENT_READ` and `PAYMENT_REQUEST_AUTH` (own contractor only; **no `PAYMENT_EVALUATE`**). `PLATFORM_ADMINISTRATOR` and `FIELD_ENGINEER` hold zero payment operation permissions.
 - **`QUALITY_INSPECTOR` Financial Insulation (`Q1.4`):** Zero payment permissions by default; payment amounts and authorization outcomes are hidden from QA unless stakeholders approve a documented business requirement.
 - **Bidirectional `PLATFORM_ADMINISTRATOR` Separation (`Q1.1`):** Active `PLATFORM_ADMINISTRATOR` users **cannot** receive `FINANCE_APPROVER` (`409`), even from a *different* Platform Admin, and active `FINANCE_APPROVER` users **cannot** be granted `PLATFORM_ADMINISTRATOR` (`409`).
 - **Project Isolation & Multiple Approvers:** Multi-project service uses separate project-scoped `user_project_roles` memberships (**Q1.2**); **multiple `FINANCE_APPROVER` memberships may exist per project**, with **one distinct `FINANCE_APPROVER` required per authorization request** (**Q1.3**).
 
 ---
 
-## 5. Currency Validation Strategy (ISO 4217 Safeguard)
+## 5. Currency Strategy (`INR`-Only in Payment Phase 1)
 
-- **Regex alone is rejected as insufficient.** `CHECK (currency_code IS NULL OR currency_code ~ '^[A-Z]{3}$')` serves purely as DB syntax defense-in-depth.
-- **Authoritative Backend Allowlist:** Pydantic/service layer must validate `currency_code` against a **maintained, versioned ISO 4217 active currency-code allowlist** sourced from the official **SIX Group / ISO 4217 Maintenance Agency List One** (documented source URL/version/update date; reviewed semi-annually or per release cycle).
-- **Rejections:** Unknown codes (`ZZZ`), obsolete currencies (`TRL`, `EEK`, `VEB`), non-currency/test codes (`XXX`, `XTS`), and unsupported codes return `422`.
+- **Sole Supported Currency:** Indian Rupees (**`INR`**) is the **only** supported currency in Payment Phase 1.
+- **Database & API Enforcement:** `CHECK (currency_code IS NULL OR currency_code = 'INR')` paired with `amount` nullability (`(amount IS NULL AND currency_code IS NULL) OR (amount IS NOT NULL AND currency_code IS NOT NULL)`). Backend Pydantic/service validation rejects **every** value other than `'INR'` with `422` (including non-`INR` codes, lowercase values, obsolete codes, unknown codes, and test codes).
+- **UI Formatting:** Currency symbol **`₹`** using Indian locale (**`en-IN`**, `Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })`). When `amount` is `NULL`, render `"Not configured (pending authoritative contract source)"` (never `₹0.00`).
 - **Precision:** Exact fixed-point `NUMERIC(18, 2)` in PostgreSQL and `Decimal` in Python (never `float`/`double`). Zero fabricated or inferred contract amounts.
+- **Deferred Outside Phase 1:** Any non-`INR` currency or exchange-rate conversion support is explicitly **outside Payment Phase 1 scope**.
 
 ---
 
@@ -118,9 +120,9 @@ All **12** invariants are unambiguously specified across ADR, Blueprint, Concept
 5. Mandatory evidence is complete against the frozen `SUBMITTED` checklist snapshot (reusing `resolve_submission_checklist_specs()`).
 6. Zero unresolved rework or newer unaccepted submission (`STALE_OR_NEWER_SUBMISSION`).
 7. Contractual conditions explicitly attested by `PROJECT_ADMINISTRATOR`.
-8. Valid `amount > 0` and maintained ISO 4217 `currency_code` present before `ELIGIBLE`, `request-authorization`, and `authorize` (`MISSING_CONTRACT_AMOUNT`).
+8. Valid `amount > 0` and **`currency_code = 'INR'`** (**Indian Rupees / `₹` only in Phase 1**) present before `ELIGIBLE`, `request-authorization`, and `authorize` (`MISSING_CONTRACT_AMOUNT`; `contract_reference` is optional display/traceability metadata only and is **not** an eligibility gate).
 9. Manual compliance holds respected (`MANUAL_COMPLIANCE_HOLD`).
-10. Geofence anomalies remain advisory by default (strict mode disabled), with explicit acknowledgement + actor + UTC timestamp persisted when warnings exist.
+10. Geofence anomalies remain advisory by default (strict mode disabled), with explicit `geofence_warning_acknowledged`, `_by`, `_at`, and `geofence_advisory_summary_json` persisted on both `payment_milestones` and immutable `payment_authorization_events` when warnings exist (`false`/`NULL`/`NULL` when no warning exists).
 11. AI scores, `ai_findings`, and AI explanations **never** authorize payment or enter eligibility queries.
 12. All conditions revalidated atomically under locks `2001 → 2002 → 2004` before both `request-authorization` and `authorize`; failures commit `HELD` + events and return `409 MILESTONE_PLACED_ON_HOLD`.
 
@@ -137,29 +139,31 @@ Before selecting any regulated provider or banking partner in Phase 2/3, evaluat
 
 ---
 
-## 8. Remaining Business Decisions (All `PROPOSED` — None Approved)
+## 8. Approved Prototype Business Decisions (`APPROVED` — External Approval Not Obtained)
 
-| Decision | Baseline Summary | Status | Approver / Date |
+| Decision | Baseline Summary | Status | Approver / Date (UTC) |
 |---|---|---|---|
-| **B1** | New project-scoped `FINANCE_APPROVER`; `PLATFORM_ADMIN` assign/revoke only (anti-self & bidirectional Platform-Admin exclusion, immutable audit); least-privilege milestone-scoped access (`PROJECT_READ` + `PAYMENT_READ`, `PAYMENT_EVALUATE`, `PAYMENT_AUTHORIZE`, `PAYMENT_CANCEL`, **`PAYMENT_HOLD`**; **no `PAYMENT_MANAGE`**); `PA` retains `PAYMENT_MANAGE`, `PAYMENT_CANCEL`, receives **`PAYMENT_HOLD`**; `QI` excluded from payment amounts (**Q1.4**); multi-project (**Q1.2**); **multiple `FINANCE_APPROVER` memberships may exist per project, 1 distinct required per authorization request** (**Q1.3**) | `PROPOSED` | *Pending* |
-| **B2** | Nullable `amount`/`currency`/`contract_ref` at creation; `MISSING_CONTRACT_AMOUNT` blocks auth; maintained ISO 4217 allowlist; lock at `AUTHORIZATION_REQUESTED`; event snapshots | `PROPOSED` | *Pending* |
-| **B3** | One active milestone per Work Package (`is_active`), `ON DELETE RESTRICT`, cancelled history preserved | `PROPOSED` | *Pending* |
-| **B4** | Advisory geofence only; strict auto-blocking disabled; explicit acknowledgement recorded when warnings exist | `PROPOSED` | *Pending* |
-| **B5** | All linked Work Packages mandatory (`is_mandatory = true`) and must be `ACCEPTED` | `PROPOSED` | *Pending* |
+| **B1** | New project-scoped `FINANCE_APPROVER`; `PLATFORM_ADMIN` assign/revoke only (anti-self & bidirectional Platform-Admin exclusion, immutable audit); least-privilege milestone-scoped access (`PROJECT_READ` + `PAYMENT_READ`, `PAYMENT_EVALUATE`, `PAYMENT_AUTHORIZE`, `PAYMENT_CANCEL`, **`PAYMENT_HOLD`**; **no `PAYMENT_MANAGE`**); `PA` retains `PAYMENT_MANAGE`, `PAYMENT_CANCEL`, receives **`PAYMENT_HOLD`**; `QI` excluded from payment amounts (**Q1.4**); multi-project (**Q1.2**); **multiple `FINANCE_APPROVER` memberships may exist per project, 1 distinct required per authorization request** (**Q1.3**) | `APPROVED` *(prototype)* | Harish Kumar S P — Team Lead, Tech Igniters (`2026-12-25`) |
+| **B2** | Nullable `amount`/`currency_code`/`contract_reference` at creation; **`INR` (`₹`, `en-IN` locale) is the only supported Phase 1 currency**; missing `amount` or `currency_code` triggers `MISSING_CONTRACT_AMOUNT` and blocks auth (`contract_reference` optional/non-gating display & traceability only); lock at `AUTHORIZATION_REQUESTED`; event snapshots | `APPROVED` *(prototype, amended)* | Harish Kumar S P — Team Lead, Tech Igniters (`2026-12-25`) |
+| **B3** | One active milestone per Work Package (`is_active`), `ON DELETE RESTRICT`, cancelled history preserved | `APPROVED` *(prototype)* | Harish Kumar S P — Team Lead, Tech Igniters (`2026-12-25`) |
+| **B4** | Advisory geofence only; strict auto-blocking disabled; explicit `geofence_warning_acknowledged`, `_by`, `_at`, and summary persisted on milestone & immutable event when warnings exist (`false`/`NULL`/`NULL` when none) | `APPROVED` *(prototype)* | Harish Kumar S P — Team Lead, Tech Igniters (`2026-12-25`) |
+| **B5** | All linked Work Packages mandatory (`is_mandatory = true`) and must be `ACCEPTED` | `APPROVED` *(prototype)* | Harish Kumar S P — Team Lead, Tech Igniters (`2026-12-25`) |
+
+*External client, Finance Department, legal authority, and independent business stakeholder approval has **not** been obtained because no external stakeholder is currently available.*
 
 ---
 
 ## 9. Testing, Acceptance & Implementation Dependencies
 
-- **Test Plan Ready (Proposed, Unexecuted):** [PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md) covers `PM-M1`–`PM-M9`, `PM-E1`–`PM-E16`, `PM-R1`–`PM-R16`, `PM-C1`–`PM-C7`, `PM-F1`–`PM-F7`, and a corrected 9-step 6-role manual browser E2E script.
-- **Explicit Implementation Dependencies:**
-  1. Formal written approval of **B1–B5** (and any amendments) in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md).
-  2. Clean handling of the P0-disclosed leftover dev-DB test project (`7cb938b5-aeec-4db7-93bd-b136bb9363ee`) via owner admin access (optional hygiene prior to migration testing).
-  3. Commit/checkpoint decision for existing uncommitted `v5.0` P0 hardening edits before starting Payment Phase 1 migrations.
+- **Test Plan Ready (Unexecuted):** [PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md) covers `PM-M1`–`PM-M9`, `PM-E1`–`PM-E18`, `PM-R1`–`PM-R17`, `PM-C1`–`PM-C7`, `PM-F1`–`PM-F7`, and a corrected 9-step 6-role manual browser E2E script.
+- **Explicit Implementation Prerequisites:**
+  1. **Prerequisite A — Team-Level Prototype Approval *(Completed `2026-12-25` UTC — External Approval Not Obtained)*:** **B1–B5** (incl. **`INR`-only** **B2** amendment) approved for the **Virtusa Jatayu Season 6 student prototype** by **Harish Kumar S P (Team Lead, Tech Igniters)** in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md). External client/Finance/legal approval remains unobtained and is required prior to any production/commercial rollout.
+  2. **Prerequisite B — P0 Baseline Checkpoint *(Still Pending Before Migrations)*:** Existing `v5.0` P0 hardening changes are documented as uncommitted in the baseline record; an explicit baseline checkpoint decision must be recorded before Payment Phase 1 migrations begin, preserving P0 work intact without overwriting, discarding, or silently incorporating it.
+  3. **Prerequisite C — Development Database Cleanup *(Optional Hygiene, Non-Equivalent)*:** Owner-admin cleanup of the P0-disclosed leftover dev-DB test project (`7cb938b5-aeec-4db7-93bd-b136bb9363ee`) is optional hygiene prior to migration testing and is **not** equivalent to Prerequisite A or Prerequisite B.
 
 ---
 
-## 10. Recommended Next Implementation Milestone (After Sign-Off)
+## 10. Next Implementation Milestone
 
-**`Payment Phase 1 — Increment 1: Migration A (FINANCE_APPROVER role + RBAC + anti-self-assign/revoke + immutable role audit)`**  
-Follow with **Increment 2** (Migration B tables + triggers + grants + ISO 4217 validator + eligibility/authorization service & API) and **Increment 3** (Frontend `PaymentsListPage`, `PaymentMilestoneDetailPage`, `FinanceApproverWorkspace`, `axe-core` & 6-role E2E).
+**`Payment Phase 1 — Increment 1: Migration A (FINANCE_APPROVER role + RBAC incl. PAYMENT_HOLD/PAYMENT_CANCEL registration + anti-self/bidirectional separation + immutable role audit)`**  
+Follow with **Increment 2** (Migration B tables + triggers + grants + `INR`-only validator + eligibility/authorization/hold/clear APIs) and **Increment 3** (Frontend `PaymentsListPage` with `₹`/`en-IN` formatting, `PaymentMilestoneDetailPage`, `FinanceApproverWorkspace`, `axe-core` & 6-role E2E).

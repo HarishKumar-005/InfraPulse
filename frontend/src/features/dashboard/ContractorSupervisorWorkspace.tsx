@@ -246,6 +246,7 @@ export function ContractorSupervisorWorkspace({
     return { rework, blockedOrRequested, activeCount, unassigned, overdue, confirmedReservations }
   }, [contractorPackages, contractorReservations])
 
+  const [expanded, setExpanded] = useState(false)
   const supervisorAttentionItems = useMemo(() => {
     const items: Array<{
       id: string
@@ -294,7 +295,7 @@ export function ContractorSupervisorWorkspace({
         })
       }
     }
-    return items.slice(0, 5)
+    return items
   }, [contractorPackages, projectId])
 
   const zones = zonesQuery.data?.features ?? []
@@ -477,8 +478,14 @@ export function ContractorSupervisorWorkspace({
                   Highest-priority items belonging to your contractor requiring assignment, reservation review, or rework.
                 </p>
               </div>
+              {supervisorAttentionItems.length > 5 && (
+                <button className="min-h-11 text-sm font-semibold text-survey-blue-700"
+                  aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                  {expanded ? 'Show top 5' : 'Showing 5 of ' + supervisorAttentionItems.length + ' · View all'}
+                </button>
+              )}
               <ul className="divide-y divide-line-200">
-                {supervisorAttentionItems.map((item) => (
+                {(expanded ? supervisorAttentionItems : supervisorAttentionItems.slice(0, 5)).map((item) => (
                   <li
                     key={item.id}
                     className="flex flex-col justify-between gap-3 py-3 last:pb-0 sm:flex-row sm:items-center"

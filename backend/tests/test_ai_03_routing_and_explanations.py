@@ -148,14 +148,14 @@ def test_ai_03_config_defaults_helium_gating_and_disallowed_models() -> None:
     assert s.GEMINI_HELIUM_ENABLED is False
     assert s.AI_EXPLAIN_SATISFIED_CRITERIA is False
     assert s.GEMINI_EXPLANATION_MODEL_CHAIN == [
+        "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-3.8-flash",
     ]
     assert s.effective_explanation_model_chain == [
+        "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-3.8-flash",
     ]
 
     # Empty strings (as passed by Docker Compose `${VAR:-}`) normalize cleanly to None
@@ -210,7 +210,7 @@ def test_ai_03_config_defaults_helium_gating_and_disallowed_models() -> None:
 
     # Case 5: Gemini 3.1 Flash Lite shutdown lifecycle metadata & temporary fallback position
     assert GEMINI_3_1_SHUTDOWN_DATE == "2027-05-07"
-    assert s.GEMINI_EXPLANATION_MODEL_CHAIN.index("gemini-3.1-flash-lite") == 1
+    assert s.GEMINI_EXPLANATION_MODEL_CHAIN.index("gemini-3.1-flash-lite") == 2
 
     for banned in ("gemini-3.6-flash", "gemini-2.5-flash", "gemini-4-pro"):
         with pytest.raises(ValidationError):
@@ -257,9 +257,9 @@ def test_factory_builds_independent_chains_without_leaking_unconfigured() -> Non
             assert [p.provider_id for p in cls_both] == ["cloudflare_workers_ai", "google_gemini"]
             exp_both = build_explanation_chain(both, gemini_client=fake_gemini)
             assert [p.model_id for p in exp_both] == [
+                "gemini-3.8-flash",
                 "gemini-3.5-flash-lite",
                 "gemini-3.1-flash-lite",
-                "gemini-3.8-flash",
             ]
 
             # Helium enabled with explicit verified quota appends 4th model
@@ -1373,9 +1373,9 @@ def test_concurrent_requests_respect_per_model_rpm_and_fail_over_safely() -> Non
     asyncio.run(_run())
 
 
-def test_explanation_prompt_v2_enforces_interpretation_and_non_verification_semantics() -> None:
-    """Chain B prompt v2 must never frame output as classifier reasoning or verified facts."""
-    assert GEMINI_EXPLANATION_PROMPT_VERSION == "gemini-explanation-prompt-v2"
+def test_explanation_prompt_v3_enforces_accuracy_brevity_and_non_verification() -> None:
+    """Chain B prompt v3 prevents overinterpretation and keeps inspector text concise."""
+    assert GEMINI_EXPLANATION_PROMPT_VERSION == "gemini-explanation-prompt-v3"
     instr = _EXPLANATION_SYSTEM_INSTRUCTION
     assert "AI-generated visual interpretation" in instr
     assert "appears to show" in instr
@@ -1384,3 +1384,11 @@ def test_explanation_prompt_v2_enforces_interpretation_and_non_verification_sema
     assert "NEVER write 'The classifier returned X because ...'" in instr
     assert "consistency is NOT independent proof or verification" in instr
     assert "Never issue acceptance, rejection, or approval decisions" in instr
+    # Anti-overinterpretation rules
+    assert "Do NOT describe a damaged, cracked, or potholed asphalt road as 'unpaved'" in instr
+    assert "Do NOT infer sub-base condition" in instr
+    assert "not visible in frame" in instr
+    assert "compaction density (pass or fail)" in instr
+    # Concise length targets
+    assert "target 15-25 words" in instr
+    assert "target under 20 words" in instr

@@ -79,7 +79,7 @@ export function MembershipsPage() {
   const projectQuery = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectApi.get(projectId),
-    enabled: canManageLookups,
+    enabled: isValidProjectUuid,
   })
 
   const usersQuery = useQuery({

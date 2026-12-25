@@ -122,6 +122,32 @@ export function WorkZonesPage() {
   const transitionDialogRef = useRef<HTMLDialogElement>(null)
   const unsavedDialogRef = useRef<HTMLDialogElement>(null)
 
+  const hasUnsavedChanges = Boolean(pendingNewGeometry || newGeoJsonText.trim() || newZoneName.trim()) || editingDirty
+  const guardBoundary = hasUnsavedChanges || showRegisterStaticForm
+  useEffect(() => {
+    if (!guardBoundary) return
+    function beforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    function checkLink(event: MouseEvent) {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute('download') ||
+          link.getAttribute('href')?.startsWith('#') || link.href === window.location.href) return
+      if (!window.confirm('Discard unsaved boundary changes and leave?')) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    document.addEventListener('click', checkLink, true)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+      document.removeEventListener('click', checkLink, true)
+    }
+  }, [guardBoundary])
+
   const projectQuery = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectApi.get(projectId),
@@ -402,7 +428,6 @@ export function WorkZonesPage() {
     canManageZones && projectActiveZoneMode === 'DYNAMIC' && inspectedZoneMode === 'DYNAMIC'
   const canDrawNewStaticHelper =
     canManageZones && showRegisterStaticForm && inspectedZoneMode === 'STATIC' && isDrawingStaticZone
-  const hasUnsavedChanges = Boolean(pendingNewGeometry) || editingDirty
   const effectiveMapMode: 'view' | 'draw-new' | 'edit-draft' = canDrawOrEditDynamic
     ? mode
     : canDrawNewStaticHelper
@@ -489,7 +514,7 @@ export function WorkZonesPage() {
     setNewZoneNameError(null)
 
     let geometryToSave = pendingNewGeometry
-    if (!geometryToSave && newGeoJsonText.trim()) {
+    if (newGeoJsonText.trim()) {
       try {
         geometryToSave = parseGeoJsonGeometryText(newGeoJsonText.trim())
         setNewGeoJsonError(null)
@@ -520,8 +545,9 @@ export function WorkZonesPage() {
     setEditZoneNameError(null)
 
     let geometryToSave = editedGeometry ?? selectedZone.geometry
-    if (editGeoJsonText.trim() && !editingDirty) {
+    if (editingDirty) {
       try {
+        if (!editGeoJsonText.trim()) throw new Error('Enter the boundary GeoJSON or discard the edit.')
         geometryToSave = parseGeoJsonGeometryText(editGeoJsonText.trim())
         setEditGeoJsonError(null)
       } catch (err) {
@@ -538,7 +564,7 @@ export function WorkZonesPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-survey-50">
+    <div data-boundary-dirty={guardBoundary} className="flex min-h-0 flex-1 flex-col bg-survey-50">
       <div className="border-b border-line-200 bg-drafting-0 px-4 py-2 sm:px-6">
         <ProjectSubNav project={project} activeSection="zones" compact />
       </div>
@@ -549,14 +575,14 @@ export function WorkZonesPage() {
             Work-Zone Boundary Map
           </h1>
           <div className="flex flex-wrap items-center gap-2 rounded-control border border-line-200 bg-survey-50 px-2.5 py-1">
-            <span className="text-[11.5px] font-semibold text-graphite-700">
-              Mode:
+            <span className="text-xs font-semibold text-graphite-700">
+              Live project setting
             </span>
             <ProjectZoneModeControl
               projectId={project.id}
               projectName={project.name}
               currentMode={projectActiveZoneMode}
-              canManage={canSwitchMode}
+              canManage={canSwitchMode && !guardBoundary}
               isProjectActive={isProjectWritable}
               compact
               onModeSwitched={(res) => {
@@ -576,16 +602,17 @@ export function WorkZonesPage() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] font-medium text-graphite-600">
-              Zone mode view:
+              <span className="sr-only">Zone mode view:</span>View catalog
             </span>
             <div
               role="group"
-              aria-label="Inspect zone source"
+              aria-label="Inspect zone source" title="Browse a catalog without changing the live project mode"
               className="inline-flex overflow-hidden rounded-control border border-line-300 bg-drafting-0"
             >
               <button
                 type="button"
                 onClick={() => {
+                  if (guardBoundary && !window.confirm('Discard boundary changes and switch catalogs?')) return
                   resetModes()
                   setShowRegisterStaticForm(false)
                   setViewModeOverride(null)
@@ -603,6 +630,7 @@ export function WorkZonesPage() {
               <button
                 type="button"
                 onClick={() => {
+                  if (guardBoundary && !window.confirm('Discard boundary changes and switch catalogs?')) return
                   resetModes()
                   setShowRegisterStaticForm(false)
                   setViewModeOverride(projectActiveZoneMode === 'DYNAMIC' ? 'STATIC' : 'DYNAMIC')
@@ -842,6 +870,8 @@ export function WorkZonesPage() {
                   </label>
                   <Textarea
                     id="new-wz-geojson"
+                    aria-invalid={Boolean(newGeoJsonError)}
+                    aria-describedby={newGeoJsonError ? "new-geometry-error" : undefined}
                     rows={4}
                     value={newGeoJsonText}
                     onChange={(e) => {
@@ -851,7 +881,7 @@ export function WorkZonesPage() {
                         const parsed = parseGeoJsonGeometryText(e.target.value)
                         setPendingNewGeometry(parsed)
                       } catch {
-                        // Validated explicitly on submit
+                        setPendingNewGeometry(null)
                       }
                     }}
                     className="mt-1 block w-full font-mono text-[12px]"
@@ -860,7 +890,7 @@ export function WorkZonesPage() {
               </details>
 
               {newGeoJsonError && (
-                <p role="alert" className="text-[12px] text-hazard-crimson-700">
+                <p id="new-geometry-error" role="alert" className="text-[12px] text-hazard-crimson-700">
                   {newGeoJsonError}
                 </p>
               )}
@@ -931,6 +961,8 @@ export function WorkZonesPage() {
                 </summary>
                 <Textarea
                   aria-label="Edit GeoJSON geometry"
+                    aria-invalid={Boolean(editGeoJsonError)}
+                    aria-describedby={editGeoJsonError ? "edit-geometry-error" : undefined}
                   rows={4}
                   value={editGeoJsonText}
                   onChange={(e) => {
@@ -949,7 +981,7 @@ export function WorkZonesPage() {
               </details>
 
               {editGeoJsonError && (
-                <p role="alert" className="text-[12px] text-hazard-crimson-700">
+                <p id="edit-geometry-error" role="alert" className="text-[12px] text-hazard-crimson-700">
                   {editGeoJsonError}
                 </p>
               )}
@@ -1137,14 +1169,14 @@ export function WorkZonesPage() {
                 <dl className="space-y-2">
                   <div>
                     <dt className="font-semibold text-graphite-600">Zone ID</dt>
-                    <dd className="break-all tabular-nums-mono text-[11px] text-graphite-800">
+                    <dd className="break-all tabular-nums-mono text-xs text-graphite-800">
                       {selectedZone.id}
                     </dd>
                   </div>
                   {selectedZone.properties.boundary_source && (
                     <div>
                       <dt className="font-semibold text-graphite-600">Boundary source</dt>
-                      <dd className="tabular-nums-mono text-[11px] text-graphite-800">
+                      <dd className="tabular-nums-mono text-xs text-graphite-800">
                         {selectedZone.properties.boundary_source}
                       </dd>
                     </div>
@@ -1152,14 +1184,14 @@ export function WorkZonesPage() {
                   {selectedStaticMeta && (
                     <div>
                       <dt className="font-semibold text-graphite-600">Canonical geometry SHA-256</dt>
-                      <dd className="break-all tabular-nums-mono text-[11px] text-graphite-800">
+                      <dd className="break-all tabular-nums-mono text-xs text-graphite-800">
                         {selectedStaticMeta.geometry_sha256}
                       </dd>
                     </div>
                   )}
                   <div>
                     <dt className="font-semibold text-graphite-600">PostGIS geometry</dt>
-                    <dd className="tabular-nums-mono text-[11px] text-graphite-800">
+                    <dd className="tabular-nums-mono text-xs text-graphite-800">
                       {selectedZone.geometry.type} · EPSG:4326
                     </dd>
                   </div>

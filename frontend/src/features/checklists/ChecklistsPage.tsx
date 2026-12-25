@@ -1,3 +1,4 @@
+import { projectAuditKey } from '../../services/queryKeys'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -150,7 +151,7 @@ export function ChecklistsPage() {
       queryClient.invalidateQueries({
         queryKey: ['work-package-checklist', projectId],
       }),
-      queryClient.invalidateQueries({ queryKey: ['audit-events', projectId] }),
+      queryClient.invalidateQueries({ queryKey: projectAuditKey(projectId) }),
     ])
   }
 
@@ -716,7 +717,7 @@ export function ChecklistsPage() {
                             <div className="font-semibold text-graphite-900">
                               {item.label}
                             </div>
-                            <div className="mt-0.5 tabular-nums-mono text-[11.5px] text-graphite-500">
+                            <div className="mt-0.5 tabular-nums-mono text-xs text-graphite-500">
                               {item.code}
                             </div>
                             {item.description && (
@@ -732,7 +733,7 @@ export function ChecklistsPage() {
                             )}
                           </td>
                           <td data-label="Rule" className="px-3 py-3">
-                            <Badge className="inline-block whitespace-nowrap border border-line-200 bg-drafting-0 text-[11.5px] text-graphite-700">
+                            <Badge className="inline-block whitespace-nowrap border border-line-200 bg-drafting-0 text-xs text-graphite-700">
                               {item.is_required ? 'Mandatory' : 'Optional'}
                             </Badge>
                           </td>
@@ -740,7 +741,7 @@ export function ChecklistsPage() {
                             <div className="flex flex-wrap gap-1.5">
                               <Badge
                                 className={[
-                                  'whitespace-nowrap border text-[11.5px]',
+                                  'whitespace-nowrap border text-xs',
                                   kind === 'OVERRIDE'
                                     ? 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700'
                                     : kind === 'CUSTOM'
@@ -755,13 +756,13 @@ export function ChecklistsPage() {
                                     : 'Inherited standard'}
                               </Badge>
                               {isInherited && item.is_overridden_by_project ? (
-                                <Badge className="whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 text-[11.5px] text-fault-rust-700">
+                                <Badge className="whitespace-nowrap border border-fault-rust-700 bg-fault-rust-100 text-xs text-fault-rust-700">
                                   {item.project_override_active ? 'Overridden' : 'Suppressed'}
                                 </Badge>
                               ) : isProjectOwned ? (
                                 <Badge
                                   className={[
-                                    'whitespace-nowrap border text-[11.5px]',
+                                    'whitespace-nowrap border text-xs',
                                     item.is_active
                                       ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
                                       : 'border-line-300 bg-survey-50 text-graphite-500',
@@ -770,7 +771,7 @@ export function ChecklistsPage() {
                                   {item.is_active ? 'Active' : 'Inactive'}
                                 </Badge>
                               ) : (
-                                <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-[11.5px] text-survey-blue-700">
+                                <Badge className="whitespace-nowrap border border-survey-blue-700 bg-survey-blue-100 text-xs text-survey-blue-700">
                                   Active
                                 </Badge>
                               )}

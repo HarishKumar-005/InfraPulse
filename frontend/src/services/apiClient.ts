@@ -1,3 +1,4 @@
+import { uploadWithProgress } from './uploadTransport'
 import type { ApiErrorDetail, ApiErrorEnvelope } from '../types/auth'
 
 export function resolveApiBaseUrl(
@@ -61,9 +62,13 @@ async function fetchWithOptionalRefresh(
   mergedHeaders: Headers,
   skipAuth: boolean,
   ignoreUnauthorized: boolean,
+  onUploadProgress?: (fraction: number | null) => void,
 ): Promise<Response> {
   const executeFetch = async (): Promise<Response> => {
     try {
+      if (onUploadProgress && rest.method === 'POST' && rest.body instanceof FormData) {
+        return await uploadWithProgress(API_BASE_URL + path, rest.body, mergedHeaders, onUploadProgress, rest.signal)
+      }
       return await fetch(`${API_BASE_URL}${path}`, {
         ...rest,
         credentials: 'include',
@@ -93,9 +98,9 @@ async function fetchWithOptionalRefresh(
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { skipAuth?: boolean; ignoreUnauthorized?: boolean } = {},
+  options: RequestInit & { skipAuth?: boolean; ignoreUnauthorized?: boolean; onUploadProgress?: (fraction: number | null) => void } = {},
 ): Promise<T> {
-  const { skipAuth = false, ignoreUnauthorized = false, headers, ...rest } = options
+  const { skipAuth = false, ignoreUnauthorized = false, headers, onUploadProgress, ...rest } = options
   const mergedHeaders = new Headers(headers)
 
   if (!mergedHeaders.has('Content-Type') && rest.body !== undefined && !(rest.body instanceof FormData)) {
@@ -115,6 +120,7 @@ export async function apiRequest<T>(
     mergedHeaders,
     skipAuth,
     ignoreUnauthorized,
+    onUploadProgress,
   )
 
   const contentType = response.headers.get('content-type') || ''

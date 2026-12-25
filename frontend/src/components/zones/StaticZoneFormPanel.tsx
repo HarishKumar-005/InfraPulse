@@ -54,6 +54,12 @@ export function StaticZoneFormPanel({
   const [manualGeoJsonText, setManualGeoJsonText] = useState('')
   const [useManualGeoOverride, setUseManualGeoOverride] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [invalidField, setInvalidField] = useState<string | null>(null)
+  function fieldError(id: string, message: string) {
+    setInvalidField(id)
+    setFormError(message)
+    document.getElementById('static-zone-' + id)?.focus()
+  }
   const codeRef = useRef<HTMLInputElement>(null)
   const geoJsonText = useManualGeoOverride ? manualGeoJsonText : (drawnGeoJsonText ?? manualGeoJsonText)
 
@@ -70,6 +76,7 @@ export function StaticZoneFormPanel({
         geometry,
       }),
     onSuccess: (created) => {
+      setInvalidField(null)
       setFormError(null)
       setZoneCode('')
       setName('')
@@ -95,25 +102,26 @@ export function StaticZoneFormPanel({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setFormError(null)
+    setInvalidField(null)
+      setFormError(null)
     if (!zoneCode.trim()) {
-      setFormError('Static zone code is required.')
+      fieldError('code', 'Static zone code is required.')
       codeRef.current?.focus()
       return
     }
     if (!name.trim()) {
-      setFormError('Static zone name is required.')
+      fieldError('name', 'Static zone name is required.')
       return
     }
     if (!geoJsonText.trim()) {
-      setFormError('Valid GeoJSON Polygon or MultiPolygon coordinates are required.')
+      fieldError('geojson', 'Valid GeoJSON Polygon or MultiPolygon coordinates are required.')
       return
     }
     let parsedGeo: GeoJsonZoneGeometry
     try {
       parsedGeo = parseStaticGeoJson(geoJsonText.trim())
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Invalid GeoJSON geometry.')
+      fieldError('geojson', err instanceof Error ? err.message : 'Invalid GeoJSON geometry.')
       return
     }
     registerMutation.mutate(parsedGeo)
@@ -160,7 +168,7 @@ export function StaticZoneFormPanel({
 
       {formError && (
         <Alert
-          role="alert"
+          role="alert" id="static-zone-error"
           className="border border-hazard-crimson-700 bg-hazard-crimson-100 px-2.5 py-2 text-[12px] text-hazard-crimson-700"
         >
           {formError}
@@ -178,6 +186,8 @@ export function StaticZoneFormPanel({
           <Input
             ref={codeRef}
             id="static-zone-code"
+          aria-invalid={invalidField === 'code'}
+          aria-describedby={invalidField === 'code' ? 'static-zone-error' : undefined}
             type="text"
             maxLength={64}
             placeholder="WARD-04-N"
@@ -214,6 +224,8 @@ export function StaticZoneFormPanel({
         </label>
         <Input
           id="static-zone-name"
+          aria-invalid={invalidField === 'name'}
+          aria-describedby={invalidField === 'name' ? 'static-zone-error' : undefined}
           type="text"
           maxLength={200}
           placeholder="Fixed Sector Boundary A"
@@ -267,6 +279,8 @@ export function StaticZoneFormPanel({
         </label>
         <Textarea
           id="static-zone-geojson"
+          aria-invalid={invalidField === 'geojson'}
+          aria-describedby={invalidField === 'geojson' ? 'static-zone-error' : undefined}
           rows={4}
           placeholder='{"type":"Polygon","coordinates":[[[80.24,13.06],[80.245,13.06],[80.245,13.063],[80.24,13.063],[80.24,13.06]]]}'
           value={geoJsonText}

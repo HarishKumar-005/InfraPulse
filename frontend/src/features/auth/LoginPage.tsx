@@ -159,7 +159,7 @@ export function LoginPage() {
             >
               Accept an invitation
             </Link>
-            . Fields marked with <span aria-hidden="true">*</span> are required.
+            . Fields marked with <span aria-hidden="true">*</span><span className="sr-only">an asterisk</span> are required.
           </p>
 
           {sessionNotice && (

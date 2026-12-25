@@ -103,8 +103,8 @@ export function ProjectsListPage() {
               className="mt-1 min-w-[150px] text-[13px]"
             >
               <option value="">All statuses</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="ARCHIVED">ARCHIVED</option>
+              <option value="ACTIVE">Active</option>
+              <option value="ARCHIVED">Archived</option>
             </Select>
           </div>
         </div>

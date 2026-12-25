@@ -1,3 +1,4 @@
+import { FieldConnection } from './FieldConnection'
 import { Alert, Badge, Button, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -66,6 +67,7 @@ export function EvidenceChecklistPanel({
   const [expandedReqIds, setExpandedReqIds] = useState<Record<string, boolean>>({})
   const [failedDraftErrors, setFailedDraftErrors] = useState<Record<string, string>>({})
   const [uploadingReqId, setUploadingReqId] = useState<string | null>(null)
+  const [transfer, setTransfer] = useState<number | null>(null)
   const [uploadingDraftId, setUploadingDraftId] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [actionApiError, setActionApiError] = useState<ApiError | null>(null)
@@ -463,8 +465,10 @@ export function EvidenceChecklistPanel({
         args.requirementId,
         args.file,
         args.locationMetadata,
+        setTransfer,
       ),
     onMutate: (args) => {
+      setTransfer(null)
       setUploadingReqId(args.requirementId)
       setUploadingDraftId(args.draftId)
       setFailedDraftErrors((prev) => {
@@ -519,15 +523,18 @@ export function EvidenceChecklistPanel({
       if (err instanceof ApiError) {
         setFailedDraftErrors((prev) => ({
           ...prev,
-          [args.draftId]: `${err.message} Retry below when ready.`,
+          [args.draftId]: err.status === 0 || (err.status >= 500 && err.code !== 'STORAGE_TEMP_UNAVAILABLE')
+            ? 'Outcome unknown. Check the refreshed checklist for this photo before retrying.'
+            : err.message + ' Retry below when ready.',
         }))
         setActionApiError(err)
         setActionGenericError(null)
-        if (err.status === 409) {
+        if (err.status === 409 || err.status === 0 || err.status >= 500) {
           invalidateAfterEvidenceChange()
         }
       } else {
-        const msg = 'Network or upload interruption. Your photo draft is preserved — tap Retry upload.'
+        invalidateAfterEvidenceChange()
+        const msg = 'Outcome unknown. Your draft is preserved. Check for this photo before retrying.'
         setFailedDraftErrors((prev) => ({ ...prev, [args.draftId]: msg }))
         setActionApiError(null)
         setActionGenericError(msg)
@@ -725,10 +732,10 @@ export function EvidenceChecklistPanel({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[14px] font-semibold text-graphite-900">{item.label}</span>
-              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-graphite-700">
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-xs font-semibold text-graphite-700">
                 {item.is_required ? 'Mandatory' : 'Optional'}
               </Badge>
-              <Badge className="hidden rounded-badge border border-line-200 bg-paper-100 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-600 sm:inline-block">
+              <Badge className="hidden rounded-badge border border-line-200 bg-paper-100 px-1.5 py-0.5 tabular-nums-mono text-xs font-semibold text-graphite-600 sm:inline-block">
                 {item.overrides_global
                   ? 'PROJECT OVERRIDE'
                   : item.scope === 'PROJECT'
@@ -736,7 +743,7 @@ export function EvidenceChecklistPanel({
                     : 'GLOBAL BASELINE'}
               </Badge>
             </div>
-            <p className="mt-0.5 text-[11.5px] text-graphite-600 sm:mt-1 sm:text-[12px]">
+            <p className="mt-0.5 text-xs text-graphite-600 sm:mt-1 sm:text-[12px]">
               {item.evidence_count} uploaded photo{item.evidence_count === 1 ? '' : 's'}
               {item.overrides_global
                 ? ' · Project rule override'
@@ -782,6 +789,7 @@ export function EvidenceChecklistPanel({
                 requirementId={item.requirement_id}
                 requirementLabel={item.label}
                 drafts={drafts}
+                transfer={transfer}
                 isUploading={isThisUploading}
                 uploadingDraftId={uploadingDraftId}
                 uploadErrorByDraftId={failedDraftErrors}
@@ -820,7 +828,7 @@ export function EvidenceChecklistPanel({
               <p className="text-[12px] text-graphite-700">{item.description}</p>
             )}
             {item.photo_guidance && (
-              <p className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-[11.5px] text-graphite-900">
+              <p className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-xs text-graphite-900">
                 <span className="font-semibold text-graphite-900">Photo guide:</span>{' '}
                 {item.photo_guidance}
               </p>
@@ -885,14 +893,14 @@ export function EvidenceChecklistPanel({
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         {aiSummaryQuery.data && (
                           <Badge
-                            className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold ${aiPillClasses}`}
+                            className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-xs font-semibold ${aiPillClasses}`}
                           >
                             {aiPillLabel}
                           </Badge>
                         )}
                       </div>
                       <EvidenceLocationSummary location={ev.location} geofence={ev.geofence} compact />
-                      <details className="mt-1 text-[11.5px] text-graphite-500">
+                      <details className="mt-1 text-xs text-graphite-500">
                         <summary className="cursor-pointer font-medium hover:text-graphite-900">
                           Technical details
                         </summary>
@@ -1066,7 +1074,7 @@ export function EvidenceChecklistPanel({
                 {checklist.activity_name || checklist.activity_code || 'this activity'}. Submission
                 for inspection remains blocked until requirements are configured.
               </p>
-              <details className="mt-1.5 text-[11px] text-graphite-700">
+              <details className="mt-1.5 text-xs text-graphite-700">
                 <summary className="cursor-pointer font-medium hover:text-graphite-900">
                   Technical details
                 </summary>
@@ -1081,7 +1089,7 @@ export function EvidenceChecklistPanel({
                     Mandatory Checklist Progress
                   </span>
                   {checklist.is_snapshot && (
-                    <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[11px] font-semibold text-graphite-700">
+                    <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-xs font-semibold text-graphite-700">
                       LOCKED SUBMISSION SNAPSHOT
                     </Badge>
                   )}
@@ -1113,7 +1121,7 @@ export function EvidenceChecklistPanel({
                       : ''}{' '}
                     · {checklist.active_submission_status}
                   </p>
-                  <details className="text-[11px] text-graphite-600">
+                  <details className="text-xs text-graphite-600">
                     <summary className="cursor-pointer font-medium hover:text-graphite-900">
                       Technical details
                     </summary>
@@ -1162,7 +1170,7 @@ export function EvidenceChecklistPanel({
                       }`}
                 </p>
                 {activeReworkDecision && (
-                  <span className="tabular-nums-mono text-[11.5px] text-graphite-700">
+                  <span className="tabular-nums-mono text-xs text-graphite-700">
                     {activeReworkDecision.inspector_name} ·{' '}
                     {formatAppDateTime(activeReworkDecision.decided_at)}
                   </span>
@@ -1185,7 +1193,7 @@ export function EvidenceChecklistPanel({
                     </p>
                   )}
                   {referencedReworkItems.length > 0 ? (
-                    <p className="text-[11.5px] text-graphite-700">
+                    <p className="text-xs text-graphite-700">
                       <span className="font-semibold text-graphite-900">
                         Reviewed photos in Submission #{priorSubmissionNumber ?? 1}:{' '}
                       </span>
@@ -1194,7 +1202,7 @@ export function EvidenceChecklistPanel({
                         .join(', ')}
                     </p>
                   ) : (
-                    <p className="text-[11.5px] text-graphite-700">
+                    <p className="text-xs text-graphite-700">
                       Scope: Package-level inspection feedback across submitted evidence.
                     </p>
                   )}
@@ -1255,6 +1263,7 @@ export function EvidenceChecklistPanel({
             </p>
           )}
 
+          {canUploadForSelected && <FieldConnection />}
           {hasUnsavedDrafts && canUploadForSelected && (
             <Alert
               role="status"

@@ -1,4 +1,6 @@
-import { useMutation } from '@tanstack/react-query'
+import { projectApi } from '../../services/projectApi'
+import { roleLabelOrSystem } from '../coordination/statusHelpers'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Breadcrumbs } from '../../components/ui/Breadcrumbs'
 import { Icon } from '../../components/ui/Icon'
@@ -11,6 +13,12 @@ import { formatAppDateTime } from '../../utils/dateTime'
 
 export function ProfilePage() {
   const { user, updateUser, logout } = useAuth()
+  const memberships = useQuery({
+    queryKey: ['projects', 'my-workspace'],
+    queryFn: () => projectApi.listAll(),
+    staleTime: 60_000,
+    enabled: Boolean(user),
+  })
   const { pushToast } = useToast()
   const [displayName, setDisplayName] = useState(user?.display_name ?? '')
   const [profileError, setProfileError] = useState<string | null>(null)
@@ -191,7 +199,7 @@ export function ProfilePage() {
             </Alert>
           )}
 
-          <form onSubmit={handleProfileSubmit} noValidate className="mt-5 space-y-4">
+          <form aria-label="Operator identity" onSubmit={handleProfileSubmit} noValidate className="mt-5 space-y-4">
             <div>
               <label
                 htmlFor="profile-display-name"
@@ -221,6 +229,22 @@ export function ProfilePage() {
               {profileMutation.isPending ? 'Saving profile...' : 'Save profile'}
             </Button>
           </form>
+          <section aria-labelledby="profile-access" className="mt-5 border-t border-line-200 pt-4">
+            <h2 id="profile-access">Project access</h2>
+            <p className="my-2 text-sm text-graphite-700">Times display in India Standard Time (Asia/Kolkata).</p>
+            {memberships.isPending ? <p role="status">Loading memberships…</p>
+              : memberships.isError ? <div role="alert">Could not load project access.{' '}
+                <Button variant="secondary" onClick={() => void memberships.refetch()}>Retry</Button></div>
+              : memberships.data.items.length === 0 ? <p>No project memberships.</p>
+              : <ul className="divide-y divide-line-200">
+                  {memberships.data.items.map(project => (
+                    <li key={project.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                      <strong>{project.name}{project.status === 'ARCHIVED' && ' (Archived)'}</strong>
+                      <span>{roleLabelOrSystem(project.my_role_code)}</span>
+                    </li>
+                  ))}
+                </ul>}
+          </section>
         </Card>
 
         <Card className="border border-line-300 bg-drafting-0 p-6">
@@ -253,7 +277,7 @@ export function ProfilePage() {
             </Alert>
           )}
 
-          <form onSubmit={handlePasswordSubmit} noValidate className="mt-5 space-y-4">
+          <form aria-label="Update password" onSubmit={handlePasswordSubmit} noValidate className="mt-5 space-y-4">
             <div>
               <label
                 htmlFor="current-password"
@@ -338,6 +362,7 @@ export function ProfilePage() {
               />
             </div>
 
+            <p className="text-sm font-medium text-graphite-700">Updating your password signs you out. Sign in again with your new password.</p>
             <Button type="submit" disabled={passwordMutation.isPending} variant="primary">
               {passwordMutation.isPending ? 'Updating password...' : 'Update password'}
             </Button>

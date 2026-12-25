@@ -1,3 +1,5 @@
+import { AcceptanceMeter } from '../../components/ui/AcceptanceMeter'
+import { membershipApi } from '../../services/membershipApi'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -136,12 +138,27 @@ export function ProjectAdministratorWorkspace({
     [workPackages],
   )
 
+  const staffing = useQuery({
+    queryKey: ['project-memberships', projectId, 'coverage'],
+    enabled: Boolean(projectDetailQuery.data?.my_permissions.includes('membership:read')),
+    queryFn: async () => {
+      const page = await membershipApi.list(projectId, { limit: 100 })
+      if (page.items.length < page.total) return null
+      const active = page.items.filter(m => m.is_active && m.user_is_active)
+      const staffed = new Set(active.filter(m => m.contractor_id && m.contractor_status === 'ACTIVE'
+        && m.role_code === 'CONTRACTOR_SUPERVISOR'
+        && active.some(e => e.contractor_id === m.contractor_id && e.role_code === 'FIELD_ENGINEER'))
+        .map(m => m.contractor_id))
+      return { count: staffed.size, inspector: active.some(m => m.role_code === 'QUALITY_INSPECTOR') }
+    },
+  })
+
   const setupSteps = useMemo(() => {
     const projectDetail = projectDetailQuery.data
     if (!projectDetail) return []
 
     const activeContractors = projectDetail.active_contractor_count
-    const activeMembers = projectDetail.active_member_count ?? 0
+    const staffed = Boolean(activeContractors && staffing.data?.inspector && staffing.data.count === activeContractors)
     const activeZonesCount = zones.filter((z) => z.properties.status === 'ACTIVE').length
 
     const checklistLoadedCount = checklistConfigQueries.filter((q) => q.isSuccess && q.data).length
@@ -170,13 +187,12 @@ export function ProjectAdministratorWorkspace({
         id: 'members',
         step: 2,
         label: 'Assign Team Members',
-        detail:
-          activeMembers > 1
-            ? `${activeMembers} active project member${activeMembers === 1 ? '' : 's'} assigned`
-            : 'Assign a Contractor Supervisor, Field Engineer, and Quality Inspector to this project.',
+        detail: !staffing.data ? 'Coverage unknown · review active team members'
+          : staffing.data.count + ' of ' + activeContractors + ' contractors have a supervisor and engineer · ' +
+            (staffing.data.inspector ? 'Inspector assigned' : 'Inspector needed'),
         to: `/projects/${projectId}/members`,
-        ctaLabel: activeMembers > 1 ? 'Manage Team Members' : 'Assign Team Members',
-        done: activeMembers > 1,
+        ctaLabel: staffed ? 'Manage Team Members' : 'Assign Team Members',
+        done: staffed,
       },
       {
         id: 'activities',
@@ -218,6 +234,7 @@ export function ProjectAdministratorWorkspace({
     ]
   }, [
     projectDetailQuery.data,
+    staffing.data,
     zones,
     checklistConfigQueries,
     activeActivities.length,
@@ -452,6 +469,7 @@ export function ProjectAdministratorWorkspace({
           compatibilityQuery.isFetching
         }
         onRefresh={() => {
+          if (canReadMemberships) void staffing.refetch()
           void projectDetailQuery.refetch()
           void workPackagesQuery.refetch()
           void zonesQuery.refetch()
@@ -467,7 +485,7 @@ export function ProjectAdministratorWorkspace({
         >
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-200 pb-3">
             <div>
-              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-survey-blue-700">
+              <p className="text-xs font-semibold uppercase tracking-wide text-survey-blue-700">
                 Project Setup Guide · {completedSetupSteps} of {setupSteps.length} complete
               </p>
               <h2 id="pa-setup-guide-heading" className="mt-0.5 text-[17px] font-semibold text-graphite-900">
@@ -505,7 +523,7 @@ export function ProjectAdministratorWorkspace({
                         {step.label}
                       </span>
                       <Badge
-                        className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${
+                        className={`rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${
                           step.done
                             ? 'border-line-300 bg-survey-50 text-graphite-700'
                             : isNext
@@ -565,209 +583,195 @@ export function ProjectAdministratorWorkspace({
         </Alert>
       )}
 
-      {metricsReady && (
-        <>
-          <AttentionSummaryStrip heading="Operational summary" items={summaryItems} />
-
-          <section
-            aria-label="Project completion progress"
-            className="rounded-record border border-line-200 bg-drafting-0 p-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[14px] font-semibold text-graphite-900">
-                  Accepted work packages
-                </h2>
-                <p className="text-[12.5px] text-graphite-600">
-                  {workPackages.length === 0
-                    ? 'No work packages yet'
-                    : metrics.activeDenominator === 0
-                      ? `No active work packages (${metrics.cancelled} cancelled)`
-                      : `${metrics.accepted} of ${metrics.activeDenominator} active work package${
-                          metrics.activeDenominator === 1 ? '' : 's'
-                        } accepted${
-                          metrics.cancelled > 0
-                            ? ` (excludes ${metrics.cancelled} cancelled)`
-                            : ''
-                        }`}
-                </p>
-              </div>
-              <span className="tabular-nums text-[15px] font-semibold text-approval-pine-700">
-                {metrics.activeDenominator > 0 ? `${metrics.completionPct}%` : '0%'}
-              </span>
+      <div className="shift-overview">
+        <section aria-labelledby="pa-attention-heading" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="pa-attention-heading" className="text-[17px] font-semibold text-graphite-900">
+                Needs Your Attention
+              </h2>
+              <p className="text-[13px] text-graphite-700">
+                Project-level exceptions grouped by responsibility — unconfigured rules, zone conflicts, blocked prerequisites, overdue work, and open requests.
+              </p>
             </div>
-            <div
-              role="progressbar"
-              aria-label="Project work acceptance progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={metrics.completionPct}
-              className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-paper-100"
-            >
-              <div
-                className={`h-full transition-all ${
-                  metrics.activeDenominator > 0 && metrics.completionPct === 100
-                    ? 'bg-approval-pine-700'
-                    : 'bg-survey-blue-700'
-                }`}
-                style={{ width: `${metrics.completionPct}%` }}
-              />
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-200 pt-2.5 text-[12.5px] text-graphite-700">
-              {projectDetailQuery.data && (
-                <span>
-                  Active contractors:{' '}
-                  <strong className="font-semibold text-graphite-900">
-                    {projectDetailQuery.data.active_contractor_count}
-                  </strong>
-                </span>
-              )}
-              {zonesQuery.data && (
-                <Link
-                  to={`/projects/${projectId}/work-zones`}
-                  className="hover:text-survey-blue-700 hover:underline"
-                >
-                  Zones:{' '}
-                  <strong className="font-semibold text-graphite-900">
-                    {zoneReadiness.active} active
-                  </strong>
-                  {zoneReadiness.draft > 0 ? ` · ${zoneReadiness.draft} draft` : ''}
-                  {zoneReadiness.suspended > 0 ? ` · ${zoneReadiness.suspended} suspended` : ''}
-                  {zoneReadiness.conflicts > 0 ? (
-                    <span className="font-semibold text-hazard-crimson-700">
-                      {' '}· {zoneReadiness.conflicts} conflict{zoneReadiness.conflicts === 1 ? '' : 's'}
-                    </span>
-                  ) : null}
-                </Link>
-              )}
-              {overduePackages.length > 0 && (
-                <Link
-                  to={`${coordinationPath}?tab=packages&due=overdue`}
-                  className="font-semibold text-hazard-crimson-700 hover:underline"
-                >
-                  Past planned end: {overduePackages.length}
-                </Link>
-              )}
-            </div>
-          </section>
-        </>
-      )}
-
-      <section aria-labelledby="pa-attention-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 id="pa-attention-heading" className="text-[17px] font-semibold text-graphite-900">
-              Needs Your Attention
-            </h2>
-            <p className="text-[13px] text-graphite-700">
-              Project-level exceptions grouped by responsibility — unconfigured rules, zone conflicts, blocked prerequisites, overdue work, and open requests.
-            </p>
+            {zonesQuery.data && (
+              <p className="text-[12.5px] font-medium text-graphite-700">
+                Open packages: {metrics.totalOpen} · Zones: {zones.length}
+              </p>
+            )}
           </div>
-          {zonesQuery.data && (
-            <p className="text-[12.5px] font-medium text-graphite-700">
-              Open packages: {metrics.totalOpen} · Zones: {zones.length}
-            </p>
+
+          {!workPackagesQuery.isPending && !primaryError && attentionExceptions.length === 0 && (
+            <div className="rounded-record border border-line-300 bg-drafting-0 p-6">
+              <p className="text-[15px] font-semibold text-graphite-900">
+                No active project exceptions
+              </p>
+              <p className="mt-1 text-[13px] text-graphite-700">
+                No packages are currently blocked, overdue, or in rework, and all active activity
+                compatibility pairs are configured.
+              </p>
+            </div>
           )}
-        </div>
 
-        {!workPackagesQuery.isPending && !primaryError && attentionExceptions.length === 0 && (
-          <div className="rounded-record border border-line-300 bg-drafting-0 p-6">
-            <p className="text-[15px] font-semibold text-graphite-900">
-              No active project exceptions
-            </p>
-            <p className="mt-1 text-[13px] text-graphite-700">
-              No packages are currently blocked, overdue, or in rework, and all active activity
-              compatibility pairs are configured.
-            </p>
-          </div>
-        )}
-
-        {attentionExceptions.length > 0 && (
-          <ul className="divide-y divide-line-200 overflow-hidden rounded-record border border-line-300 bg-drafting-0">
-            {attentionExceptions.map((ex) => (
-              <li
-                key={ex.id}
-                className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Icon
-                      name={ex.icon}
-                      size={16}
-                      className={
-                        ex.tone === 'critical' ? 'text-hazard-crimson-700' : 'text-fault-rust-700'
-                      }
-                    />
-                    <span className="text-[14.5px] font-semibold text-graphite-900">{ex.title}</span>
-                    {ex.statusBadge}
-                    {ex.ownership && <AttentionOwnershipBadge ownership={ex.ownership} />}
-                    {ex.overdue && <DueIndicatorBadge overdue />}
-                  </div>
-                  <p className="text-[13px] text-graphite-700">{ex.detail}</p>
-                </div>
-
-                <Link
-                  to={ex.to}
-                  state={ex.returnState}
-                  className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto sm:shrink-0"
-                >
-                  {ex.actionLabel}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {setupSteps.length > 0 && !shouldHighlightGuidedSetup && completedSetupSteps < setupSteps.length && (
-        <details className="rounded-record border border-line-200 bg-drafting-0 px-4 py-3 sm:px-5">
-          <summary className="cursor-pointer text-[14px] font-semibold text-graphite-900 hover:text-survey-blue-700">
-            Project Setup Guide · {completedSetupSteps} of {setupSteps.length} complete
-          </summary>
-          <ol className="mt-3 divide-y divide-line-200 border-t border-line-200 pt-2">
-            {setupSteps.map((step) => {
-              const isNext = nextSetupStep?.id === step.id
-              return (
+          {attentionExceptions.length > 0 && (
+            <ul className="divide-y divide-line-200 overflow-hidden rounded-record border border-line-300 bg-drafting-0">
+              {attentionExceptions.map((ex) => (
                 <li
-                  key={step.id}
-                  className="flex flex-col justify-between gap-2.5 py-2.5 last:pb-0 sm:flex-row sm:items-center"
+                  key={ex.id}
+                  className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums-mono text-[12px] font-semibold text-graphite-600">
-                        Step {step.step}
-                      </span>
-                      <span className="text-[14px] font-semibold text-graphite-900">
-                        {step.label}
-                      </span>
-                      <Badge
-                        className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${
-                          step.done
-                            ? 'border-line-300 bg-survey-50 text-graphite-700'
-                            : isNext
-                              ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
-                              : 'border-line-300 bg-paper-100 text-graphite-700'
-                        }`}
-                      >
-                        {step.done ? 'Complete' : isNext ? 'Recommended next' : 'Pending'}
-                      </Badge>
+                      <Icon
+                        name={ex.icon}
+                        size={16}
+                        className={
+                          ex.tone === 'critical' ? 'text-hazard-crimson-700' : 'text-fault-rust-700'
+                        }
+                      />
+                      <span className="text-[14.5px] font-semibold text-graphite-900">{ex.title}</span>
+                      {ex.statusBadge}
+                      {ex.ownership && <AttentionOwnershipBadge ownership={ex.ownership} />}
+                      {ex.overdue && <DueIndicatorBadge overdue />}
                     </div>
-                    <p className="mt-0.5 text-[12.5px] text-graphite-700">{step.detail}</p>
+                    <p className="text-[13px] text-graphite-700">{ex.detail}</p>
                   </div>
+
                   <Link
-                    to={step.to}
-                    className={`ui-button ui-button--compact shrink-0 ${
-                      isNext ? 'ui-button--primary' : 'ui-button--secondary'
-                    }`}
+                    to={ex.to}
+                    state={ex.returnState}
+                    className="ui-button ui-button--secondary min-h-11 w-full sm:w-auto sm:shrink-0"
                   >
-                    {step.ctaLabel}
+                    {ex.actionLabel}
                   </Link>
                 </li>
-              )
-            })}
-          </ol>
-        </details>
-      )}
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {metricsReady && (
+          <>
+            <AttentionSummaryStrip heading="Operational summary" items={summaryItems} />
+
+            <section
+              aria-label="Project completion progress"
+              className="rounded-record border border-line-200 bg-drafting-0 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[14px] font-semibold text-graphite-900">
+                    Accepted work packages
+                  </h2>
+                  <p className="text-[12.5px] text-graphite-600">
+                    {workPackages.length === 0
+                      ? 'No work packages yet'
+                      : metrics.activeDenominator === 0
+                        ? `No active work packages (${metrics.cancelled} cancelled)`
+                        : `${metrics.accepted} of ${metrics.activeDenominator} active work package${
+                            metrics.activeDenominator === 1 ? '' : 's'
+                          } accepted${
+                            metrics.cancelled > 0
+                              ? ` (excludes ${metrics.cancelled} cancelled)`
+                              : ''
+                          }`}
+                  </p>
+                </div>
+                <span className="tabular-nums text-[15px] font-semibold text-survey-blue-700">
+                  {metrics.activeDenominator > 0 ? `${metrics.completionPct}%` : '—'}
+                </span>
+              </div>
+              <AcceptanceMeter percent={metrics.completionPct} total={metrics.activeDenominator} />
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line-200 pt-2.5 text-[12.5px] text-graphite-700">
+                {projectDetailQuery.data && (
+                  <span>
+                    Active contractors:{' '}
+                    <strong className="font-semibold text-graphite-900">
+                      {projectDetailQuery.data.active_contractor_count}
+                    </strong>
+                  </span>
+                )}
+                {zonesQuery.data && (
+                  <Link
+                    to={`/projects/${projectId}/work-zones`}
+                    className="hover:text-survey-blue-700 hover:underline"
+                  >
+                    Zones:{' '}
+                    <strong className="font-semibold text-graphite-900">
+                      {zoneReadiness.active} active
+                    </strong>
+                    {zoneReadiness.draft > 0 ? ` · ${zoneReadiness.draft} draft` : ''}
+                    {zoneReadiness.suspended > 0 ? ` · ${zoneReadiness.suspended} suspended` : ''}
+                    {zoneReadiness.conflicts > 0 ? (
+                      <span className="font-semibold text-hazard-crimson-700">
+                        {' '}· {zoneReadiness.conflicts} conflict{zoneReadiness.conflicts === 1 ? '' : 's'}
+                      </span>
+                    ) : null}
+                  </Link>
+                )}
+                {overduePackages.length > 0 && (
+                  <Link
+                    to={`${coordinationPath}?tab=packages&due=overdue`}
+                    className="font-semibold text-hazard-crimson-700 hover:underline"
+                  >
+                    Past planned end: {overduePackages.length}
+                  </Link>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+
+        {setupSteps.length > 0 && !shouldHighlightGuidedSetup && completedSetupSteps < setupSteps.length && (
+          <details className="rounded-record border border-line-200 bg-drafting-0 px-4 py-3 sm:px-5">
+            <summary className="cursor-pointer text-[14px] font-semibold text-graphite-900 hover:text-survey-blue-700">
+              Project Setup Guide · {completedSetupSteps} of {setupSteps.length} complete
+            </summary>
+            <ol className="mt-3 divide-y divide-line-200 border-t border-line-200 pt-2">
+              {setupSteps.map((step) => {
+                const isNext = nextSetupStep?.id === step.id
+                return (
+                  <li
+                    key={step.id}
+                    className="flex flex-col justify-between gap-2.5 py-2.5 last:pb-0 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums-mono text-[12px] font-semibold text-graphite-600">
+                          Step {step.step}
+                        </span>
+                        <span className="text-[14px] font-semibold text-graphite-900">
+                          {step.label}
+                        </span>
+                        <Badge
+                          className={`rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${
+                            step.done
+                              ? 'border-line-300 bg-survey-50 text-graphite-700'
+                              : isNext
+                                ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
+                                : 'border-line-300 bg-paper-100 text-graphite-700'
+                          }`}
+                        >
+                          {step.done ? 'Complete' : isNext ? 'Recommended next' : 'Pending'}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-[12.5px] text-graphite-700">{step.detail}</p>
+                    </div>
+                    <Link
+                      to={step.to}
+                      className={`ui-button ui-button--compact shrink-0 ${
+                        isNext ? 'ui-button--primary' : 'ui-button--secondary'
+                      }`}
+                    >
+                      {step.ctaLabel}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ol>
+          </details>
+        )}
+      </div>
 
       <nav aria-label="Project shortcuts" className="space-y-3">
         <h2 className="text-[17px] font-semibold text-graphite-900">Project Administration</h2>

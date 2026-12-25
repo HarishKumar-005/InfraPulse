@@ -103,7 +103,7 @@ export function CoordinationPage() {
     searchParams,
     setSearchParams,
   ])
-  const [mapVisible, setMapVisible] = useState(true)
+  const [mapVisible, setMapVisible] = useState(() => Boolean(initialZoneId) || !window.matchMedia?.('(max-width: 767px)').matches)
   const [mapExpanded, setMapExpanded] = useState(false)
   const [requestDrawerOpen, setRequestDrawerOpen] = useState(false)
   const [latestPreview, setLatestPreview] =
@@ -345,6 +345,7 @@ export function CoordinationPage() {
       return
     }
     setMapVisible(true)
+    requestAnimationFrame(() => document.getElementById('coordination-map')?.scrollIntoView?.({ block: 'nearest' }))
     setSelectedZoneId(zoneId)
     setFocusZoneId(zoneId)
     setFocusZoneRequestKey((k) => k + 1)
@@ -404,7 +405,7 @@ export function CoordinationPage() {
             {project.name}.
           </p>
           {!isProjectActive && (
-            <Badge className="mt-2 rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-2 py-0.5 text-[11.5px] font-semibold text-fault-rust-700">
+            <Badge className="mt-2 rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-2 py-0.5 text-xs font-semibold text-fault-rust-700">
               Archived project read-only mode
             </Badge>
           )}
@@ -431,144 +432,146 @@ export function CoordinationPage() {
         )}
       </header>
 
-      {/* Expandable / Collapsible Corridor Map */}
-      <Card className="atlas-panel border border-line-300 bg-drafting-0 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[16px] font-semibold text-graphite-900">
-              Corridor Zone Map ({zones.length})
-            </h2>
-            <p className="text-[12.5px] text-graphite-700">
-              Click any zone polygon to highlight or filter scheduled packages.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {mapVisible && (
-              <>
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="secondary"
-                  onClick={() => setMapExpanded((prev) => !prev)}
-                >
-                  {mapExpanded ? 'Compact map' : 'Expand map'}
-                </Button>
-                <Button
-                  type="button"
-                  size="compact"
-                  variant="secondary"
-                  onClick={() => {
-                    setFocusZoneId(null)
-                    setFitRequestKey((k) => k + 1)
-                  }}
-                >
-                  Reset view
-                </Button>
-              </>
-            )}
-            <Button
-              type="button"
-              size="compact"
-              variant="outline"
-              aria-expanded={mapVisible}
-              onClick={() => setMapVisible((prev) => !prev)}
-            >
-              {mapVisible ? 'Collapse map' : 'Show map'}
-            </Button>
-          </div>
-        </div>
-
-        {mapVisible && (
-          <div className="mt-3">
-            {zonesQuery.isError ? (
-              <Alert
-                role="alert"
-                className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+      <div className={mapVisible && !mapExpanded ? 'shift-pair' : 'flex flex-col gap-4'}>
+        {/* Expandable / Collapsible Corridor Map */}
+        <Card id="coordination-map" className="atlas-panel border border-line-300 bg-drafting-0 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[16px] font-semibold text-graphite-900">
+                Corridor Zone Map ({zones.length})
+              </h2>
+              <p className="text-[12.5px] text-graphite-700">
+                Click any zone polygon to highlight or filter scheduled packages.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {mapVisible && (
+                <>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="secondary"
+                    onClick={() => setMapExpanded((prev) => !prev)}
+                  >
+                    {mapExpanded ? 'Compact map' : 'Expand map'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="compact"
+                    variant="secondary"
+                    onClick={() => {
+                      setFocusZoneId(null)
+                      setFitRequestKey((k) => k + 1)
+                    }}
+                  >
+                    Reset view
+                  </Button>
+                </>
+              )}
+              <Button
+                type="button"
+                size="compact"
+                variant="outline"
+                aria-expanded={mapVisible}
+                onClick={() => setMapVisible((prev) => !prev)}
               >
-                <p className="font-semibold">Unable to load work zones</p>
-                <Button
-                  type="button"
-                  onClick={() => void zonesQuery.refetch()}
-                  variant="danger-outline"
-                  className="mt-2"
-                >
-                  Retry zones
-                </Button>
-              </Alert>
-            ) : (
-              <div className="flex flex-col rounded-control border border-line-200">
-                <WorkZoneMap
-                  zones={zones}
-                  selectedZoneId={effectiveSelectedZoneId}
-                  onSelectZone={(id) => setSelectedZoneId(id)}
-                  mode="view"
-                  pendingNewGeometry={null}
-                  editingZone={null}
-                  focusZoneId={focusZoneId}
-                  focusZoneRequestKey={focusZoneRequestKey}
-                  fitRequestKey={fitRequestKey}
-                  conflictZoneIds={conflictZoneIds}
-                  blockedZoneIds={blockedZoneIds}
-                  onDraftGeometryCaptured={() => {}}
-                  onEditedGeometryChange={() => {}}
-                  showCoordinationLegend
-                  controlsPlacement="overlay"
-                  canvasClassName={
-                    mapExpanded
-                      ? 'h-[540px] min-h-[540px]'
-                      : 'h-[360px] min-h-[360px] sm:h-[420px] sm:min-h-[420px]'
-                  }
-                />
-              </div>
-            )}
+                {mapVisible ? 'Collapse map' : 'Show map'}
+              </Button>
+            </div>
           </div>
-        )}
-      </Card>
 
-      {/* Full-Width Work Register (Work Packages | Reservations) */}
-      <WorkPackagesAndReservationsPanel
-        projectId={projectId}
-        projectZoneMode={project.zone_mode}
-        isProjectActive={isProjectActive}
-        myRoleCode={project.my_role_code}
-        myContractorId={project.my_contractor_id}
-        currentUserId={user?.id ?? null}
-        allPackages={allPackages}
-        workPackages={filteredPackages}
-        workPackagesLoading={workPackagesQuery.isPending}
-        workPackagesError={workPackagesQuery.error}
-        onRetryWorkPackages={() => void workPackagesQuery.refetch()}
-        wpStatusFilter={wpStatusFilter}
-        onWpStatusFilterChange={setWpStatusFilter}
-        reservations={reservationsQuery.data?.items ?? []}
-        confirmedReservations={confirmedReservations}
-        reservationsLoading={reservationsQuery.isPending}
-        reservationsError={reservationsQuery.error}
-        onRetryReservations={() => void reservationsQuery.refetch()}
-        resStatusFilter={resStatusFilter}
-        onResStatusFilterChange={setResStatusFilter}
-        activeTab={registerTab}
-        onActiveTabChange={setRegisterTab}
-        wpSearchTerm={wpSearchTerm}
-        onWpSearchTermChange={setWpSearchTerm}
-        resSearchTerm={resSearchTerm}
-        onResSearchTermChange={setResSearchTerm}
-        dueFilter={dueFilter}
-        onDueFilterChange={setDueFilter}
-        selectedWorkPackageId={null}
-        selectedReadiness={null}
-        availableZoneIds={availableZoneIds}
-        zones={zones}
-        selectedMapZoneId={selectedZoneId}
-        zoneFilterId={zoneFilterId}
-        onZoneFilterChange={handleZoneFilterChange}
-        assignableEngineers={assignableEngineersQuery.data?.items ?? []}
-        assignableEngineersLoading={assignableEngineersQuery.isPending}
-        assignableEngineersError={assignableEngineersQuery.error}
-        onRetryAssignableEngineers={() => void assignableEngineersQuery.refetch()}
-        onSelectWorkPackage={handleOpenWorkPackage}
-        onFocusZone={handleFocusZone}
-      />
+          {mapVisible && (
+            <div className="mt-3">
+              {zonesQuery.isError ? (
+                <Alert
+                  role="alert"
+                  className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-4 text-[13px] text-hazard-crimson-700"
+                >
+                  <p className="font-semibold">Unable to load work zones</p>
+                  <Button
+                    type="button"
+                    onClick={() => void zonesQuery.refetch()}
+                    variant="danger-outline"
+                    className="mt-2"
+                  >
+                    Retry zones
+                  </Button>
+                </Alert>
+              ) : (
+                <div className="flex flex-col rounded-control border border-line-200">
+                  <WorkZoneMap
+                    zones={zones}
+                    selectedZoneId={effectiveSelectedZoneId}
+                    onSelectZone={(id) => setSelectedZoneId(id)}
+                    mode="view"
+                    pendingNewGeometry={null}
+                    editingZone={null}
+                    focusZoneId={focusZoneId}
+                    focusZoneRequestKey={focusZoneRequestKey}
+                    fitRequestKey={fitRequestKey}
+                    conflictZoneIds={conflictZoneIds}
+                    blockedZoneIds={blockedZoneIds}
+                    onDraftGeometryCaptured={() => {}}
+                    onEditedGeometryChange={() => {}}
+                    showCoordinationLegend
+                    controlsPlacement="overlay"
+                    canvasClassName={
+                      mapExpanded
+                        ? 'h-[540px] min-h-[540px]'
+                        : 'h-[360px] min-h-[360px] sm:h-[420px] sm:min-h-[420px]'
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* Work Register (Work Packages | Reservations) */}
+        <WorkPackagesAndReservationsPanel
+          projectId={projectId}
+          projectZoneMode={project.zone_mode}
+          isProjectActive={isProjectActive}
+          myRoleCode={project.my_role_code}
+          myContractorId={project.my_contractor_id}
+          currentUserId={user?.id ?? null}
+          allPackages={allPackages}
+          workPackages={filteredPackages}
+          workPackagesLoading={workPackagesQuery.isPending}
+          workPackagesError={workPackagesQuery.error}
+          onRetryWorkPackages={() => void workPackagesQuery.refetch()}
+          wpStatusFilter={wpStatusFilter}
+          onWpStatusFilterChange={setWpStatusFilter}
+          reservations={reservationsQuery.data?.items ?? []}
+          confirmedReservations={confirmedReservations}
+          reservationsLoading={reservationsQuery.isPending}
+          reservationsError={reservationsQuery.error}
+          onRetryReservations={() => void reservationsQuery.refetch()}
+          resStatusFilter={resStatusFilter}
+          onResStatusFilterChange={setResStatusFilter}
+          activeTab={registerTab}
+          onActiveTabChange={setRegisterTab}
+          wpSearchTerm={wpSearchTerm}
+          onWpSearchTermChange={setWpSearchTerm}
+          resSearchTerm={resSearchTerm}
+          onResSearchTermChange={setResSearchTerm}
+          dueFilter={dueFilter}
+          onDueFilterChange={setDueFilter}
+          selectedWorkPackageId={null}
+          selectedReadiness={null}
+          availableZoneIds={availableZoneIds}
+          zones={zones}
+          selectedMapZoneId={selectedZoneId}
+          zoneFilterId={zoneFilterId}
+          onZoneFilterChange={handleZoneFilterChange}
+          assignableEngineers={assignableEngineersQuery.data?.items ?? []}
+          assignableEngineersLoading={assignableEngineersQuery.isPending}
+          assignableEngineersError={assignableEngineersQuery.error}
+          onRetryAssignableEngineers={() => void assignableEngineersQuery.refetch()}
+          onSelectWorkPackage={handleOpenWorkPackage}
+          onFocusZone={handleFocusZone}
+        />
+      </div>
 
       {/* On-Demand Work Request Drawer / Modal (strictly for active CONTRACTOR_SUPERVISOR) */}
       <Dialog

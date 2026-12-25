@@ -1,3 +1,4 @@
+import { CycleComparison } from './CycleComparison'
 import { EvidenceLocationMap } from '../../components/maps/EvidenceLocationMap'
 import { Alert, Badge, Button, Dialog, Input, Textarea } from '../../components/ui/Primitives'
 import { TechnicalDetails } from '../../components/ui/TechnicalDetails'
@@ -137,19 +138,19 @@ export function InspectionTimelinePanel({
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge
-                        className={`inline-block rounded-badge border px-1.5 py-0.5 text-[11.5px] font-semibold ${kindBadge}`}
+                        className={`inline-block rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${kindBadge}`}
                       >
                         {kindLabel}
                       </Badge>
                       {entry.submission_number !== null && (
-                        <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-[11.5px] font-semibold text-graphite-700">
+                        <Badge className="rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 tabular-nums-mono text-xs font-semibold text-graphite-700">
                           Cycle #{entry.submission_number}
                         </Badge>
                       )}
                     </div>
-                    <span className="tabular-nums-mono text-[12px] text-graphite-700">
+                    <time dateTime={entry.occurred_at} className="tabular-nums-mono text-[12px] text-graphite-700">
                       {formatAppDateTime(entry.occurred_at)}
-                    </span>
+                    </time>
                   </div>
                   <p className="mt-1.5 text-[13px] font-semibold text-graphite-900">
                     {entry.title}
@@ -178,7 +179,7 @@ export function InspectionTimelinePanel({
           <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
             Technical audit details
           </summary>
-          <div className="mt-2 space-y-1.5 border-t border-line-200 pt-2 tabular-nums-mono text-[11.5px]">
+          <div className="mt-2 space-y-1.5 border-t border-line-200 pt-2 tabular-nums-mono text-xs">
             <p>
               Package ID: {workPackageId}
               {workZoneId ? ` · Zone ID: ${workZoneId}` : ''}
@@ -388,6 +389,7 @@ export function HumanInspectionPanel({
     queryKey: ['evidence-content-blob', projectId, activeEvidenceId],
     queryFn: () => workPackageApi.downloadEvidenceContent(projectId, activeEvidenceId ?? ''),
     enabled: Boolean(projectId && activeEvidenceId),
+    gcTime: 0,
   })
 
   const previewBlobUrl = useMemo(
@@ -586,6 +588,7 @@ export function HumanInspectionPanel({
   })
 
   const statusBadge = workPackageStatusVisual(selectedWorkPackage.status)
+  const previous = cycles.find(c => c.submission_id === selectedCycle?.supersedes_submission_id)
   const latestCycle = cycles.length > 0 ? cycles[cycles.length - 1] : null
   const isViewingHistoricalCycle =
     Boolean(selectedCycle && latestCycle && selectedCycle.submission_id !== latestCycle.submission_id)
@@ -646,7 +649,7 @@ export function HumanInspectionPanel({
                 {formatAppDateTime(selectedWorkPackage.planned_start_at)}
               </p>
               <TechnicalDetails label="Technical work-package ID" className="mt-1.5">
-                <p className="tabular-nums-mono text-[11.5px] text-graphite-700">
+                <p className="tabular-nums-mono text-xs text-graphite-700">
                   Work Package ID: {selectedWorkPackage.id} · Activity Code:{' '}
                   {selectedWorkPackage.activity_code}
                 </p>
@@ -835,6 +838,10 @@ export function HumanInspectionPanel({
                   </Alert>
                 )}
 
+                {previous && selectedCycle && !isViewingHistoricalCycle && previewBlobUrl && !previewError && (
+                  <CycleComparison key={activeSlide.item.id} previous={previous} projectId={projectId}
+                    current={selectedCycle} currentUrl={previewBlobUrl} currentLabel={activeSlide.requirementLabel} />
+                )}
                 {previewBlobUrl && !previewLoading && !previewError && (
                   <div className="photo-canvas flex min-h-[220px] items-center justify-center overflow-hidden rounded-control border border-line-200 p-2 sm:min-h-[260px]">
                     <img
@@ -868,18 +875,6 @@ export function HumanInspectionPanel({
                     )}
                   </div>
                 )}
-
-                <EvidenceLocationSummary
-                  compact
-                  location={activeSlide.item.location}
-                  geofence={activeSlide.item.geofence}
-                  onReEvaluateGeofence={
-                    canReEvaluateGeofence
-                      ? () => reEvaluateGeofenceMutation.mutate(activeSlide.item.id)
-                      : undefined
-                  }
-                  isReEvaluatingGeofence={reEvaluateGeofenceMutation.isPending}
-                />
 
                 <details className="mt-2 rounded-control border border-line-200 bg-paper-100 px-3 py-2 text-[12px]">
                   <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
@@ -1004,12 +999,6 @@ export function HumanInspectionPanel({
                 setViewerMode('photo')
                 setFullViewOpen(true)
               }}
-              onReEvaluateGeofence={
-                canReEvaluateGeofence
-                  ? (evidenceId) => reEvaluateGeofenceMutation.mutate(evidenceId)
-                  : undefined
-              }
-              isReEvaluatingGeofence={reEvaluateGeofenceMutation.isPending}
             />
           )}
         </div>
@@ -1078,6 +1067,28 @@ export function HumanInspectionPanel({
             compactWhenDisabled
           />
 
+          {activeSlide && (
+            <section aria-label="Location and geofence verification"
+              data-geofence-status={activeSlide.item.geofence?.geofence_status ?? 'NOT_CHECKED'}
+              className="rounded-record border border-line-300 bg-drafting-0 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Location &amp; Geofence Verification</h3>
+                <span className="text-sm text-graphite-700">Separate from AI</span>
+              </div>
+              {!activeSlide.item.location && !activeSlide.item.geofence
+                ? <p className="mt-2 text-sm text-graphite-700">Location not provided</p>
+                : <EvidenceLocationSummary location={activeSlide.item.location} geofence={activeSlide.item.geofence} />}
+              {canReEvaluateGeofence && (activeSlide.item.geofence ||
+                (activeSlide.item.location?.latitude != null && activeSlide.item.location.longitude != null)) && (
+                <Button type="button" variant="secondary" className="mt-3"
+                  disabled={reEvaluateGeofenceMutation.isPending}
+                  onClick={() => reEvaluateGeofenceMutation.mutate(activeSlide.item.id)}>
+                  {reEvaluateGeofenceMutation.isPending ? 'Re-evaluating…' : 'Re-evaluate'}
+                </Button>
+              )}
+            </section>
+          )}
+
           {/* 5. Human Inspection Decision */}
           <div
             role="region"
@@ -1088,7 +1099,7 @@ export function HumanInspectionPanel({
               <h3 className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900">
                 HUMAN INSPECTION DECISION
               </h3>
-              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-graphite-700">
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-xs font-semibold text-graphite-700">
                 Quality Inspector only
               </Badge>
             </div>
@@ -1202,7 +1213,7 @@ export function HumanInspectionPanel({
                   Inspector: {latestDecision.inspector_name}
                 </p>
                 <TechnicalDetails label="Decision reference" className="mt-1">
-                  <p className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                  <p className="break-all tabular-nums-mono text-xs text-graphite-700">
                     Inspector ID: {latestDecision.inspector_id} · Evidence items:{' '}
                     {latestDecision.evidence_ids.length}
                   </p>
@@ -1522,7 +1533,7 @@ export function HumanInspectionPanel({
                   {activeSlide.item.height}px
                 </p>
                 <TechnicalDetails label="Technical file integrity details" className="mt-1">
-                  <p className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                  <p className="break-all tabular-nums-mono text-xs text-graphite-700">
                     Code: {activeSlide.requirementCode} · SHA-256: {activeSlide.item.sha256}
                   </p>
                 </TechnicalDetails>

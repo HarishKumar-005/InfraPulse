@@ -21,6 +21,7 @@ export interface EvidenceCaptureComposerProps {
   requirementLabel: string
   drafts: EvidenceDraftPhoto[]
   isUploading: boolean
+  transfer?: number | null
   uploadingDraftId: string | null
   uploadErrorByDraftId?: Record<string, string>
   disabled: boolean
@@ -144,6 +145,7 @@ export function EvidenceCaptureComposer({
   requirementLabel,
   drafts,
   isUploading,
+  transfer = null,
   uploadingDraftId,
   uploadErrorByDraftId = {},
   disabled,
@@ -753,7 +755,7 @@ export function EvidenceCaptureComposer({
                         }`}
                       >
                         {draftError
-                          ? 'Upload failed'
+                          ? draftError.startsWith('Outcome unknown') ? 'Check receipt' : 'Upload failed'
                           : isDraftUploading
                             ? 'Uploading...'
                             : locPlain.label}
@@ -769,26 +771,38 @@ export function EvidenceCaptureComposer({
                   </div>
                 </div>
 
+                {isDraftUploading && (
+                  <div className="space-y-1 rounded-control bg-survey-blue-100 p-3">
+                    <progress aria-label="Photo transfer" className="block w-full accent-survey-blue-700"
+                      max={1} value={transfer ?? undefined} />
+                    <p className="text-sm font-semibold">
+                      {transfer == null ? 'Transferring photo' : transfer >= 1
+                        ? 'Transferred · awaiting server confirmation'
+                        : Math.floor(transfer * 100) + '% transferred'}
+                    </p>
+                    <p className="text-sm">Keep this page open until storage is confirmed.</p>
+                  </div>
+                )}
                 {draftError && (
                   <Alert
                     role="alert"
                     className="rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12px] text-hazard-crimson-700"
                   >
-                    <p className="font-semibold text-graphite-900">Upload could not be saved</p>
+                    <p className="font-semibold text-graphite-900">{draftError.startsWith('Outcome unknown') ? 'Storage not confirmed' : 'Upload could not be saved'}</p>
                     <p className="mt-0.5 text-graphite-800">{draftError}</p>
                   </Alert>
                 )}
 
-                <details className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-[11.5px]">
+                <details className="rounded-control border border-line-200 bg-survey-50 px-2.5 py-1.5 text-xs">
                   <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
                     Technical location &amp; capture details (self-reported)
                   </summary>
-                  <p className="mt-1.5 text-[11.5px] font-medium text-graphite-700">
+                  <p className="mt-1.5 text-xs font-medium text-graphite-700">
                     {provenanceLabel(metadata.location_provenance)}
                   </p>
                   <dl className="mt-1.5 grid grid-cols-1 gap-x-3 gap-y-1 border-t border-line-200 pt-1.5 sm:grid-cols-2">
                     <div>
-                      <dt className="text-[11px] font-semibold text-graphite-500">
+                      <dt className="text-xs font-semibold text-graphite-500">
                         Location Status
                       </dt>
                       <dd className="tabular-nums-mono text-graphite-900">
@@ -796,7 +810,7 @@ export function EvidenceCaptureComposer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold text-graphite-500">
+                      <dt className="text-xs font-semibold text-graphite-500">
                         Coordinates (Self-reported)
                       </dt>
                       <dd className="tabular-nums-mono text-graphite-900">
@@ -806,7 +820,7 @@ export function EvidenceCaptureComposer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold text-graphite-500">GPS Accuracy</dt>
+                      <dt className="text-xs font-semibold text-graphite-500">GPS Accuracy</dt>
                       <dd
                         className={`tabular-nums-mono ${
                           metadata.location_status === 'POOR_ACCURACY'
@@ -824,7 +838,7 @@ export function EvidenceCaptureComposer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold text-graphite-500">
+                      <dt className="text-xs font-semibold text-graphite-500">
                         Location Acquired (UTC)
                       </dt>
                       <dd className="break-all tabular-nums-mono text-graphite-900">
@@ -832,7 +846,7 @@ export function EvidenceCaptureComposer({
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold text-graphite-500">
+                      <dt className="text-xs font-semibold text-graphite-500">
                         Photo Captured (UTC)
                       </dt>
                       <dd className="break-all tabular-nums-mono text-graphite-900">
@@ -843,7 +857,7 @@ export function EvidenceCaptureComposer({
                     </div>
                     {metadata.timestamp_delta_ms !== null && (
                       <div className="sm:col-span-2">
-                        <dt className="text-[11px] font-semibold text-graphite-500">
+                        <dt className="text-xs font-semibold text-graphite-500">
                           Location-to-Capture Delta
                         </dt>
                         <dd className="tabular-nums-mono text-graphite-900">
@@ -854,13 +868,13 @@ export function EvidenceCaptureComposer({
                       </div>
                     )}
                   </dl>
-                  <p className="mt-1.5 text-[11px] text-graphite-700">
+                  <p className="mt-1.5 text-xs text-graphite-700">
                     In-memory draft: browser location is self-reported, not saved until upload succeeds, and verified against the zone boundary after upload. Uploaded photos strip EXIF metadata.
                   </p>
                 </details>
 
                 {metadata.status_detail && (
-                  <p className="text-[11.5px] text-graphite-700">{metadata.status_detail}</p>
+                  <p className="text-xs text-graphite-700">{metadata.status_detail}</p>
                 )}
 
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">

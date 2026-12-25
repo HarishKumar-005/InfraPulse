@@ -1,0 +1,2258 @@
+{
+  "source": "Chrome via Playwright. Platform uses the existing PlatformAdminPage test fixture, with API access blocked. Other roles use local demo accounts.",
+  "widths": [
+    [
+      1440,
+      900
+    ],
+    [
+      1280,
+      800
+    ],
+    [
+      768,
+      1024
+    ],
+    [
+      390,
+      844
+    ],
+    [
+      360,
+      800
+    ],
+    [
+      320,
+      700
+    ]
+  ],
+  "definition": {
+    "heading": "h1 present",
+    "over": "document scroll width minus viewport width, px",
+    "dialog": "open dialog excess width, px",
+    "edge": "action controls beyond right edge outside intentional scroll regions",
+    "map": "visible Leaflet client dimensions, px"
+  },
+  "checks": [
+    {
+      "r": "supervisor",
+      "view": "Home",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Home",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Home",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Home",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Home",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Home",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Home",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Home",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Home",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Home",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Home",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Home",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Home",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Home",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Home",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Home",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Home",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Home",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Home",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Home",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Home",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Home",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Home",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Home",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Zone preview",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          716,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Zone preview",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          716,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Zone preview",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          716,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Zone preview",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          354,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Zone preview",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          324,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Zone preview",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          284,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Projects & onboarding",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Projects & onboarding",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Projects & onboarding",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Projects & onboarding",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Projects & onboarding",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Projects & onboarding",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Create project",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Projects",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Create project",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Projects",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Create project",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Projects",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Coordination",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          394,
+          360
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Create project",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Projects",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Coordination",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          336,
+          360
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Create project",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Projects",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Create project",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Coordination",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          692,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Boundary",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          562,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Package",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Projects",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Coordination",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          322,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Boundary",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          446,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Package",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Coordination",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          292,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Package",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Boundary",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          530,
+          562
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Coordination",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          260,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Package",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Administrators",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Boundary",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          364,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Package",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Boundary",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          334,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Administrators",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Package",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Administrators",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Boundary",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          294,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Administrators",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Administrators",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Administrators",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "System audit",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "System audit",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "System audit",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "System audit",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "System audit",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "System audit",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Project audit filters",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Project audit filters",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Project audit filters",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Project audit filters",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Project audit filters",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "platform",
+      "view": "Project audit filters",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Request",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Planning",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Request",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Planning",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Request",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Planning",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Request",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Planning",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Request",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Planning",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Request",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "Planning",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Reservations",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          394,
+          360
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "History",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Reservations",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          336,
+          360
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "History",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Reservations",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          692,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "History",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Reservations",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          322,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "History",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Reservations",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          292,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "History",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Reservations",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          260,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "engineer",
+      "view": "History",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Project detail",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Project detail",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Project detail",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Project detail",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Project detail",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "inspector",
+      "view": "Project detail",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static catalog",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          562,
+          461
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static catalog",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          446,
+          458
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static catalog",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          530,
+          609
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static catalog",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          364,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static catalog",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          334,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static catalog",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          294,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static form",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          562,
+          593
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static form",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          446,
+          588
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static form",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          530,
+          737
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static form",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          364,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static form",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          334,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Static form",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          294,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Activity rules",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Activity rules",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Activity rules",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Activity rules",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Activity rules",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Activity rules",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Compatibility matrix",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Compatibility matrix",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Compatibility matrix",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Compatibility matrix",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Compatibility matrix",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Compatibility matrix",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Contractors",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Contractors",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Contractors",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Contractors",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Contractors",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Contractors",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Memberships",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Memberships",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Memberships",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Memberships",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Memberships",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Memberships",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Checklists",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Checklists",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Checklists",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Checklists",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Checklists",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Checklists",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Audit",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Audit",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Audit",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Audit",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Audit",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Audit",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Spatial analysis",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          558,
+          360
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Spatial analysis",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          398,
+          360
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Spatial analysis",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          742,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Spatial analysis",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          364,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Spatial analysis",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          334,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Spatial analysis",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          294,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Work-zone map",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          942,
+          496
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Work-zone map",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          782,
+          420
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Work-zone map",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          530,
+          506
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Work-zone map",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          356,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Work-zone map",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          326,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Work-zone map",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [
+        [
+          286,
+          280
+        ]
+      ],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Profile",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Profile",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Profile",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Profile",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Profile",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Profile",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "visitor",
+      "view": "Protected redirect",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "visitor",
+      "view": "Protected redirect",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "visitor",
+      "view": "Protected redirect",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "visitor",
+      "view": "Protected redirect",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "visitor",
+      "view": "Protected redirect",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "visitor",
+      "view": "Protected redirect",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Recovery",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Recovery",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Recovery",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Recovery",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Recovery",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "admin",
+      "view": "Recovery",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Switched project",
+      "width": 1440,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Switched project",
+      "width": 1280,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Switched project",
+      "width": 768,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Switched project",
+      "width": 390,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Switched project",
+      "width": 360,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    },
+    {
+      "r": "supervisor",
+      "view": "Switched project",
+      "width": 320,
+      "heading": true,
+      "over": 0,
+      "dialog": 0,
+      "map": [],
+      "edge": []
+    }
+  ]
+}

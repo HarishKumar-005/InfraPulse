@@ -63,7 +63,7 @@ function errorMessage(err: unknown, fallback: string): string {
 
 function statusBadgeTone(status: string): string {
   if (status === 'ACCEPTED') {
-    return 'border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700'
+    return 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
   }
   if (status === 'REVOKED' || status === 'EXPIRED' || status === 'ARCHIVED') {
     return 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700'
@@ -688,20 +688,18 @@ export function PlatformAdminPage() {
   ]
 
   return (
-    <section aria-labelledby="platform-admin-heading" className="atlas-page flex flex-1 flex-col gap-5">
+    <section aria-labelledby="platform-admin-heading" className="atlas-page platform-view flex flex-1 flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line-200 pb-5">
         <div className="min-w-0">
           <Breadcrumbs items={[{ label: 'Platform Administration' }]} />
-          <p className="text-[11px] font-bold uppercase tracking-wider text-survey-blue-700">
-            Platform Administrator · System-Level Administration
+          <p className="text-xs font-bold uppercase tracking-wider text-survey-blue-700">
+            Installation scope
           </p>
           <h1 id="platform-admin-heading" className="mt-1 text-graphite-900">
             Platform Administration
           </h1>
           <p className="mt-1 max-w-2xl text-[13.5px] text-graphite-700">
-            Manages the InfraPulse installation, governs project provisioning, and administers
-            platform-level operations. Individual project operations are governed through
-            project-scoped memberships.
+            Provision projects, manage administrators and trace installation events.
           </p>
           <div className="mt-2">
             <DataFreshnessBar
@@ -726,7 +724,7 @@ export function PlatformAdminPage() {
         </div>
       </header>
 
-      {platformSummaryReady && (
+      {platformSummaryReady && activeTab === 'projects' && (
         <AttentionSummaryStrip
           heading="Platform operational summary"
           items={platformSummaryItems}
@@ -764,13 +762,14 @@ export function PlatformAdminPage() {
           type="button"
           role="tab"
           id="platform-tab-projects"
+          aria-label="Projects &amp; Onboarding"
           aria-controls="platform-panel-projects"
           aria-selected={activeTab === 'projects'}
           tabIndex={activeTab === 'projects' ? 0 : -1}
           variant={activeTab === 'projects' ? 'primary' : 'secondary'}
           onClick={() => setActiveTab('projects')}
         >
-          Projects &amp; Onboarding
+          <span>Projects<span className="hidden sm:inline"> &amp; Onboarding</span></span>
         </Button>
         <Button
           ref={(el) => {
@@ -779,13 +778,15 @@ export function PlatformAdminPage() {
           type="button"
           role="tab"
           id="platform-tab-admins"
+          aria-label="Platform Administrators"
           aria-controls="platform-panel-admins"
           aria-selected={activeTab === 'admins'}
           tabIndex={activeTab === 'admins' ? 0 : -1}
           variant={activeTab === 'admins' ? 'primary' : 'secondary'}
           onClick={() => setActiveTab('admins')}
         >
-          Platform Administrators
+          <span className="hidden sm:inline">Platform Administrators</span>
+          <span className="sm:hidden">Admins</span>
         </Button>
         <Button
           ref={(el) => {
@@ -794,13 +795,14 @@ export function PlatformAdminPage() {
           type="button"
           role="tab"
           id="platform-tab-audit"
+          aria-label="System Audit Trail"
           aria-controls="platform-panel-audit"
           aria-selected={activeTab === 'audit'}
           tabIndex={activeTab === 'audit' ? 0 : -1}
           variant={activeTab === 'audit' ? 'primary' : 'secondary'}
           onClick={() => setActiveTab('audit')}
         >
-          System Audit Trail
+          <span><span className="hidden sm:inline">System </span>Audit<span className="hidden sm:inline"> Trail</span></span>
         </Button>
       </div>
 
@@ -1113,7 +1115,7 @@ export function PlatformAdminPage() {
                           {projectDetailQuery.data.project.description}
                         </p>
                       )}
-                      <p className="mt-1 font-mono text-[11px] text-graphite-500">
+                      <p className="mt-1 font-mono text-xs text-graphite-500">
                         Active packages: {projectDetailQuery.data.active_work_package_count} · Confirmed reservations:{' '}
                         {projectDetailQuery.data.confirmed_reservation_count}
                       </p>
@@ -1286,7 +1288,7 @@ export function PlatformAdminPage() {
                                     {adminStatusLabel(inv.status)}
                                   </Badge>
                                 </td>
-                                <td data-label="Expires" className="whitespace-nowrap font-mono text-[11px]">
+                                <td data-label="Expires" className="whitespace-nowrap font-mono text-xs">
                                   {formatAppDateTime(inv.expires_at)}
                                 </td>
                                 <td data-label="Action">
@@ -1307,7 +1309,7 @@ export function PlatformAdminPage() {
                                       Revoke
                                     </Button>
                                   ) : (
-                                    <span className="text-[11px] text-graphite-500">—</span>
+                                    <span className="text-xs text-graphite-500">—</span>
                                   )}
                                 </td>
                               </tr>
@@ -1471,7 +1473,7 @@ export function PlatformAdminPage() {
           aria-labelledby="platform-tab-audit"
           className="space-y-4 border border-line-300 bg-drafting-0 p-5"
         >
-          <div className="flex flex-wrap items-end gap-3 border-b border-line-300 pb-4">
+          <div className="platform-audit-filters flex flex-wrap items-end gap-3 border-b border-line-300 pb-4">
             <div>
               <label htmlFor="platform-audit-scope" className="block text-[12px] font-semibold text-graphite-700">
                 Audit Scope
@@ -1561,7 +1563,7 @@ export function PlatformAdminPage() {
                   <tbody>
                     {auditQuery.data?.items.map((ev) => (
                       <tr key={ev.id}>
-                        <th scope="row" className="font-mono text-[11px] font-medium whitespace-nowrap">
+                        <th scope="row" className="font-mono text-xs font-medium whitespace-nowrap">
                           {formatAppDateTime(ev.occurred_at)}
                         </th>
                         <td data-label="Actor" className="text-[12px]">

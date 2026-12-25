@@ -39,8 +39,8 @@ export interface OutcomeDisplayMeta {
 const OUTCOME_DISPLAY_MAP: Record<VisualAssessmentOutcome, OutcomeDisplayMeta> = {
   VISIBLY_SATISFIED: {
     label: 'No visible issue detected',
-    classes: 'border-[#2E6F4E]/45 bg-[#EDF6F0] text-[#22543B]',
-    icon: 'checkCircle',
+    classes: 'border-advisory-indigo-700 bg-advisory-indigo-100 text-advisory-indigo-700',
+    icon: 'eye',
   },
   VISIBLE_ISSUE: {
     label: 'Potential issue detected',
@@ -48,19 +48,19 @@ const OUTCOME_DISPLAY_MAP: Record<VisualAssessmentOutcome, OutcomeDisplayMeta> =
     icon: 'alertTriangle',
   },
   INCONCLUSIVE: {
-    label: 'Unable to assess',
-    classes: 'border-[#9A6300]/45 bg-[#FFF6E5] text-[#7A4F00]',
+    label: 'Unable to determine',
+    classes: 'border-warning-700 bg-warning-100 text-warning-700',
     icon: 'clock',
   },
   INSUFFICIENT_EVIDENCE: {
-    label: 'Evidence insufficient',
-    classes: 'border-[#9A6300]/45 bg-[#FFF6E5] text-[#7A4F00]',
+    label: 'Insufficient visual evidence',
+    classes: 'border-warning-700 bg-warning-100 text-warning-700',
     icon: 'alertTriangle',
   },
   NOT_VISUALLY_VERIFIABLE: {
     label: 'Additional verification required',
     classes: 'border-line-300 bg-survey-50 text-graphite-700',
-    icon: 'clipboardCheck',
+    icon: 'activity',
   },
 }
 
@@ -73,19 +73,19 @@ function formatExplanationRunBadge(status: ExplanationRunStatus | undefined): {
     case 'COMPLETED':
       return {
         label: 'Explanation completed',
-        classes: 'border-[#2E6F4E]/45 bg-[#EDF6F0] text-[#22543B]',
-        icon: 'checkCircle',
+        classes: 'border-advisory-indigo-700 bg-advisory-indigo-100 text-advisory-indigo-700',
+        icon: 'eye',
       }
     case 'PARTIAL':
       return {
         label: 'Explanation partially completed',
-        classes: 'border-[#9A6300]/45 bg-[#FFF6E5] text-[#7A4F00]',
+        classes: 'border-warning-700 bg-warning-100 text-warning-700',
         icon: 'clock',
       }
     case 'UNAVAILABLE':
       return {
         label: 'Explanation unavailable',
-        classes: 'border-[#9A6300]/45 bg-[#FFF6E5] text-[#7A4F00]',
+        classes: 'border-warning-700 bg-warning-100 text-warning-700',
         icon: 'alertTriangle',
       }
     case 'ALL_MODELS_UNAVAILABLE':
@@ -98,7 +98,7 @@ function formatExplanationRunBadge(status: ExplanationRunStatus | undefined): {
       return {
         label: 'Classification completed',
         classes: 'border-line-300 bg-survey-50 text-graphite-700',
-        icon: 'checkCircle',
+        icon: 'eye',
       }
     default:
       return null
@@ -192,37 +192,46 @@ function summarizeCompletedFindings(findings: CriterionFindingRead[]): {
       icon: 'clock',
     }
   }
+  const total = findings.length
+  const totalSuffix = ` · ${pluralize(total, 'criterion', 'criteria')} checked`
   const issueCount = findings.filter((f) => f.outcome === 'VISIBLE_ISSUE').length
-  const inconclusiveCount = findings.filter(
-    (f) => f.outcome === 'INCONCLUSIVE' || f.outcome === 'INSUFFICIENT_EVIDENCE',
-  ).length
+  const inconclusiveCount = findings.filter((f) => f.outcome === 'INCONCLUSIVE').length
+  const insufficientCount = findings.filter((f) => f.outcome === 'INSUFFICIENT_EVIDENCE').length
   const cleanCount = findings.filter((f) => f.outcome === 'VISIBLY_SATISFIED').length
 
   if (issueCount > 0) {
     return {
-      label: `${pluralize(issueCount, 'potential issue')} detected`,
+      label: `${pluralize(issueCount, 'potential issue')}${totalSuffix}`,
       classes: 'border-hazard-crimson-700/50 bg-hazard-crimson-100 text-hazard-crimson-700',
       icon: 'alertTriangle',
     }
   }
-  if (inconclusiveCount > 0) {
+  if (insufficientCount > 0 && inconclusiveCount === 0) {
     return {
-      label: `${pluralize(inconclusiveCount, 'check')} unable to assess`,
-      classes: 'border-[#9A6300]/45 bg-[#FFF6E5] text-[#7A4F00]',
+      label: `${pluralize(insufficientCount, 'criterion', 'criteria')} insufficient visual evidence${totalSuffix}`,
+      classes: 'border-warning-700 bg-warning-100 text-warning-700',
+      icon: 'alertTriangle',
+    }
+  }
+  if (inconclusiveCount > 0 || insufficientCount > 0) {
+    const unclear = inconclusiveCount + insufficientCount
+    return {
+      label: `${pluralize(unclear, 'check')} unable to determine${totalSuffix}`,
+      classes: 'border-warning-700 bg-warning-100 text-warning-700',
       icon: 'clock',
     }
   }
   if (cleanCount > 0) {
     return {
-      label: 'No visible issue detected',
-      classes: 'border-[#2E6F4E]/45 bg-[#EDF6F0] text-[#22543B]',
-      icon: 'checkCircle',
+      label: `No visible issues detected${totalSuffix}`,
+      classes: 'border-advisory-indigo-700 bg-advisory-indigo-100 text-advisory-indigo-700',
+      icon: 'eye',
     }
   }
   return {
-    label: 'Screening complete',
+    label: `Screening complete${totalSuffix}`,
     classes: 'border-line-300 bg-survey-50 text-graphite-700',
-    icon: 'checkCircle',
+    icon: 'eye',
   }
 }
 
@@ -432,7 +441,7 @@ export function AIScreeningPanel({
   const isLatestPending = latestFinding?.status === 'PENDING'
   const isViewingFailedLatest =
     activeFinding?.status === 'FAILED' && latestFinding?.id === activeFinding.id
-  const isCompletedLatest = latestFinding?.status === 'COMPLETED'
+  const isCompletedLatest = latestFinding?.status === 'COMPLETED' && activeFinding?.id === latestFinding.id
   const hasNoVisualChecks =
     Boolean(historyData?.criterion_catalog_supported) &&
     visualSpecs.length === 0 &&
@@ -487,7 +496,7 @@ export function AIScreeningPanel({
       return {
         label: 'No automated photo checks for this item',
         classes: 'border-line-300 bg-survey-50 text-graphite-700',
-        icon: 'clipboardCheck',
+        icon: 'activity',
         note: 'Verify this requirement manually.',
       }
     }
@@ -557,16 +566,23 @@ export function AIScreeningPanel({
         aria-labelledby={aiHeadingId}
         className="flex flex-col gap-2.5 rounded-control border border-line-300 bg-drafting-0 p-3.5 text-graphite-900"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
-          <div className="flex items-center gap-2">
-            <Icon name="activity" size={14} className="text-graphite-700" />
-            <h3 id={aiHeadingId} className="text-[13px] font-semibold text-graphite-900">
-              AI Screening
-            </h3>
+        <div className="flex flex-col gap-1 border-b border-line-200 pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Icon name="activity" size={14} className="text-graphite-700" />
+              <h3
+                id={aiHeadingId}
+                className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900"
+              >
+                AI Visual Screening
+              </h3>
+            </div>
+            <span className="text-xs font-medium text-graphite-500">Advisory only</span>
           </div>
-          <span className="text-[11.5px] font-medium text-graphite-500">
-            Advisory only — inspector verifies
-          </span>
+          <p className="text-xs leading-[16px] text-graphite-600">
+            AI findings are advisory. Verify the original evidence before making an inspection
+            decision.
+          </p>
         </div>
 
         {/* Status badge row (colour + icon + text) */}
@@ -580,7 +596,7 @@ export function AIScreeningPanel({
             </Badge>
             {explanationRunBadge && (
               <Badge
-                className={`inline-flex items-center gap-1 rounded-badge border px-2 py-1 text-[11.5px] font-semibold ${explanationRunBadge.classes}`}
+                className={`inline-flex items-center gap-1 rounded-badge border px-2 py-1 text-xs font-semibold ${explanationRunBadge.classes}`}
               >
                 <Icon name={explanationRunBadge.icon} size={12} />
                 <span>{explanationRunBadge.label}</span>
@@ -588,8 +604,33 @@ export function AIScreeningPanel({
             )}
           </div>
 
-          {/* Show direct Retry only when failed, or Run Screening when not yet run & authorized.
-              When completed, manual re-screen is tucked quietly inside Technical details. */}
+          {/* Quiet secondary re-screen action after completion (authorized QI/PA only) */}
+          {canTriggerScreening &&
+            evidenceId &&
+            isCompletedLatest &&
+            !isServerDisabled &&
+            !isCatalogUnsupported &&
+            !hasNoVisualChecks && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-200 pt-2">
+                <span className="text-xs text-graphite-500">
+                  Screening already completed for this photo.
+                </span>
+                <Button
+                  type="button"
+                  size="compact"
+                  variant="secondary"
+                  disabled={!canPressActionButton}
+                  onClick={() =>
+                    triggerMutation.mutate({
+                      targetEvidenceId: evidenceId,
+                      skipIfAlreadyCompleted: false,
+                    })
+                  }
+                >
+                  Re-screen photo
+                </Button>
+              </div>
+            )}
           {canTriggerScreening && evidenceId && isViewingFailedLatest && (
             <Button
               type="button"
@@ -689,7 +730,7 @@ export function AIScreeningPanel({
           </Alert>
         )}
 
-        {/* Section 3: Evidence-specific visual findings (never fabricates explanations) */}
+        {/* Section 3: Compact criterion-level cards with progressive disclosure */}
         {activeFinding?.status === 'COMPLETED' && activeFinding.criterion_findings.length > 0 && (
           <ul className="flex flex-col gap-2 pt-0.5" aria-label="AI screening findings">
             {activeFinding.criterion_findings.map((finding) => {
@@ -700,31 +741,44 @@ export function AIScreeningPanel({
                 spec,
                 finding.criterion_name,
               )
+              const isSatisfied = finding.outcome === 'VISIBLY_SATISFIED'
+              const isSkippedSatisfied = finding.explanation_status === 'SKIPPED_SATISFIED'
               const visualObservation = finding.visual_observation?.trim() || null
               const reasonFlagged = finding.reason_flagged?.trim() || null
               const explanation = finding.explanation?.trim() || null
+              const primaryObservation = visualObservation || explanation
               const suggestedCheck = finding.suggested_inspection_focus?.trim() || null
               const limitation = finding.uncertainty_or_limitation?.trim() || null
               const evidenceRefs =
                 finding.evidence_refs && finding.evidence_refs.length > 0
                   ? finding.evidence_refs
                   : null
-              const hasNarrative = Boolean(visualObservation || reasonFlagged || explanation)
               const criterionGuide = spec?.inspection_guidance?.trim() || null
               const showSeparateExplanation =
                 Boolean(explanation) &&
-                explanation !== visualObservation &&
+                explanation !== primaryObservation &&
                 explanation !== reasonFlagged
+              const hasExpandableDetails = Boolean(
+                reasonFlagged ||
+                  showSeparateExplanation ||
+                  limitation ||
+                  criterionGuide ||
+                  finding.classification_consistency ||
+                  (isSatisfied && primaryObservation) ||
+                  evidence ||
+                  evidenceRefs ||
+                  finding.explanation_model_name,
+              )
 
               return (
                 <li
                   key={finding.criterion_id}
-                  className="flex flex-col gap-1.5 rounded-control border border-line-200 bg-paper-100/70 px-3 py-2.5 text-[12.5px]"
+                  className="flex flex-col gap-1.5 rounded-control border border-line-200 bg-paper-100/70 px-3 py-2 text-[12.5px]"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="font-semibold text-graphite-900">{displayName}</p>
                     <Badge
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${meta.classes}`}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${meta.classes}`}
                     >
                       <Icon name={meta.icon} size={11} />
                       <span>{meta.label}</span>
@@ -734,122 +788,129 @@ export function AIScreeningPanel({
                   {finding.classification_consistency === 'CONTRADICTS_CLASSIFICATION' && (
                     <div
                       role="note"
-                      className="flex items-start gap-1.5 rounded-control border border-[#9A6300]/50 bg-[#FFF6E5] px-2.5 py-1.5 text-[11.5px] text-[#7A4F00]"
+                      className="flex items-start gap-1.5 rounded-control border border-warning-700 bg-warning-100 px-2 py-1 text-xs text-warning-700"
                     >
-                      <Icon name="alertTriangle" size={13} className="mt-0.5 shrink-0" />
+                      <Icon name="alertTriangle" size={12} className="mt-0.5 shrink-0" />
                       <span>
-                        <strong className="font-semibold">
-                          Classifier / explanation disagreement:
-                        </strong>{' '}
-                        This AI visual interpretation conflicts with the {finding.outcome}{' '}
-                        classification. Both results are preserved — review the original photograph
-                        directly.
+                        <strong className="font-semibold">Disagreement:</strong> Interpretation
+                        conflicts with {finding.outcome}. Check the original photo.
                       </span>
                     </div>
                   )}
 
-                  {finding.classification_consistency === 'SUPPORTS_CLASSIFICATION' && (
-                    <p className="text-[11.5px] text-graphite-700">
-                      <span className="font-semibold text-graphite-900">
-                        Consistency assessment:
-                      </span>{' '}
-                      This visual interpretation is consistent with the {finding.outcome}{' '}
-                      classification. Consistency is not independent verification.
+                  {/* Default scannable view: 1 concise observation + 1 suggested check */}
+                  {isSatisfied &&
+                  finding.classification_consistency !== 'CONTRADICTS_CLASSIFICATION' &&
+                  (!primaryObservation || isSkippedSatisfied) ? (
+                    <p className="text-[12px] text-graphite-700">No visible issue detected.</p>
+                  ) : primaryObservation ? (
+                    <p className="text-[12px] leading-[17px] text-graphite-800">
+                      {primaryObservation}
                     </p>
-                  )}
-
-                  {finding.classification_consistency === 'UNABLE_TO_VERIFY' && (
-                    <p className="text-[11.5px] font-medium text-[#7A4F00]">
-                      <span className="font-semibold">Consistency assessment:</span> Unable to
-                      verify this classification from the photograph directly.
-                    </p>
-                  )}
-
-                  {hasNarrative ? (
-                    <>
-                      <dl className="flex flex-col gap-1 text-[12px] leading-[17px] text-graphite-700">
-                        {visualObservation && (
-                          <div>
-                            <dt className="inline font-semibold text-graphite-900">
-                              AI visual interpretation:{' '}
-                            </dt>
-                            <dd className="inline">{visualObservation}</dd>
-                          </div>
-                        )}
-                        {reasonFlagged && (
-                          <div>
-                            <dt className="inline font-semibold text-graphite-900">
-                              Why this may matter (interpretation):{' '}
-                            </dt>
-                            <dd className="inline">{reasonFlagged}</dd>
-                          </div>
-                        )}
-                        {showSeparateExplanation && (
-                          <div>
-                            <dt className="inline font-semibold text-graphite-900">
-                              Additional interpretation:{' '}
-                            </dt>
-                            <dd className="inline">{explanation}</dd>
-                          </div>
-                        )}
-                      </dl>
-                      <p className="text-[11px] font-medium text-graphite-500">
-                        <span className="font-semibold text-graphite-700">Important:</span> This is
-                        an AI-generated interpretation, not confirmation of actual site conditions
-                        or the classifier&apos;s internal reasoning.
-                      </p>
-                    </>
                   ) : (
-                    <div className="flex flex-col gap-0.5 text-[12px] leading-[17px] text-graphite-700">
-                      <p className="font-medium text-graphite-900">
-                        {finding.explanation_status === 'ALL_MODELS_UNAVAILABLE'
-                          ? 'Explanation unavailable — all configured models temporarily unavailable'
-                          : finding.explanation_status === 'UNAVAILABLE'
-                            ? 'Explanation unavailable'
+                    <p className="text-[12px] text-graphite-600">
+                      {finding.explanation_status === 'ALL_MODELS_UNAVAILABLE'
+                        ? 'Explanation unavailable — all configured models temporarily unavailable'
+                        : finding.explanation_status === 'UNAVAILABLE'
+                          ? 'Explanation unavailable'
+                          : isDecisionOnlyProvider(activeFinding.provider_id) &&
+                              !finding.explanation_status
+                            ? 'Outcome only — no photo-specific observation returned.'
                             : 'No detailed explanation returned'}
-                      </p>
-                      {finding.explanation_status === 'SKIPPED_SATISFIED' ? (
-                        <p className="text-[11.5px] text-graphite-500">
-                          No generative explanation was requested for a satisfied classification.
-                          Confirm directly against the original photo.
-                        </p>
-                      ) : isDecisionOnlyProvider(activeFinding.provider_id) &&
-                        !finding.explanation_status ? (
-                        <p className="text-[11.5px] text-graphite-500">
-                          This classification model outputs a screening outcome only and does not
-                          generate photo-specific observations. Inspect the original photo directly.
-                        </p>
-                      ) : null}
-                    </div>
+                    </p>
                   )}
 
-                  {suggestedCheck && (
-                    <p className="text-[12px] leading-[17px] text-graphite-900">
-                      <span className="font-semibold">Suggested inspection focus:</span>{' '}
+                  {suggestedCheck && (!isSatisfied || finding.classification_consistency === 'CONTRADICTS_CLASSIFICATION') && (
+                    <p className="text-xs leading-[16px] text-graphite-600">
+                      <span className="font-semibold text-graphite-700">Suggested check:</span>{' '}
                       {suggestedCheck}
                     </p>
                   )}
 
-                  {limitation && (
-                    <p className="text-[11.5px] leading-[16px] text-[#7A4F00]">
-                      <span className="font-semibold">Uncertainty / limitation:</span> {limitation}
-                    </p>
+                  {/* Progressive disclosure: supporting detail kept intact without crowding default view */}
+                  {hasExpandableDetails && (
+                    <details className="pt-0.5 text-xs text-graphite-700">
+                      <summary className="cursor-pointer font-medium text-graphite-600 hover:text-graphite-900">
+                        Details
+                      </summary>
+                      <div className="mt-1.5 flex flex-col gap-1 border-t border-line-200 pt-1.5 leading-[16px]">
+                        {isSatisfied && primaryObservation && isSkippedSatisfied && (
+                          <p>
+                            <span className="font-semibold text-graphite-900">
+                              AI visual interpretation:{' '}
+                            </span>
+                            {primaryObservation}
+                          </p>
+                        )}
+                        {reasonFlagged && (
+                          <p>
+                            <span className="font-semibold text-graphite-900">
+                              Why this may matter:{' '}
+                            </span>
+                            {reasonFlagged}
+                          </p>
+                        )}
+                        {showSeparateExplanation && (
+                          <p>
+                            <span className="font-semibold text-graphite-900">
+                              Additional interpretation:{' '}
+                            </span>
+                            {explanation}
+                          </p>
+                        )}
+                        {finding.classification_consistency === 'SUPPORTS_CLASSIFICATION' && (
+                          <p>
+                            <span className="font-semibold text-graphite-900">
+                              Consistency assessment:{' '}
+                            </span>
+                            Consistent with the {finding.outcome} classification. Consistency is
+                            not independent verification.
+                          </p>
+                        )}
+                        {finding.classification_consistency === 'CONTRADICTS_CLASSIFICATION' && (
+                          <p className="text-warning-700">
+                            <span className="font-semibold">Consistency assessment: </span>
+                            This AI visual interpretation conflicts with the {finding.outcome}{' '}
+                            classification. Both results are preserved.
+                          </p>
+                        )}
+                        {finding.classification_consistency === 'UNABLE_TO_VERIFY' && (
+                          <p className="text-warning-700">
+                            <span className="font-semibold">Consistency assessment: </span>
+                            Unable to verify this classification from the photograph directly.
+                          </p>
+                        )}
+                        {limitation && (
+                          <p className="text-warning-700">
+                            <span className="font-semibold">Uncertainty / limitation: </span>
+                            {limitation}
+                          </p>
+                        )}
+                        {criterionGuide && (
+                          <p>
+                            <span className="font-semibold text-graphite-900">
+                              Criterion guide:{' '}
+                            </span>
+                            {criterionGuide}
+                          </p>
+                        )}
+                        <p className="text-xs text-graphite-500">
+                          {evidence ? `Photo: ${evidence.original_filename}` : ''}
+                          {evidence && requirementLabel ? ` (${requirementLabel})` : ''}
+                          {evidenceRefs ? ` · Ref: ${evidenceRefs.join(', ')}` : ''}
+                          {finding.explanation_model_name
+                            ? ` · Explanation: ${finding.explanation_model_name}${finding.explanation_prompt_version ? ` (${finding.explanation_prompt_version})` : ''}`
+                            : ''}
+                        </p>
+                        {primaryObservation && (
+                          <p className="text-xs text-graphite-500">
+                            AI-generated visual interpretation — not confirmation of actual site
+                            conditions or the classifier&apos;s internal reasoning.
+                          </p>
+                        )}
+                      </div>
+                    </details>
                   )}
-
-                  {criterionGuide && (
-                    <p className="rounded-control border border-line-200 bg-survey-50 px-2 py-1 text-[11.5px] leading-[16px] text-graphite-700">
-                      <span className="font-semibold text-graphite-900">Criterion guide:</span>{' '}
-                      {criterionGuide}
-                    </p>
-                  )}
-
-                  <p className="text-[11px] text-graphite-500">
-                    {evidence ? `Photo: ${evidence.original_filename}` : ''}
-                    {evidence && requirementLabel ? ` (${requirementLabel})` : ''}
-                    {evidenceRefs ? ` · Ref: ${evidenceRefs.join(', ')}` : ''}
-                    {evidence || evidenceRefs ? ' · ' : ''}
-                    Verify directly as Quality Inspector
-                  </p>
                 </li>
               )
             })}
@@ -862,7 +923,7 @@ export function AIScreeningPanel({
             <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
               Technical details
             </summary>
-            <div className="mt-2.5 flex flex-col gap-3 border-t border-line-200 pt-2.5 text-[11.5px] text-graphite-700">
+            <div className="mt-2.5 flex flex-col gap-3 border-t border-line-200 pt-2.5 text-xs text-graphite-700">
               <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
                 {(activeFinding?.provider_id || activeFinding?.model_name || historyData?.active_provider_id) && (
                   <div className="sm:col-span-2">
@@ -953,10 +1014,10 @@ export function AIScreeningPanel({
                     )}
                     {routingMeta?.explanation_error_code && (
                       <div className="sm:col-span-2">
-                        <dt className="inline font-semibold text-[#7A4F00]">
+                        <dt className="inline font-semibold text-warning-700">
                           Explanation error:{' '}
                         </dt>
-                        <dd className="inline tabular-nums-mono text-[#7A4F00]">
+                        <dd className="inline tabular-nums-mono text-warning-700">
                           {routingMeta.explanation_error_code}
                           {routingMeta.explanation_error_message
                             ? ` — ${routingMeta.explanation_error_message}`
@@ -988,14 +1049,14 @@ export function AIScreeningPanel({
                     {allAttempts.map((att, idx) => (
                       <li
                         key={`${att.task_type}-${att.model_id}-${att.attempt_number}-${idx}`}
-                        className="rounded-control border border-line-200 bg-drafting-0 px-2 py-1 tabular-nums-mono text-[11px]"
+                        className="rounded-control border border-line-200 bg-drafting-0 px-2 py-1 tabular-nums-mono text-xs"
                       >
                         <span className="font-semibold text-graphite-900">
                           [{att.task_type}] #{att.attempt_number} · {att.provider_id}/{att.model_id}
                         </span>{' '}
                         <span
                           className={
-                            att.success ? 'text-[#22543B]' : 'text-hazard-crimson-700'
+                            att.success ? 'text-advisory-indigo-700' : 'text-hazard-crimson-700'
                           }
                         >
                           {att.success ? 'SUCCESS' : att.failure_category || 'FAILED'}
@@ -1015,7 +1076,7 @@ export function AIScreeningPanel({
                   <p className="font-semibold text-graphite-900">
                     Criterion identifiers &amp; provider-reported scores
                   </p>
-                  <p className="mt-0.5 text-[11px] text-graphite-500">
+                  <p className="mt-0.5 text-xs text-graphite-500">
                     {confidenceScaleNote(activeFinding.provider_id)}
                   </p>
                   <ul className="mt-1.5 flex flex-col gap-1.5">
@@ -1029,7 +1090,7 @@ export function AIScreeningPanel({
                       return (
                         <li
                           key={finding.criterion_id}
-                          className="rounded-control border border-line-200 bg-drafting-0 px-2 py-1.5 tabular-nums-mono text-[11px]"
+                          className="rounded-control border border-line-200 bg-drafting-0 px-2 py-1.5 tabular-nums-mono text-xs"
                         >
                           <p className="break-all font-semibold text-graphite-900">
                             {finding.criterion_id}
@@ -1070,7 +1131,7 @@ export function AIScreeningPanel({
                           key={entry.id}
                           className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-200 bg-drafting-0 px-2 py-1.5"
                         >
-                          <div className="min-w-0 tabular-nums-mono text-[11px]">
+                          <div className="min-w-0 tabular-nums-mono text-xs">
                             <span className="font-semibold text-graphite-900">
                               #{entry.evaluation_sequence ?? '—'} · {entry.status}
                             </span>{' '}
@@ -1108,33 +1169,7 @@ export function AIScreeningPanel({
                 </div>
               )}
 
-              {/* Quiet secondary re-screen action after completion (authorized QI/PA only) */}
-              {canTriggerScreening &&
-                evidenceId &&
-                isCompletedLatest &&
-                !isServerDisabled &&
-                !isCatalogUnsupported &&
-                !hasNoVisualChecks && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-200 pt-2">
-                    <span className="text-[11px] text-graphite-500">
-                      Screening already completed for this photo.
-                    </span>
-                    <Button
-                      type="button"
-                      size="compact"
-                      variant="secondary"
-                      disabled={!canPressActionButton}
-                      onClick={() =>
-                        triggerMutation.mutate({
-                          targetEvidenceId: evidenceId,
-                          skipIfAlreadyCompleted: false,
-                        })
-                      }
-                    >
-                      Re-screen photo
-                    </Button>
-                  </div>
-                )}
+
             </div>
           </details>
         )}
@@ -1147,17 +1182,16 @@ export function AIScreeningPanel({
           className="flex flex-col gap-2 rounded-control border border-line-300 bg-drafting-0 p-3.5 text-graphite-900"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-2">
-            <h3 id={additionalHeadingId} className="text-[13px] font-semibold text-graphite-900">
-              Additional verification required
+            <h3
+              id={additionalHeadingId}
+              className="text-[13px] font-semibold uppercase tracking-wide text-graphite-900"
+            >
+              Additional Verification Required
             </h3>
-            <span className="text-[11.5px] font-medium text-graphite-500">
+            <span className="text-xs font-medium text-graphite-500">
               Not checked by photo AI
             </span>
           </div>
-          <p className="text-[12px] leading-[17px] text-graphite-700">
-            These checks cannot be verified from photographs alone and require separate documents,
-            measurements, or system records.
-          </p>
           <ul className="flex flex-col gap-1.5">
             {nonVisualSpecs.map((spec) => (
               <li
@@ -1166,14 +1200,14 @@ export function AIScreeningPanel({
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-graphite-900">{spec.name}</p>
-                  <p className="text-[11.5px] text-graphite-700">
-                    {verificationMethodLabel(spec.verification_method)} · Required:{' '}
-                    {humanizeRequiredEvidenceType(spec.required_evidence_type)}
+                  <p className="text-xs text-graphite-600">
+                    {verificationMethodLabel(spec.verification_method)} ·{' '}
+                    {humanizeRequiredEvidenceType(spec.required_evidence_type)} required
                   </p>
                 </div>
-                <Badge className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 text-[11px] font-semibold text-graphite-700">
-                  <Icon name="clipboardCheck" size={11} />
-                  <span>Manual check</span>
+                <Badge className="inline-flex shrink-0 items-center gap-1 rounded-badge border border-line-300 bg-drafting-0 px-1.5 py-0.5 text-xs font-semibold text-graphite-700">
+                  <Icon name="activity" size={11} />
+                  <span>Not checked</span>
                 </Badge>
               </li>
             ))}

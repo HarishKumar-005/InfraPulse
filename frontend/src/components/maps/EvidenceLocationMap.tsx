@@ -1,4 +1,5 @@
 import { L } from './leafletGlobal'
+import { mapColor } from './mapTheme'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { MapContainer, useMap } from 'react-leaflet'
 import { Alert, Badge, Button, Input, Select } from '../ui/Primitives'
@@ -121,15 +122,15 @@ function buildPinIcon(args: {
   const visual = geofenceStatusVisual(args.status)
   const borderStyle = args.isSubmissionTime ? 'dashed' : 'solid'
   const ringStyle = args.isSelected
-    ? 'box-shadow: 0 0 0 3px #172F3D, 0 2px 6px rgba(23,47,61,0.35); transform: scale(1.1);'
+    ? 'box-shadow: 0 0 0 3px var(--color-navigation), 0 2px 6px rgba(23,47,61,0.35); transform: scale(1.1);'
     : 'box-shadow: 0 1px 4px rgba(23,47,61,0.28);'
   const staleDot = args.isStale
-    ? `<span style="position:absolute;top:-5px;right:-5px;width:11px;height:11px;border-radius:999px;background:#994619;border:1.5px solid #fff;font-size:8px;line-height:8px;color:#fff;text-align:center;">!</span>`
+    ? `<span style="position:absolute;top:-5px;right:-5px;width:16px;height:16px;border-radius:999px;background:var(--color-fault-rust-700);border:1.5px solid #fff;font-size: 12px;line-height:13px;color:#fff;text-align:center;">!</span>`
     : ''
 
   // Safe static-only values (integer index, static enum symbol & palette color)
   const html = `
-    <div style="position:relative;display:inline-flex;align-items:center;gap:3px;min-width:34px;height:26px;padding:0 7px;border-radius:999px;background:${visual.fillColor};color:${visual.strokeColor};border:2px ${borderStyle} ${visual.strokeColor};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;${ringStyle}">
+    <div style="position:relative;display:inline-flex;align-items:center;gap:3px;min-width:34px;height:26px;padding:0 7px;border-radius:999px;background:${visual.fillColor};color:${visual.strokeColor};border:2px ${borderStyle} ${visual.strokeColor};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size: 12px;font-weight:700;${ringStyle}">
       <span aria-hidden="true">${visual.symbol}</span>
       <span>#${args.displayNumber}</span>
       ${staleDot}
@@ -211,7 +212,7 @@ function EvidenceLocationMapController({
       pmIgnore: true,
       interactive: false,
       style: {
-        color: '#FFFFFF',
+        color: mapColor('drafting-0'),
         weight: 6,
         opacity: 0.95,
         fill: false,
@@ -455,7 +456,7 @@ export function EvidenceLocationMap({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {anyStale && (
-            <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-2 py-0.5 tabular-nums-mono text-[11px] font-semibold text-fault-rust-700">
+            <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-2 py-0.5 tabular-nums-mono text-xs font-semibold text-fault-rust-700">
               STALE ZONE EVALUATION
             </Badge>
           )}
@@ -530,7 +531,7 @@ export function EvidenceLocationMap({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <label htmlFor={statusFilterId} className="text-[11.5px] font-semibold text-graphite-700">
+          <label htmlFor={statusFilterId} className="text-xs font-semibold text-graphite-700">
             Status filter:
           </label>
           <Select
@@ -598,7 +599,7 @@ export function EvidenceLocationMap({
       {/* Map Viewport */}
       <div className="evidence-location-map-frame relative h-[300px] w-full overflow-hidden rounded-control border border-line-300 sm:h-[340px]">
         {(!MAP_TILE_URL || tileFailed) && (
-          <div className="absolute top-2 right-2 z-[450] flex items-center gap-2 rounded-control border border-line-300 bg-drafting-0/95 px-2.5 py-1.5 text-[11.5px] text-graphite-900 shadow-sm">
+          <div className="absolute top-2 right-2 z-[450] flex items-center gap-2 rounded-control border border-line-300 bg-drafting-0/95 px-2.5 py-1.5 text-xs text-graphite-900 shadow-sm">
             <span>Basemap unavailable. Vector layers remain active.</span>
             {MAP_TILE_URL && (
               <Button
@@ -645,7 +646,7 @@ export function EvidenceLocationMap({
       <div
         role="region"
         aria-label="Evidence map legend"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-control border border-line-200 bg-survey-50 px-2.5 py-2 text-[11.5px] text-graphite-700"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-control border border-line-200 bg-survey-50 px-2.5 py-2 text-xs text-graphite-700"
       >
         <span className="font-semibold text-graphite-900">Legend:</span>
         {showZoneBoundary && assignedZone && (
@@ -662,7 +663,7 @@ export function EvidenceLocationMap({
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="inline-block rounded-full border-2 border-solid border-graphite-700 bg-drafting-0 px-1.5 tabular-nums-mono text-[10px] font-bold"
+                className="inline-block rounded-full border-2 border-solid border-graphite-700 bg-drafting-0 px-1.5 tabular-nums-mono text-xs font-bold"
               >
                 #
               </span>
@@ -671,7 +672,7 @@ export function EvidenceLocationMap({
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="inline-block rounded-full border-2 border-dashed border-graphite-700 bg-drafting-0 px-1.5 tabular-nums-mono text-[10px] font-bold"
+                className="inline-block rounded-full border-2 border-dashed border-graphite-700 bg-drafting-0 px-1.5 tabular-nums-mono text-xs font-bold"
               >
                 #
               </span>
@@ -692,7 +693,7 @@ export function EvidenceLocationMap({
           const vis = geofenceStatusVisual(status)
           return (
             <span key={status} className="inline-flex items-center gap-1">
-              <Badge className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-[10.5px] font-semibold ${vis.badgeClasses}`}>
+              <Badge className={`rounded-badge border px-1.5 py-0.5 tabular-nums-mono text-xs font-semibold ${vis.badgeClasses}`}>
                 {vis.symbol} {status}
               </Badge>
             </span>
@@ -712,7 +713,7 @@ export function EvidenceLocationMap({
               <p className="truncate font-semibold text-graphite-900">
                 Selected Photo #{selectedEntry.slideIndex + 1}: {selectedEntry.item.original_filename}
               </p>
-              <p className="text-[11.5px] text-graphite-700">
+              <p className="text-xs text-graphite-700">
                 {selectedEntry.requirementLabel}
               </p>
             </div>
@@ -721,13 +722,13 @@ export function EvidenceLocationMap({
                 const gfStatus = selectedEntry.item.geofence?.geofence_status ?? 'NOT_CHECKED'
                 const vis = geofenceStatusVisual(gfStatus)
                 return (
-                  <Badge className={`rounded-badge border px-2 py-0.5 text-[11px] font-semibold ${vis.badgeClasses}`}>
+                  <Badge className={`rounded-badge border px-2 py-0.5 text-xs font-semibold ${vis.badgeClasses}`}>
                     {vis.symbol} {formatGeofencePlainLabel(gfStatus)}
                   </Badge>
                 )
               })()}
               {selectedEntry.item.geofence?.is_stale && (
-                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-[11px] font-semibold text-fault-rust-700">
+                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-xs font-semibold text-fault-rust-700">
                   Outdated check
                 </Badge>
               )}
@@ -735,7 +736,7 @@ export function EvidenceLocationMap({
           </div>
 
           {!selectedPoint && (
-            <p className="mt-1.5 rounded-control border border-line-200 bg-drafting-0 px-2 py-1.5 text-[11.5px] text-graphite-700">
+            <p className="mt-1.5 rounded-control border border-line-200 bg-drafting-0 px-2 py-1.5 text-xs text-graphite-700">
               No GPS coordinates recorded for this photograph (
               {selectedEntry.item.location?.location_status
                 ? evidenceLocationStatusLabel(selectedEntry.item.location.location_status)
@@ -745,7 +746,7 @@ export function EvidenceLocationMap({
           )}
 
           {selectedEntry.item.location?.location_provenance === 'SUBMISSION_TIME_DEVICE_FIX' && (
-            <p className="mt-1.5 rounded-control border border-fault-rust-700 bg-fault-rust-100 px-2 py-1.5 text-[11.5px] font-medium text-fault-rust-700">
+            <p className="mt-1.5 rounded-control border border-fault-rust-700 bg-fault-rust-100 px-2 py-1.5 text-xs font-medium text-fault-rust-700">
               Submission-time device reading: uploaded existing photograph. Coordinates represent
               submission location, NOT original photograph capture location.
             </p>
@@ -753,7 +754,7 @@ export function EvidenceLocationMap({
 
           <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1.5 rounded-control border border-line-200 bg-drafting-0 p-2 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Assigned Work Zone</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Assigned Work Zone</dt>
               <dd className="text-graphite-900">
                 {assignedZone?.properties.name ??
                   selectedEntry.item.geofence?.work_zone_name ??
@@ -761,19 +762,19 @@ export function EvidenceLocationMap({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Capture Method</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Capture Method</dt>
               <dd className="text-graphite-900">
                 {captureMethodLabel(selectedEntry.item.location?.capture_method)}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Location Provenance</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Location Provenance</dt>
               <dd className="text-graphite-900">
                 {provenanceDisplayText(selectedEntry.item.location?.location_provenance)}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">GPS Accuracy</dt>
+              <dt className="text-xs font-semibold text-graphite-500">GPS Accuracy</dt>
               <dd
                 className={`tabular-nums-mono ${
                   selectedEntry.item.location?.accuracy_m !== null &&
@@ -790,7 +791,7 @@ export function EvidenceLocationMap({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Boundary Distance</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Boundary Distance</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {selectedEntry.item.geofence?.distance_to_boundary_m !== null &&
                 selectedEntry.item.geofence?.distance_to_boundary_m !== undefined
@@ -799,7 +800,7 @@ export function EvidenceLocationMap({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Location Acquired (IST)</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Location Acquired (IST)</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {selectedEntry.item.location?.location_acquired_at
                   ? formatAppDateTime(selectedEntry.item.location.location_acquired_at)
@@ -807,7 +808,7 @@ export function EvidenceLocationMap({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Photo Captured (IST)</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Photo Captured (IST)</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {selectedEntry.item.location?.capture_method === 'EXISTING_PHOTO'
                   ? 'Not established (existing photo)'
@@ -817,7 +818,7 @@ export function EvidenceLocationMap({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Geofence Evaluated (IST)</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Geofence Evaluated (IST)</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {selectedEntry.item.geofence?.evaluated_at
                   ? formatAppDateTime(selectedEntry.item.geofence.evaluated_at)
@@ -828,7 +829,7 @@ export function EvidenceLocationMap({
 
           {((selectedEntry.item.geofence?.is_stale && selectedEntry.item.geofence.stale_reason) ||
             selectedEntry.item.geofence?.geofence_status === 'CHECK_FAILED') && (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-control border border-fault-rust-700 bg-fault-rust-100 px-2 py-1.5 text-[11.5px] text-fault-rust-700">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-control border border-fault-rust-700 bg-fault-rust-100 px-2 py-1.5 text-xs text-fault-rust-700">
               <span>
                 {selectedEntry.item.geofence.stale_reason ??
                   selectedEntry.item.geofence.reason ??
@@ -849,7 +850,7 @@ export function EvidenceLocationMap({
           )}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-advisory-indigo-700">
+            <p className="text-xs text-advisory-indigo-700">
               Advisory location check only; never approves or rejects work automatically.
             </p>
             {onOpenFullPreview && (

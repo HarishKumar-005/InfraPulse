@@ -110,7 +110,7 @@ export function ConflictResultCard({
                   <Badge
                     className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${wpBadge.classes}`}
                   >
-                    [{wpBadge.prefix}] {wpBadge.label}
+                    {wpBadge.label}
                   </Badge>
                 </dd>
               </div>
@@ -137,7 +137,7 @@ export function ConflictResultCard({
                 </>
               )}
               {wp && (
-                <details className="pt-1 text-[11.5px] text-graphite-600">
+                <details className="pt-1 text-xs text-graphite-600">
                   <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
                     Technical reference IDs
                   </summary>
@@ -205,7 +205,7 @@ export function ConflictResultCard({
     >
       <div className="-mx-4 -mt-4 mb-3 flex items-start justify-between gap-2 rounded-t-[5px] border-b border-hazard-crimson-700 bg-hazard-crimson-100 px-4 py-3">
         <div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-wide text-hazard-crimson-700">
+          <p className="text-xs font-semibold uppercase tracking-wide text-hazard-crimson-700">
             {isAdvisory
               ? `Preview conflict · ${conflictReasonPlainLabel(reasonCode)}`
               : `Blocked · ${conflictReasonPlainLabel(reasonCode)}`}
@@ -254,7 +254,7 @@ export function ConflictResultCard({
                 <Badge
                   className={`inline-block rounded-badge border px-2 py-0.5 text-[12px] font-semibold ${wpBadge.classes}`}
                 >
-                  [{wpBadge.prefix}] {wpBadge.label}
+                  {wpBadge.label}
                 </Badge>
               </dd>
             </div>
@@ -345,7 +345,7 @@ export function ConflictResultCard({
                 </div>
               </dl>
 
-              <details className="mt-2 text-[11.5px] text-graphite-600">
+              <details className="mt-2 text-xs text-graphite-600">
                 <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
                   Technical conflict details
                 </summary>

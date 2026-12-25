@@ -170,7 +170,7 @@ export function SpatialAnalysisResultsPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-200 pb-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <p className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
             Results &amp; Details
           </p>
           <h2 className="text-[16px] font-semibold text-graphite-900">

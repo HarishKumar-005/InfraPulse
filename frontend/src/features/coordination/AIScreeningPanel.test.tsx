@@ -188,22 +188,25 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     )
 
     expect(await screen.findByText('Surface Finish & Edge Joints')).toBeInTheDocument()
-    expect(screen.getByText('AI Screening')).toBeInTheDocument()
-    expect(screen.getByText('Advisory only — inspector verifies')).toBeInTheDocument()
+    expect(screen.getByText('AI Visual Screening')).toBeInTheDocument()
+    expect(screen.getByText('Advisory only')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /AI findings are advisory\. Verify the original evidence before making an inspection decision\./i,
+      ),
+    ).toBeInTheDocument()
 
     // Default plain-language view hides raw IDs, scores, and execution metadata
-    expect(screen.getAllByText('No visible issue detected').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText(/Photo: road-surface\.jpg \(Completed Surface\)/i)).toBeInTheDocument()
-    expect(screen.getByText(/Verify directly as Quality Inspector/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/No visible issue detected/i).length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText(/Execution ID:/i)).not.toBeVisible()
     expect(screen.queryByText(/Model confidence/i)).not.toBeInTheDocument()
 
-    // Non-visual & deterministic criteria are separated and clearly labelled for manual check
-    expect(screen.getByText('Additional verification required')).toBeInTheDocument()
+    // Non-visual & deterministic criteria are separated and clearly labelled Not checked
+    expect(screen.getByText('Additional Verification Required')).toBeInTheDocument()
     expect(screen.getByText('Not checked by photo AI')).toBeInTheDocument()
     expect(screen.getByText('Compacted Pavement Thickness Core')).toBeInTheDocument()
     expect(screen.getByText('Evidence Timestamp & Checksum Match')).toBeInTheDocument()
-    expect(screen.getAllByText('Manual check')).toHaveLength(2)
+    expect(screen.getAllByText('Not checked')).toHaveLength(2)
 
     // Progressive disclosure: expand Technical details for scores, raw IDs, and screening history
     fireEvent.click(screen.getByText('Technical details'))
@@ -350,7 +353,7 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('AI Screening')).toBeInTheDocument()
+    expect(await screen.findByText('AI Visual Screening')).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i }),
     ).not.toBeInTheDocument()
@@ -467,7 +470,10 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     )
 
     expect(await screen.findByText('HUMAN INSPECTION DECISION')).toBeInTheDocument()
-    expect(screen.getByText('AI Screening')).toBeInTheDocument()
+    expect(screen.getByText('AI Visual Screening')).toBeInTheDocument()
+    expect(await screen.findByText('Location & Geofence Verification')).toBeInTheDocument()
+    expect(screen.getByText('Separate from AI')).toBeInTheDocument()
+    expect(screen.getByText('Location not provided')).toBeInTheDocument()
     expect(
       await screen.findByText('AI screening unavailable for this project'),
     ).toBeInTheDocument()
@@ -531,8 +537,8 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('Unable to assess')).toBeInTheDocument()
-    expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
+    expect(await screen.findByText('Unable to determine')).toBeInTheDocument()
+    expect(screen.getByText('Insufficient visual evidence')).toBeInTheDocument()
 
     // Completed screening hides prominent trigger; quiet Re-screen lives inside Technical details
     expect(screen.queryByRole('button', { name: 'Run AI Screening' })).not.toBeInTheDocument()
@@ -831,12 +837,12 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('No visible issue detected')).toBeInTheDocument()
-    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('Unable to assess')).toBeInTheDocument()
-    expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
-    expect(screen.getByText('Manual check')).toBeInTheDocument()
-    expect(screen.getAllByText('No detailed explanation returned')).toHaveLength(4)
+    expect((await screen.findAllByText(/No visible issue detected/i)).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/Potential issue/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Unable to determine')).toBeInTheDocument()
+    expect(screen.getByText('Insufficient visual evidence')).toBeInTheDocument()
+    expect(screen.getByText('Not checked')).toBeInTheDocument()
+    expect(screen.getAllByText('No detailed explanation returned')).toHaveLength(3)
     expect(
       screen.queryByText(/obscured, cropped, or not visible in this photograph/i),
     ).not.toBeInTheDocument()
@@ -1078,7 +1084,7 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'AI screening' }))
     expect(await screen.findByText('Surface Finish & Edge Joints')).toBeInTheDocument()
-    expect(screen.getByText('AI Screening')).toBeInTheDocument()
+    expect(screen.getByText('AI Visual Screening')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i })).not.toBeInTheDocument()
 
     // Expand AI Screening's Technical details (last summary) to verify provider-specific score note
@@ -1156,9 +1162,8 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('No detailed explanation returned')).toBeInTheDocument()
     expect(
-      screen.getByText(/This classification model outputs a screening outcome only/i),
+      await screen.findByText(/Outcome only — no photo-specific observation returned\./i),
     ).toBeInTheDocument()
     expect(
       screen.queryByText(/A possible visible concern was flagged/i),
@@ -1166,10 +1171,13 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     expect(
       screen.queryByText(/No visible concern was spotted/i),
     ).not.toBeInTheDocument()
-    expect(screen.getByText(/Criterion guide:/i)).toBeInTheDocument()
+    // Criterion guide lives inside collapsed progressive-disclosure Details
+    expect(screen.queryByText(/Criterion guide:/i)).not.toBeVisible()
+    fireEvent.click(screen.getByText('Details'))
+    expect(screen.getByText(/Criterion guide:/i)).toBeVisible()
     expect(
       screen.getByText(/Inspect tie-in joints only when clearly visible in frame\./i),
-    ).toBeInTheDocument()
+    ).toBeVisible()
     // Prompt version stays inside Technical details
     expect(screen.queryByText('gemini-decision-prompt-v3')).not.toBeVisible()
     fireEvent.click(screen.getByText('Technical details'))
@@ -1249,28 +1257,35 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     expect(
       await screen.findByText('Visible Surface Absence of Potholes & Cracks'),
     ).toBeInTheDocument()
+    // Default scannable view shows concise observation + suggested check directly
     expect(
       screen.getByText('Circular asphalt cavity along the lower-left edge of the patch.'),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Visible cavity conflicts with an intact wearing course.'),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Surface void visible near the left wheel track.'),
-    ).toBeInTheDocument()
+    ).toBeVisible()
     expect(
       screen.getByText('Measure depression depth and inspect edge raveling.'),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Cannot assess subsurface compaction from a photo.'),
-    ).toBeInTheDocument()
+    ).toBeVisible()
     expect(
       screen.getByText('Heavy shadow obscures the eastern curb tie-in seam.'),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Unable to assess')).toBeInTheDocument()
-    expect(screen.getByText('Evidence insufficient')).toBeInTheDocument()
+    ).toBeVisible()
+    expect(screen.getByText('Unable to determine')).toBeInTheDocument()
+    expect(screen.getByText('Insufficient visual evidence')).toBeInTheDocument()
     // The 3rd finding had no narrative fields -> explicit missing-explanation text (not fabricated)
     expect(screen.getByText('No detailed explanation returned')).toBeInTheDocument()
+    // Supporting detail (reason, additional interpretation, limitation) sits inside collapsed Details
+    const firstDetailsToggle = screen.getAllByText('Details')[0]
+    expect(
+      screen.queryByText('Visible cavity conflicts with an intact wearing course.'),
+    ).not.toBeVisible()
+    fireEvent.click(firstDetailsToggle)
+    expect(
+      screen.getByText('Visible cavity conflicts with an intact wearing course.'),
+    ).toBeVisible()
+    expect(
+      screen.getByText('Surface void visible near the left wheel track.'),
+    ).toBeVisible()
+    expect(
+      screen.getByText('Cannot assess subsurface compaction from a photo.'),
+    ).toBeVisible()
   })
 
   it('displays AI-03 disagreement warning, explanation status badges, and fallback attempts inside Technical details', async () => {
@@ -1379,19 +1394,24 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     )
 
     expect(await screen.findByText('Explanation completed')).toBeInTheDocument()
-    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText(/Classifier \/ explanation disagreement:/i)).toBeInTheDocument()
-    expect(
-      screen.getByText(/This AI visual interpretation conflicts with the VISIBLE_ISSUE classification/i),
-    ).toBeInTheDocument()
+    expect(screen.getAllByText(/Potential issue/i).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText(/Disagreement:/i)).toBeInTheDocument()
     expect(
       screen.getByText('Asphalt seam appears continuous across visible lane width.'),
-    ).toBeInTheDocument()
+    ).toBeVisible()
+    // Full consistency & caveat sit inside collapsed Details
+    expect(
+      screen.queryByText(/This AI visual interpretation conflicts with the VISIBLE_ISSUE classification/i),
+    ).not.toBeVisible()
+    fireEvent.click(screen.getByText('Details'))
+    expect(
+      screen.getByText(/This AI visual interpretation conflicts with the VISIBLE_ISSUE classification/i),
+    ).toBeVisible()
     expect(
       screen.getByText(
-        /This is an AI-generated interpretation, not confirmation of actual site conditions or the classifier's internal reasoning\./i,
+        /AI-generated visual interpretation — not confirmation of actual site conditions or the classifier's internal reasoning\./i,
       ),
-    ).toBeInTheDocument()
+    ).toBeVisible()
     expect(screen.queryByText('QUOTA_RPD_EXHAUSTED')).not.toBeVisible()
 
     fireEvent.click(screen.getByText('Technical details'))
@@ -1582,33 +1602,40 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     )
 
     expect(await screen.findByText('Warning Tape Visibility & Continuity')).toBeInTheDocument()
-    expect(screen.getAllByText('Potential issue detected').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText(/Potential issue/i).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Explanation completed')).toBeInTheDocument()
-    expect(screen.getByText(/AI visual interpretation:/i)).toBeInTheDocument()
-    expect(screen.getByText(/Why this may matter \(interpretation\):/i)).toBeInTheDocument()
-    expect(screen.getByText(/Suggested inspection focus:/i)).toBeInTheDocument()
-    expect(screen.getByText(/Uncertainty \/ limitation:/i)).toBeInTheDocument()
+    // Compact default view shows observation & suggested check directly; detail fields tucked under Details
+    expect(screen.getByText(/Suggested check:/i)).toBeVisible()
+    expect(screen.queryByText(/Why this may matter:/i)).not.toBeVisible()
+    expect(screen.queryByText(/Uncertainty \/ limitation:/i)).not.toBeVisible()
+    fireEvent.click(screen.getByText('Details'))
+    expect(screen.getByText(/Why this may matter:/i)).toBeVisible()
+    expect(screen.getByText(/Uncertainty \/ limitation:/i)).toBeVisible()
     expect(
       screen.getByText(
-        /This visual interpretation is consistent with the VISIBLE_ISSUE classification\. Consistency is not independent verification\./i,
+        /Consistent with the VISIBLE_ISSUE classification\. Consistency is not independent verification\./i,
       ),
-    ).toBeInTheDocument()
+    ).toBeVisible()
     expect(
       screen.getByText(
-        /This is an AI-generated interpretation, not confirmation of actual site conditions or the classifier's internal reasoning\./i,
+        /AI-generated visual interpretation — not confirmation of actual site conditions or the classifier's internal reasoning\./i,
       ),
-    ).toBeInTheDocument()
+    ).toBeVisible()
 
     // Scores, models, and prompt version remain inside collapsed Technical details
+    const techDetailsEl = screen.getByText('Technical details').closest('details')
+    expect(techDetailsEl).not.toHaveAttribute('open')
     expect(screen.queryByText(/Provider score: 88\.3%/i)).not.toBeVisible()
-    expect(screen.queryByText(/gemini-explanation-prompt-v1/i)).not.toBeVisible()
     expect(screen.queryByText('Model chain attempts (2)')).not.toBeVisible()
 
     fireEvent.click(screen.getByText('Technical details'))
+    expect(techDetailsEl).toHaveAttribute('open')
     expect(screen.getByText(/Provider score: 88\.3%/i)).toBeVisible()
     expect(screen.getByText(/Google Gemini Decision 2 \(gemini-decision-2\)/i)).toBeVisible()
     expect(screen.getByText(/Google Gemini \(gemini-3\.5-flash-lite\)/i)).toBeVisible()
-    expect(screen.getByText(/gemini-explanation-prompt-v1/i)).toBeVisible()
+    expect(
+      screen.getAllByText(/gemini-explanation-prompt-v1/i).some((el) => el.closest('details')?.open),
+    ).toBe(true)
     expect(screen.getByText('Model chain attempts (2)')).toBeVisible()
 
     // Non-inspector roles never see screening trigger buttons
@@ -1627,5 +1654,224 @@ describe('AIScreeningPanel & Inspector UI separation', () => {
     expect(
       screen.queryByRole('button', { name: /Start screening|Retry screening|Re-screen photo/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('shows compact criterion summary and renders SKIPPED_SATISFIED cleanly without failure boilerplate', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const mixedFinding: AIFindingRead = {
+      ...COMPLETED_FINDING_1,
+      id: 'ai-find-mixed-summary',
+      criterion_findings: [
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.SAW_CUT_EDGES',
+          criterion_name: 'Visible Pre-Restoration Saw-Cut & Tie-In Edges',
+          outcome: 'VISIBLE_ISSUE',
+          confidence: 0.84,
+          outcome_probabilities: null,
+          explanation: null,
+          visual_observation:
+            'Irregular asphalt edges appear around the damaged area; clean saw-cut boundaries are not evident.',
+          suggested_inspection_focus: 'Verify repair boundaries and tie-in preparation on site.',
+          explanation_status: 'COMPLETED',
+        },
+        {
+          criterion_id: 'ROAD_RESTORATION.COMPLETED_SURFACE.SURFACE_FINISH_AND_JOINTS',
+          criterion_name: 'Surface Finish & Edge Joints',
+          outcome: 'VISIBLY_SATISFIED',
+          confidence: 0.92,
+          outcome_probabilities: null,
+          explanation: null,
+          explanation_status: 'SKIPPED_SATISFIED',
+        },
+      ],
+    }
+
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        ai_explanations_enabled: true,
+        latest_finding: mixedFinding,
+        findings: [mixedFinding],
+      }),
+    )
+
+    render(
+      <QueryClientProvider client={qc}>
+        <AIScreeningPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          evidence={SAMPLE_EVIDENCE}
+          requirementCode="COMPLETED_SURFACE"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('1 potential issue · 2 criteria checked')).toBeInTheDocument()
+    expect(screen.getByText('No visible issue detected.')).toBeVisible()
+    // Must not show misleading failure or skipped-explanation warnings
+    expect(screen.queryByText(/Explanation unavailable/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No generative explanation was requested/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps AI visual screening strictly separate from Location & Geofence Verification (OUTSIDE_ZONE never verified)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const outsideEvidence: EvidenceItemRead = {
+      ...SAMPLE_EVIDENCE,
+      location: {
+        id: 'loc-outside-1',
+        evidence_id: EV_ID,
+        capture_method: 'IN_APP_CAMERA',
+        location_status: 'ACQUIRED',
+        location_provenance: 'CAPTURE_TIME_DEVICE_FIX',
+        latitude: 13.095,
+        longitude: 80.285,
+        accuracy_m: 12.0,
+        location_acquired_at: '2026-12-10T10:00:00Z',
+        photo_captured_at: '2026-12-10T10:00:00Z',
+        timestamp_delta_ms: 0,
+        created_at: '2026-12-10T10:00:00Z',
+      },
+      geofence: {
+        id: 'gf-outside-1',
+        evidence_id: EV_ID,
+        work_zone_id: 'wz-1',
+        work_zone_name: 'Corridor Alpha',
+        evaluation_sequence: 1,
+        geofence_status: 'OUTSIDE_ZONE',
+        reason: 'Reported coordinates are outside the assigned work-zone boundary.',
+        distance_to_boundary_m: 142.35,
+        max_accuracy_threshold_m: 100.0,
+        is_advisory: true,
+        is_stale: false,
+        stale_reason: null,
+        trigger_source: 'UPLOAD',
+        evaluated_at: '2026-12-10T10:00:01Z',
+      },
+    }
+    const wpInspect: WorkPackageRead = {
+      id: WP_ID,
+      project_id: PROJECT_ID,
+      contractor_id: 'ctr-1',
+      contractor_name: 'Contractor A',
+      work_zone_id: 'wz-1',
+      work_zone_name: 'Corridor Alpha',
+      activity_type_id: 'act-1',
+      activity_code: 'ROAD_RESTORATION',
+      activity_name: 'Road Restoration',
+      assigned_engineer_id: 'fe-1',
+      title: 'Restore Road Surface',
+      description: null,
+      status: 'UNDER_INSPECTION',
+      planned_start_at: '2026-12-10T08:00:00Z',
+      planned_end_at: '2026-12-10T18:00:00Z',
+      created_by: 'pa-1',
+      created_at: '2026-12-09T08:00:00Z',
+      updated_at: '2026-12-10T08:00:00Z',
+    }
+    vi.spyOn(workPackageApi, 'getEvidenceAIScreeningHistory').mockResolvedValue(
+      makeHistory({
+        ai_inspection_enabled: true,
+        latest_finding: COMPLETED_FINDING_2,
+        findings: [COMPLETED_FINDING_2],
+      }),
+    )
+    vi.spyOn(workPackageApi, 'getEvidenceChecklist').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      activity_type_id: 'act-1',
+      activity_code: 'ROAD_RESTORATION',
+      activity_name: 'Road Restoration',
+      active_submission_id: 'sub-1',
+      active_submission_number: 1,
+      active_submission_status: 'SUBMITTED',
+      is_snapshot: true,
+      is_checklist_configured: true,
+      mandatory_total: 1,
+      mandatory_satisfied: 1,
+      completeness_percent: 100,
+      is_complete: true,
+      missing_requirement_ids: [],
+      items: [
+        {
+          requirement_id: 'req-1',
+          code: 'COMPLETED_SURFACE',
+          label: 'Completed Surface',
+          description: null,
+          photo_guidance: null,
+          scope: 'GLOBAL',
+          overrides_global: false,
+          is_required: true,
+          display_order: 1,
+          is_satisfied: true,
+          evidence_count: 1,
+          evidence_items: [outsideEvidence],
+        },
+      ],
+    })
+    vi.spyOn(workPackageApi, 'getInspectionDecisions').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      latest_decision: null,
+      decisions: [],
+    })
+    vi.spyOn(workPackageApi, 'getSubmissionHistory').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      active_submission_id: 'sub-1',
+      submissions: [
+        {
+          submission_id: 'sub-1',
+          submission_number: 1,
+          status: 'SUBMITTED',
+          supersedes_submission_id: null,
+          submitted_by: 'fe-1',
+          submitted_at: '2026-12-10T10:00:00Z',
+          evidence_items: [
+            {
+              ...outsideEvidence,
+              requirement_code: 'COMPLETED_SURFACE',
+              requirement_label: 'Completed Surface',
+              is_required: true,
+            },
+          ],
+          human_decision: null,
+        },
+      ],
+    })
+    vi.spyOn(workPackageApi, 'getInspectionTimeline').mockResolvedValue({
+      work_package_id: WP_ID,
+      project_id: PROJECT_ID,
+      work_package_status: 'UNDER_INSPECTION',
+      active_submission_id: 'sub-1',
+      total_cycles: 1,
+      timeline: [],
+    })
+    vi.spyOn(workPackageApi, 'downloadEvidenceContent').mockResolvedValue(
+      new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' }),
+    )
+    vi.spyOn(workZoneApi, 'get').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'No zone'))
+
+    render(
+      <QueryClientProvider client={qc}>
+        <HumanInspectionPanel
+          projectId={PROJECT_ID}
+          isProjectActive
+          myRoleCode="QUALITY_INSPECTOR"
+          selectedWorkPackage={wpInspect}
+        />
+      </QueryClientProvider>,
+    )
+
+    // AI visual check shows No visible issues detected, while separate location section clearly shows Outside assigned zone
+    expect(await screen.findByText('No visible issues detected · 1 criterion checked')).toBeInTheDocument()
+    const locSection = screen.getByLabelText('Location and geofence verification')
+    expect(locSection).toHaveTextContent('Location & Geofence Verification')
+    expect(locSection).toHaveTextContent('Separate from AI')
+    expect(locSection).toHaveTextContent('Outside assigned zone')
+    expect(locSection).toHaveTextContent('142.35 m')
+    expect(locSection).not.toHaveTextContent('Within assigned zone')
   })
 })

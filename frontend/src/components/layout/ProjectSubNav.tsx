@@ -115,8 +115,8 @@ export function ProjectSubNav({ project, activeSection, subtitle, compact = fals
       aria-label="Project workspace navigation"
       className={
         compact
-          ? 'mb-0 rounded-record border border-line-200 bg-drafting-0 px-3 py-2 sm:px-4'
-          : 'mb-6 rounded-record border border-line-200 bg-drafting-0 px-4 py-3.5 sm:px-5'
+          ? 'context-nav'
+          : 'context-nav mb-4'
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -196,7 +196,7 @@ export function ProjectSubNav({ project, activeSection, subtitle, compact = fals
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-control px-3 py-1.5 text-[13px] font-semibold transition-colors lg:min-h-[40px] ${
                   active
-                    ? 'bg-survey-blue-700 text-drafting-0'
+                    ? 'bg-survey-blue-100 text-survey-blue-700 shadow-[inset_0_-3px_var(--color-survey-blue-700)]'
                     : 'text-graphite-700 hover:bg-survey-50 hover:text-graphite-900'
                 }`}
               >

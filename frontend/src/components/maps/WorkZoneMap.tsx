@@ -135,14 +135,14 @@ function addNotAnalysedStipple(
       dot1.setAttribute('cx', '3')
       dot1.setAttribute('cy', '3')
       dot1.setAttribute('r', '1.15')
-      dot1.setAttribute('fill', mapColor('graphite-700', '#52616A'))
+      dot1.setAttribute('fill', mapColor('graphite-700'))
       dot1.setAttribute('fill-opacity', '0.55')
 
       const dot2 = document.createElementNS(ns, 'circle')
       dot2.setAttribute('cx', '8')
       dot2.setAttribute('cy', '8')
       dot2.setAttribute('r', '1.15')
-      dot2.setAttribute('fill', mapColor('graphite-700', '#52616A'))
+      dot2.setAttribute('fill', mapColor('graphite-700'))
       dot2.setAttribute('fill-opacity', '0.55')
 
       pattern.append(bg, dot1, dot2)
@@ -282,7 +282,7 @@ function WorkZoneMapController({
                 weight: hasConflictOverlay || hasBlockedOverlay ? 11 : selectedOutline.weight,
               }
             : {
-                color: '#FFFFFF',
+                color: mapColor('drafting-0'),
                 weight: hasConflictOverlay || hasBlockedOverlay ? 11 : 5,
                 dashArray: feature.properties.status === 'DRAFT' ? '8 5' : undefined,
                 opacity: 1,
@@ -382,7 +382,7 @@ function WorkZoneMapController({
           addNotAnalysedStipple(
             geoLayer,
             patKey,
-            lifecycle.fillColor ?? '#52616A',
+            lifecycle.fillColor ?? mapColor('graphite-700'),
             lifecycle.fillOpacity ?? 0.16,
           )
         }
@@ -571,10 +571,10 @@ function WorkZoneMapController({
       const previewLayer = L.geoJSON(pendingNewGeometry, {
         pmIgnore: true,
         style: {
-          color: mapColor('survey-blue-700', '#245D78'),
+          color: mapColor('survey-blue-700'),
           weight: 3,
           dashArray: '6 4',
-          fillColor: mapColor('survey-blue-700', '#245D78'),
+          fillColor: mapColor('survey-blue-700'),
           fillOpacity: 0.22,
         },
       })
@@ -619,9 +619,9 @@ function WorkZoneMapController({
     map.pm.enableDraw('Polygon', {
       snappable: true,
       finishOn: 'dblclick',
-      pathOptions: { color: mapColor('survey-blue-700', '#245D78'), weight: 3, fillOpacity: 0.22 },
-      templineStyle: { color: mapColor('survey-blue-700', '#245D78'), weight: 3 },
-      hintlineStyle: { color: mapColor('survey-blue-700', '#245D78'), weight: 2, dashArray: '4 4' },
+      pathOptions: { color: mapColor('survey-blue-700'), weight: 3, fillOpacity: 0.22 },
+      templineStyle: { color: mapColor('survey-blue-700'), weight: 3 },
+      hintlineStyle: { color: mapColor('survey-blue-700'), weight: 2, dashArray: '4 4' },
       allowSelfIntersection: false,
     })
 
@@ -661,10 +661,10 @@ function WorkZoneMapController({
     const editableGeoLayer = L.geoJSON(editingZone, {
       pmIgnore: false,
       style: {
-        color: mapColor('survey-blue-700', '#245D78'),
+        color: mapColor('survey-blue-700'),
         weight: 3,
         dashArray: '6 4',
-        fillColor: mapColor('survey-blue-700', '#245D78'),
+        fillColor: mapColor('survey-blue-700'),
         fillOpacity: 0.22,
       },
     })
@@ -891,6 +891,38 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
         )}
 
         <div className="map-canvas-column">
+          {controlsPlacement === 'overlay' && (
+            <MapLeftControls
+              layerVisibility={layerVisibility}
+              onToggleLayer={handleToggleLayer}
+              basemapConfigured={basemapConfigured}
+              basemapFailed={tilesFailed}
+              zoneFilters={zoneFilters}
+              onToggleOperationalFilter={handleToggleOperationalFilter}
+              onToggleConflictFilter={handleToggleConflictFilter}
+              onClearFilters={handleClearFilters}
+              counts={counts}
+              filteredCount={visibleZones.length}
+              conflictOverlayCount={conflictOverlayCount}
+              blockedOverlayCount={blockedOverlayCount}
+              showBlockedOverlayLayer={showBlockedOverlayLayer}
+              controlsPlacement="overlay"
+            />
+          )}
+
+          {filtersActive && visibleZones.length === 0 && props.zones.length > 0 && (
+            <div className="map-empty-filter-notice" role="status">
+              <span>No work zones match the active filters.</span>
+              <button
+                type="button"
+                className="ui-button ui-button--secondary ui-button--compact"
+                onClick={handleClearFilters}
+              >
+                All Zones
+              </button>
+            </div>
+          )}
+
           <div className={`map-canvas-wrap ${props.canvasClassName ?? ''}`}>
             <MapContainer
               center={[MAP_DEFAULT_CENTER[0], MAP_DEFAULT_CENTER[1]]}
@@ -912,47 +944,14 @@ export function WorkZoneMap(props: WorkZoneMapProps) {
                 layerVisibility={layerVisibility}
               />
             </MapContainer>
-
-            {controlsPlacement === 'overlay' && (
-              <MapLeftControls
-                layerVisibility={layerVisibility}
-                onToggleLayer={handleToggleLayer}
-                basemapConfigured={basemapConfigured}
-                basemapFailed={tilesFailed}
-                zoneFilters={zoneFilters}
-                onToggleOperationalFilter={handleToggleOperationalFilter}
-                onToggleConflictFilter={handleToggleConflictFilter}
-                onClearFilters={handleClearFilters}
-                counts={counts}
-                filteredCount={visibleZones.length}
-                conflictOverlayCount={conflictOverlayCount}
-                blockedOverlayCount={blockedOverlayCount}
-                showBlockedOverlayLayer={showBlockedOverlayLayer}
-                controlsPlacement="overlay"
-              />
-            )}
-
-            {filtersActive && visibleZones.length === 0 && props.zones.length > 0 && (
-              <div className="map-empty-filter-notice" role="status">
-                <span>No work zones match the active filters.</span>
-                <button
-                  type="button"
-                  className="ui-button ui-button--secondary ui-button--compact"
-                  onClick={handleClearFilters}
-                >
-                  All Zones
-                </button>
-              </div>
-            )}
-
-            <MapLegendOverlay
-              layerVisibility={layerVisibility}
-              showBlockedOverlay={showBlockedOverlayLayer}
-              basemapVisible={showBasemapTiles}
-              analysisLegend={analysisLegend}
-              isDrawingMode={props.mode === 'draw-new' || props.mode === 'edit-draft'}
-            />
           </div>
+          <MapLegendOverlay
+            layerVisibility={layerVisibility}
+            showBlockedOverlay={showBlockedOverlayLayer}
+            basemapVisible={showBasemapTiles}
+            analysisLegend={analysisLegend}
+            isDrawingMode={props.mode === 'draw-new' || props.mode === 'edit-draft'}
+          />
 
           <div
             className="map-pointer-nav"

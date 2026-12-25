@@ -9,11 +9,13 @@ import { AuthProvider } from '../features/auth/AuthContext'
 import { DraftNavigationGuardProvider } from '../features/coordination/DraftNavigationGuardContext'
 import { LoginPage } from '../features/auth/LoginPage'
 import { ProfilePage } from '../features/auth/ProfilePage'
-import { MyWorkspacePage } from '../features/dashboard/MyWorkspacePage'
 import { NotFoundPage } from '../features/errors/NotFoundPage'
 import { AcceptInvitationPage } from '../features/invitations/AcceptInvitationPage'
 import { ProtectedRoute } from '../routes/ProtectedRoute'
 
+const MyWorkspacePage = lazy(() =>
+  import('../features/dashboard/MyWorkspacePage').then(m => ({ default: m.MyWorkspacePage })),
+)
 const ProjectContractorsPage = lazy(() =>
   import('../features/contractors/ProjectContractorsPage').then((m) => ({
     default: m.ProjectContractorsPage,
@@ -90,7 +92,7 @@ function ProtectedShellLayout() {
               </div>
             }
           >
-            <Outlet />
+            <Outlet key={pathname.startsWith('/projects/') ? pathname.split('/')[2] : undefined} />
           </Suspense>
         </RouteErrorBoundary>
       </AppShell>

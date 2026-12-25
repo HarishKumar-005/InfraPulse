@@ -558,6 +558,13 @@ export function DependencyReadinessPanel({
 
           {depsData && (
             <>
+              <div aria-label="Dependency direction" className="flex flex-wrap items-center gap-2 rounded-control bg-survey-50 p-3 text-sm">
+                <span>{depsData.predecessors.length} prerequisites</span>
+                <span aria-hidden="true">→</span>
+                <strong className="rounded-control bg-drafting-0 px-3 py-2">{selectedWorkPackage.title}</strong>
+                <span aria-hidden="true">→</span>
+                <span>{depsData.successors.length} dependent packages</span>
+              </div>
               {/* Direct Predecessors list */}
               <div>
                 <h3 className="text-[13px] font-semibold text-graphite-900">

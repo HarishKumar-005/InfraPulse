@@ -65,7 +65,7 @@ export function EvidenceLocationSummary({
       return null
     }
     return (
-      <p className="mt-1 text-[11.5px] text-graphite-500">
+      <p className="mt-1 text-xs text-graphite-500">
         Location metadata: Not provided (legacy upload).
       </p>
     )
@@ -91,7 +91,7 @@ export function EvidenceLocationSummary({
                   : 'No location attached'}
             </span>
             {hasCoords && (
-              <details className="text-[11.5px] text-graphite-600">
+              <details className="text-xs text-graphite-600">
                 <summary className="cursor-pointer font-semibold text-graphite-700 hover:text-graphite-900">
                   Technical location details
                 </summary>
@@ -109,12 +109,12 @@ export function EvidenceLocationSummary({
             <Badge
               data-geofence-status={geofence.geofence_status}
               title={geofence.geofence_status}
-              className={`rounded-badge border px-1.5 py-0.5 text-[11.5px] font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
+              className={`rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
             >
               {formatGeofencePlainLabel(geofence.geofence_status)}
             </Badge>
             {geofence.is_stale && (
-              <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-[11px] font-semibold text-fault-rust-700">
+              <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-xs font-semibold text-fault-rust-700">
                 Zone boundary updated — recheck suggested
               </Badge>
             )}
@@ -146,24 +146,24 @@ export function EvidenceLocationSummary({
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge
-                className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadgeClasses(location.location_status)}`}
+                className={`rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${statusBadgeClasses(location.location_status)}`}
               >
                 {evidenceLocationStatusLabel(location.location_status)}
               </Badge>
-              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-[11px] font-semibold text-graphite-700">
+              <Badge className="rounded-badge border border-line-300 bg-survey-50 px-1.5 py-0.5 text-xs font-semibold text-graphite-700">
                 Location metadata saved
               </Badge>
             </div>
           </div>
 
-          <p className="mt-1 text-[11.5px] text-graphite-700">
+          <p className="mt-1 text-xs text-graphite-700">
             {locationProvenanceLabel(location.location_provenance)} ·{' '}
             {captureMethodLabel(location.capture_method)}
           </p>
 
           <dl className="mt-1.5 grid grid-cols-1 gap-x-3 gap-y-1 rounded-control border border-line-200 bg-survey-50 p-2 sm:grid-cols-2">
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">
+              <dt className="text-xs font-semibold text-graphite-500">
                 Coordinates (Self-reported)
               </dt>
               <dd className="tabular-nums-mono text-graphite-900">
@@ -173,7 +173,7 @@ export function EvidenceLocationSummary({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">GPS Accuracy</dt>
+              <dt className="text-xs font-semibold text-graphite-500">GPS Accuracy</dt>
               <dd
                 className={`tabular-nums-mono ${
                   location.location_status === 'POOR_ACCURACY'
@@ -189,7 +189,7 @@ export function EvidenceLocationSummary({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Location Acquired</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Location Acquired</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {location.location_acquired_at
                   ? formatAppDateTime(location.location_acquired_at)
@@ -197,7 +197,7 @@ export function EvidenceLocationSummary({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Photo Captured</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Photo Captured</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {location.capture_method === 'EXISTING_PHOTO'
                   ? 'Not established (existing photo)'
@@ -208,7 +208,7 @@ export function EvidenceLocationSummary({
             </div>
             {location.timestamp_delta_ms !== null && (
               <div className="sm:col-span-2">
-                <dt className="text-[11px] font-semibold text-graphite-500">
+                <dt className="text-xs font-semibold text-graphite-500">
                   Location-to-Capture Delta
                 </dt>
                 <dd className="tabular-nums-mono text-graphite-900">
@@ -220,12 +220,12 @@ export function EvidenceLocationSummary({
             )}
           </dl>
 
-          <p className="mt-1.5 text-[11px] text-advisory-indigo-700">
+          <p className="mt-1.5 text-xs text-advisory-indigo-700">
             Browser location is self-reported metadata stored separately from EXIF-stripped image
             bytes; not cryptographic proof of physical presence.
           </p>
           <TechnicalDetails label="Technical location details" className="mt-1.5">
-            <p className="tabular-nums-mono text-[11px] text-graphite-700">
+            <p className="tabular-nums-mono text-xs text-graphite-700">
               Status: <span>{location.location_status}</span> · Method:{' '}
               <span>{location.capture_method}</span> · Provenance:{' '}
               <span>{location.location_provenance}</span>
@@ -233,7 +233,7 @@ export function EvidenceLocationSummary({
           </TechnicalDetails>
         </div>
       ) : (
-        <p className="mt-1 text-[11.5px] text-graphite-500">
+        <p className="mt-1 text-xs text-graphite-500">
           Location metadata: Not provided (legacy upload).
         </p>
       )}
@@ -246,29 +246,29 @@ export function EvidenceLocationSummary({
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge
-                className={`rounded-badge border px-1.5 py-0.5 text-[11px] font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
+                className={`rounded-badge border px-1.5 py-0.5 text-xs font-semibold ${geofenceBadgeClasses(geofence.geofence_status)}`}
               >
                 {formatGeofencePlainLabel(geofence.geofence_status)}
               </Badge>
               {geofence.is_stale && (
-                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-[11px] font-semibold text-fault-rust-700">
+                <Badge className="rounded-badge border border-fault-rust-700 bg-fault-rust-100 px-1.5 py-0.5 text-xs font-semibold text-fault-rust-700">
                   Outdated check
                 </Badge>
               )}
             </div>
           </div>
 
-          <p className="mt-1 text-[11.5px] text-graphite-900">{geofence.reason}</p>
+          <p className="mt-1 text-xs text-graphite-900">{geofence.reason}</p>
 
           <dl className="mt-1.5 grid grid-cols-1 gap-x-3 gap-y-1 rounded-control border border-line-200 bg-survey-50 p-2 sm:grid-cols-3">
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Assigned Zone</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Assigned Zone</dt>
               <dd className="truncate text-graphite-900">
                 {geofence.work_zone_name ?? geofence.work_zone_id ?? 'Unavailable'}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Boundary Distance</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Boundary Distance</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {geofence.distance_to_boundary_m !== null &&
                 geofence.distance_to_boundary_m !== undefined
@@ -277,7 +277,7 @@ export function EvidenceLocationSummary({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold text-graphite-500">Evaluated At</dt>
+              <dt className="text-xs font-semibold text-graphite-500">Evaluated At</dt>
               <dd className="tabular-nums-mono text-graphite-900">
                 {formatAppDateTime(geofence.evaluated_at)}
               </dd>
@@ -285,7 +285,7 @@ export function EvidenceLocationSummary({
           </dl>
 
           {(geofence.is_stale || geofence.geofence_status === 'CHECK_FAILED') && (
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-fault-rust-700 bg-fault-rust-100 px-2 py-1.5 text-[11.5px] text-fault-rust-700">
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-fault-rust-700 bg-fault-rust-100 px-2 py-1.5 text-xs text-fault-rust-700">
               <span>
                 {geofence.stale_reason ??
                   'Geofence verification previously failed. Retry against the assigned work zone.'}
@@ -308,13 +308,13 @@ export function EvidenceLocationSummary({
             </div>
           )}
 
-          <p className="mt-1.5 text-[11px] text-advisory-indigo-700">
+          <p className="mt-1.5 text-xs text-advisory-indigo-700">
             Advisory spatial check against the assigned work-zone polygon (max reliability
             threshold ±{geofence.max_accuracy_threshold_m} m). Does not decide QA acceptance or
             prove physical presence.
           </p>
           <TechnicalDetails label="Technical geofence details" className="mt-1.5">
-            <p className="tabular-nums-mono text-[11px] text-graphite-700">
+            <p className="tabular-nums-mono text-xs text-graphite-700">
               Code: <span>{geofence.geofence_status}</span>
               {geofence.is_stale ? (
                 <>

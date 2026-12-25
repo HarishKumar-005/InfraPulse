@@ -1,3 +1,5 @@
+import { FieldConnection } from '../coordination/FieldConnection'
+import { ConfirmAction } from '../../components/ui/ConfirmAction'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -5,7 +7,6 @@ import { Icon } from '../../components/ui/Icon'
 import { Alert, Button } from '../../components/ui/Primitives'
 import { SearchField } from '../../components/ui/SearchField'
 import { CardListSkeleton } from '../../components/ui/Skeleton'
-import { useToast } from '../../components/ui/ToastProvider'
 import { ApiError } from '../../services/apiClient'
 import { workPackageApi } from '../../services/workPackageApi'
 import type { WorkPackageStatus } from '../../types/domain'
@@ -22,6 +23,7 @@ import {
   AttentionOwnershipBadge,
   type AttentionSummaryItem,
   AttentionSummaryStrip,
+  QueueFilters,
   DueIndicatorBadge,
   WorkPackageStatusBadge,
   WorkspaceHeader,
@@ -69,7 +71,6 @@ export function FieldEngineerWorkspace({
   isPlatformAdmin?: boolean
 }) {
   const queryClient = useQueryClient()
-  const { pushToast } = useToast()
   const location = useLocation()
   const returnState = useMemo(
     () => ({ returnTo: `${location.pathname}${location.search}`, returnLabel: 'Back to My Tasks' }),
@@ -250,7 +251,6 @@ export function FieldEngineerWorkspace({
           ? 'Work started. Execution is now in progress.'
           : 'Work marked completed. Upload required completion photos to submit for inspection.'
       setActionNotice(msg)
-      pushToast({ tone: 'success', title: 'Task updated', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['work-packages', vars.projectId] })
       void queryClient.invalidateQueries({
         queryKey: ['work-package', vars.projectId, res.work_package_id],
@@ -260,7 +260,6 @@ export function FieldEngineerWorkspace({
       const msg =
         err instanceof ApiError ? err.message : 'Unable to update task state. Please retry.'
       setActionError(msg)
-      pushToast({ tone: 'error', title: 'Action blocked', description: msg })
       void queryClient.invalidateQueries({ queryKey: ['work-packages', vars.projectId] })
     },
     onSettled: () => {
@@ -327,6 +326,7 @@ export function FieldEngineerWorkspace({
 
   return (
     <section aria-label="My Tasks workspace" className="atlas-page flex flex-col gap-6">
+      <FieldConnection />
       <WorkspaceHeader
         workspaceState={workspaceState}
         onSelectProjectContext={onSelectProjectContext}
@@ -400,10 +400,6 @@ export function FieldEngineerWorkspace({
         </Alert>
       )}
 
-      {!isLoading && !firstErrorQuery && (
-        <AttentionSummaryStrip heading="Needs your attention" items={attentionItems} />
-      )}
-
       <section aria-labelledby="fe-tasks-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -426,42 +422,24 @@ export function FieldEngineerWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Task status filters">
-          {(
-            [
+        <QueueFilters<TaskFilter> label="Task status filters" filter={filter} onSelect={setFilter}
+          items={[
               { id: 'ALL', label: `All (${tasks.length})` },
               { id: 'NEEDS_ACTION', label: `Needs action (${counts.needsAction})` },
-              ...(counts.today > 0
+              ...(counts.today > 0 || filter === 'TODAY'
                 ? [{ id: 'TODAY' as const, label: `Scheduled today (${counts.today})` }]
                 : []),
-              ...(counts.overdue > 0
+              ...(counts.overdue > 0 || filter === 'OVERDUE'
                 ? [{ id: 'OVERDUE' as const, label: `Past planned end (${counts.overdue})` }]
                 : []),
+              { id: 'EVIDENCE_PENDING', label: 'Evidence needed (' + counts.evidenceNeeded + ')' },
+              { id: 'REWORK_REQUIRED', label: 'Corrections (' + counts.rework + ')' },
               { id: 'IN_PROGRESS', label: `In progress (${counts.inProgress})` },
               { id: 'READY', label: `Ready to start (${counts.ready})` },
-              ...(counts.blocked > 0
+              ...(counts.blocked > 0 || filter === 'BLOCKED'
                 ? [{ id: 'BLOCKED' as const, label: `Blocked (${counts.blocked})` }]
                 : []),
-            ] as const
-          ).map((item) => {
-            const active = filter === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(item.id)}
-                className={`min-h-11 rounded-control border px-3.5 text-[13px] font-semibold transition-colors ${
-                  active
-                    ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
-                    : 'border-line-300 bg-drafting-0 text-graphite-800 hover:bg-survey-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
+            ]} />
 
         {!isLoading && !firstErrorQuery && filteredTasks.length === 0 && (
           <div className="rounded-record border border-line-300 bg-drafting-0 p-6 text-center">
@@ -636,11 +614,11 @@ export function FieldEngineerWorkspace({
                     {wp.status === 'IN_PROGRESS' &&
                       (canMutateProject ? (
                         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                          <Button
+                          <ConfirmAction record={wp.title}
                             type="button"
                             variant="primary"
                             disabled={isBusy}
-                            onClick={() =>
+                            onConfirm={() =>
                               transitionMutation.mutate({
                                 projectId: project.id,
                                 workPackageId: wp.id,
@@ -650,7 +628,7 @@ export function FieldEngineerWorkspace({
                             className="min-h-12 w-full sm:min-h-11 sm:w-auto"
                           >
                             {isBusy ? 'Submitting...' : 'Mark Work Completed'}
-                          </Button>
+                          </ConfirmAction>
                           <Link
                             to={`/projects/${project.id}/work-packages/${wp.id}?tab=overview`}
                             state={returnState}
@@ -720,6 +698,10 @@ export function FieldEngineerWorkspace({
           </ul>
         )}
       </section>
+
+      {!isLoading && !firstErrorQuery && (
+        <AttentionSummaryStrip heading="Needs your attention" items={attentionItems} />
+      )}
 
       <WorkZonePreviewDialog target={zonePreview} onClose={() => setZonePreview(null)} />
     </section>

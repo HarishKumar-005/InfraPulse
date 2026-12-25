@@ -1,3 +1,4 @@
+import { BookingStrip } from './BookingStrip'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Alert, Badge, Button, Dialog, Input } from '../../components/ui/Primitives'
@@ -11,7 +12,7 @@ import type {
 } from '../../types/workPackage'
 import { appDateTimeInputToUtcIso, utcIsoToAppDateTimeInput } from '../../utils/dateTime'
 import { ConflictResultCard } from './ConflictResultCard'
-import { formatAppDateTime, workPackageStatusVisual } from './statusHelpers'
+import { workPackageStatusVisual } from './statusHelpers'
 import type { AvailabilityPreviewContext } from './WorkRequestFormPanel'
 
 export interface ReserveExistingSlotDialogProps {
@@ -79,8 +80,7 @@ function ReserveExistingSlotFormBody({
     () =>
       zoneReservations
         .filter((r) => r.status === 'CONFIRMED' && (r.zone_id ?? r.work_zone_id) === resolvedZoneId)
-        .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime())
-        .slice(0, 5),
+        .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime()),
     [resolvedZoneId, zoneReservations],
   )
 
@@ -246,19 +246,19 @@ function ReserveExistingSlotFormBody({
 
       <dl className="grid grid-cols-1 gap-2 rounded-control border border-line-200 bg-survey-50 p-3 text-[12.5px] sm:grid-cols-2">
         <div>
-          <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
             Work Package
           </dt>
           <dd className="mt-0.5 font-semibold text-graphite-900">{workPackage.title}</dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
             Contractor
           </dt>
           <dd className="mt-0.5 font-medium text-graphite-900">{workPackage.contractor_name}</dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
             Assigned Zone
           </dt>
           <dd className="mt-0.5 font-medium text-graphite-900">
@@ -268,28 +268,14 @@ function ReserveExistingSlotFormBody({
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
             Activity
           </dt>
           <dd className="mt-0.5 font-medium text-graphite-900">{workPackage.activity_name}</dd>
         </div>
       </dl>
 
-      {existingZoneBookings.length > 0 && (
-        <div className="rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px]">
-          <p className="font-semibold text-graphite-900">Existing confirmed zone bookings (IST)</p>
-          <ul className="mt-1 space-y-0.5 tabular-nums-mono text-[11.5px] text-graphite-700">
-            {existingZoneBookings.map((booking) => (
-              <li key={booking.id}>
-                {formatAppDateTime(booking.start_at)} → {formatAppDateTime(booking.end_at)} ·{' '}
-                <span className="font-sans font-medium text-graphite-900">
-                  {booking.activity_name}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <BookingStrip bookings={existingZoneBookings} label="Existing confirmed zone bookings (IST)" />
 
       {(apiError || genericError) && (
         <Alert

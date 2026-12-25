@@ -292,3 +292,43 @@ Executed once against existing authorized stored evidence inside `infrapulse-bac
 - **Disposable migration round-trip:** `upgrade head` and `check` passed on `infrapulse`; full `upgrade → downgrade → upgrade` round-trip was **NOT RUN** on `infrapulse_migration_test` in this turn (keep dev DB forward-only per `AGENTS.md`).
 - **Full non-AI frontend/backend suites:** Final targeted AI/inspection/audit/dashboard suites passed (`73` backend tests across 10 files; `27` frontend tests across 3 files, including `13` in `AIScreeningPanel.test.tsx`). The entire unrelated backend/frontend regression suite was not re-run during AI-03 closure.
 - **Authenticated browser walkthrough:** **NOT RUN** during closure because navigating to `/projects/d85161ca-1cb1-4c88-a729-3d62dfe021a2/work-packages/690d31fb-852c-48ef-84a9-913900dc12dd` redirected to `http://localhost:5173/login` and no credentials were supplied in context (never guessed or bypassed). Rendering of the exact persisted finding `bf5b7aff-af6b-466d-b2c4-d65f3a75af07` was verified via Vitest regression test instead.
+
+---
+
+## 12. Inspector-Focused AI UX Simplification, Prompt v3 & Location Separation
+
+### 12.1 Changes Implemented
+- **Prompt v3 accuracy & brevity (`backend/app/ai/providers/gemini_explanation.py`):**
+  - Bumped `GEMINI_EXPLANATION_PROMPT_VERSION` from `gemini-explanation-prompt-v2` to **`gemini-explanation-prompt-v3`**.
+  - Added explicit anti-overinterpretation rules: never describe damaged/cracked asphalt as `"unpaved"`; never infer sub-base condition, structural integrity, compaction pass/fail, thickness, or strength from surface photos; never treat out-of-frame safety features as absent (distinguish `"not visible in frame"`, `"appears missing"`, and `"confirmed absent"`).
+  - Added concise length targets: `visual_observation` (1 sentence, 15–25 words), `reason_flagged` (under 20 words), `suggested_inspection_focus` (under 20 words), `uncertainty_or_limitation` (under 20 words), preserving safety qualifications and uncertainty.
+  - Retained classifier/explanation non-attribution rules (`NEVER write 'The classifier returned X because ...'`) and `SUPPORTS_CLASSIFICATION` non-verification semantics.
+- **Compact `AI Visual Screening` panel (`frontend/src/features/coordination/AIScreeningPanel.tsx`):**
+  - Header updated to **`AI VISUAL SCREENING`** with a single panel-level advisory disclaimer (*"AI findings are advisory. Verify the original evidence before making an inspection decision."*) — removing repetitive per-criterion boilerplate.
+  - Summary badge now includes total checked count (e.g., `1 potential issue · 2 criteria checked`, `No visible issues detected · 1 criterion checked`).
+  - Standardized inspector-facing outcome labels:
+    - `VISIBLY_SATISFIED` → `No visible issue detected`
+    - `VISIBLE_ISSUE` → `Potential issue detected`
+    - `INCONCLUSIVE` → `Unable to determine`
+    - `INSUFFICIENT_EVIDENCE` → `Insufficient visual evidence`
+  - **Default card view:** Criterion title, status badge, 1 concise observation (or clean `No visible issue detected.` for satisfied / `SKIPPED_SATISFIED` items with zero misleading failure messages), optional `Suggested check:` line, and crisp inline `Disagreement:` alert for `CONTRADICTS_CLASSIFICATION`.
+  - **Progressive disclosure (`Details` per card + `Technical details` per panel):** Preserves `Why this may matter`, `Additional interpretation`, `Consistency assessment`, `Uncertainty / limitation`, `Criterion guide`, photo/ref provenance, explanation model attribution, raw criterion IDs, uncalibrated provider scores, routing attempts, run history, and `Re-screen photo`.
+- **Dedicated `LOCATION & GEOFENCE VERIFICATION` section (`frontend/src/features/coordination/HumanInspectionPanel.tsx`):**
+  - Placed explicitly between `AI VISUAL SCREENING` and `HUMAN INSPECTION DECISION` with badge **`Separate from AI`**.
+  - Maps real backend `location` / `geofence` fields truthfully to `Location not provided`, `Verification pending`, `Within assigned zone`, `Outside assigned zone`, `Location accuracy insufficient`, `Near zone boundary`, or `Unable to verify location` — never combining AI visual results with location verification or inventing GPS values.
+  - Preserves upload-time self-reported metadata disclaimer (EXIF-stripped image bytes stored separately from device location).
+- **Manual verification preserved (`ADDITIONAL VERIFICATION REQUIRED`):**
+  - Clear heading (`Not checked by photo AI`), required supporting document/record description, and **`Not checked`** status badge so AI never satisfies non-visual engineering checks.
+- **Chain B default model order update:** Default `GEMINI_EXPLANATION_MODEL_CHAIN` changed to `gemini-3.8-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite` in `config.py`, `docker-compose.yml`, and `.env.example` (note: local `.env` overrides defaults when explicitly set).
+
+### 12.2 Verification Results (Actual Run)
+| Check | Status | Output |
+|---|---|---|
+| Backend AI/inspection pytest (10 suites incl. `prompt v3` rules) | **PASS** | `73 passed, 1 warning in 36.34s` |
+| Backend `ruff check backend` | **PASS** | `All checks passed!` |
+| Backend `mypy backend/app` | **PASS** | `Success: no issues found in 150 source files` |
+| Frontend `typecheck` & `lint` | **PASS** | Exit code `0` |
+| Frontend Vitest (`AIScreeningPanel`, `EvidenceLocationPersistence`, `P2PolishAndConsistency`, `DashboardWayfinding`) | **PASS** | `34/34` total (`15` in `AIScreeningPanel`, `5` in `EvidenceLocationPersistence`, `7` in `P2PolishAndConsistency`, `7` in `DashboardWayfinding`) |
+| Frontend `build` | **PASS** | `built in 793ms` |
+| Docker rebuild (`backend` + `frontend`) | **PASS** | `infrapulse-backend` healthy, `infrapulse-frontend` started |
+| Authenticated live browser screenshots (5 views) | **NOT RUN (auth-gated)** | Earlier browser check on `/projects/.../work-packages/690d31fb-852c-48ef-84a9-913900dc12dd` redirected to `/login`; no credentials provided in context (never guessed/bypassed). Covered by automated Vitest regression tests (`AIScreeningPanel.test.tsx`, `EvidenceLocationPersistence.test.tsx`). |

@@ -1,3 +1,4 @@
+import { AcceptanceMeter } from '../../components/ui/AcceptanceMeter'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -467,7 +468,7 @@ export function ProjectDetailPage() {
             className="rounded-record border border-line-200 bg-drafting-0 p-4 transition-colors hover:border-survey-blue-700"
           >
             <p className="text-[12px] font-semibold text-graphite-600">Accepted work packages</p>
-            <p className="mt-1 text-[24px] font-semibold tabular-nums text-approval-pine-700">
+            <p className="mt-1 text-[24px] font-semibold tabular-nums text-survey-blue-700">
               {acceptedPackageCount}
               {activeDenominatorCount > 0 && (
                 <span className="ml-1.5 text-[14px] font-medium text-graphite-600">
@@ -475,23 +476,7 @@ export function ProjectDetailPage() {
                 </span>
               )}
             </p>
-            <div
-              role="progressbar"
-              aria-label="Project work acceptance progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={completionPct}
-              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-paper-100"
-            >
-              <div
-                className={`h-full transition-all ${
-                  activeDenominatorCount > 0 && completionPct === 100
-                    ? 'bg-approval-pine-700'
-                    : 'bg-survey-blue-700'
-                }`}
-                style={{ width: `${completionPct}%` }}
-              />
-            </div>
+            <AcceptanceMeter percent={completionPct} total={activeDenominatorCount} />
             <p className="mt-1.5 text-[12px] text-graphite-600">
               {workPackages.length === 0
                 ? 'No work packages yet'
@@ -711,20 +696,20 @@ export function ProjectDetailPage() {
           <TechnicalDetails label="Technical project details" className="mt-4">
             <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
-                <dt className="text-[11px] font-semibold text-graphite-600">Project ID</dt>
+                <dt className="text-xs font-semibold text-graphite-600">Project ID</dt>
                 <dd className="break-all tabular-nums-mono text-[12px] text-graphite-800">
                   {project.id}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold text-graphite-600">Created</dt>
+                <dt className="text-xs font-semibold text-graphite-600">Created</dt>
                 <dd className="tabular-nums-mono text-[12px] text-graphite-800">
                   {formatAppDateTime(project.created_at)}
                 </dd>
               </div>
               {project.my_contractor_id && (
                 <div className="sm:col-span-2">
-                  <dt className="text-[11px] font-semibold text-graphite-600">
+                  <dt className="text-xs font-semibold text-graphite-600">
                     Assigned contractor ID
                   </dt>
                   <dd className="break-all tabular-nums-mono text-[12px] text-graphite-800">
@@ -836,13 +821,13 @@ export function ProjectDetailPage() {
                         >
                           {wp.title}
                         </Link>
-                        <span className="text-[11.5px] font-medium text-graphite-700">
+                        <span className="text-xs font-medium text-graphite-700">
                           {workPackageStatusVisual(wp.status).label}
                         </span>
                       </li>
                     ))}
                     {blockingWorkPackages.length > 5 && (
-                      <li className="text-[11.5px] text-graphite-700">
+                      <li className="text-xs text-graphite-700">
                         + {blockingWorkPackages.length - 5} more open work package
                         {blockingWorkPackages.length - 5 === 1 ? '' : 's'}
                       </li>

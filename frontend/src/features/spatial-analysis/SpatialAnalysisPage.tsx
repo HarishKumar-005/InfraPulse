@@ -685,7 +685,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
             <div className="min-w-[180px]">
               <label
                 htmlFor="sa-project-select"
-                className="block text-[11px] font-semibold uppercase tracking-wide text-graphite-700"
+                className="block text-xs font-semibold uppercase tracking-wide text-graphite-700"
               >
                 Project
               </label>
@@ -707,7 +707,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
           <div className="min-w-[180px]">
             <label
               htmlFor="sa-zone-select"
-              className="block text-[11px] font-semibold uppercase tracking-wide text-graphite-700"
+              className="block text-xs font-semibold uppercase tracking-wide text-graphite-700"
             >
               Selected Work Zone
             </label>
@@ -787,7 +787,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
           }`}
         >
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+            <p className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
               Analysis Tools
             </p>
             <div
@@ -959,7 +959,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
                     </Select>
                   </div>
                 </div>
-                <p id="sa-prox-help" className="text-[11.5px] text-graphite-700">
+                <p id="sa-prox-help" className="text-xs text-graphite-700">
                   Range: 1 m to 10,000 m (10 km). Default 100 m.
                 </p>
 
@@ -1155,7 +1155,7 @@ function SpatialAnalysisWorkspace({ projectId }: { projectId: string }) {
                     </Select>
                   </div>
                 </div>
-                <p id="sa-buf-help" className="text-[11.5px] text-graphite-700">
+                <p id="sa-buf-help" className="text-xs text-graphite-700">
                   Temporary preview buffer (1 m to 10 km). Not saved to the project.
                 </p>
 

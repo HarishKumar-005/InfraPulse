@@ -131,7 +131,7 @@ export function ProjectZoneModeControl({
     <div className={compact ? 'flex flex-col gap-2' : 'space-y-2.5'}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge
-          className={`border tabular-nums-mono text-[11px] font-semibold ${
+          className={`border tabular-nums-mono text-xs font-semibold ${
             currentMode === 'STATIC'
               ? 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700'
               : 'border-graphite-500 bg-survey-50 text-graphite-800'
@@ -225,7 +225,7 @@ export function ProjectZoneModeControl({
                       className="flex flex-wrap items-center justify-between gap-2 rounded border border-line-200 bg-drafting-0 px-2 py-1"
                     >
                       <span className="font-medium text-graphite-900">{item.title}</span>
-                      <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                      <span className="tabular-nums-mono text-xs text-graphite-700">
                         {item.assigned_zone_mode} · {item.zone_name} · {item.status}
                       </span>
                     </li>

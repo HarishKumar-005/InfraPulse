@@ -1,3 +1,4 @@
+import { ConfirmAction } from '../../components/ui/ConfirmAction'
 import { Alert, Badge, Button, Dialog, Select, Table, Textarea } from '../../components/ui/Primitives'
 import { SearchField } from '../../components/ui/SearchField'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -708,7 +709,7 @@ export function WorkPackagesAndReservationsPanel({
                               {wp.zone_code ? `[${wp.zone_code}] ${wp.work_zone_name}` : wp.work_zone_name}
                             </div>
                             {wp.assigned_zone_mode === 'STATIC' && (
-                              <span className="mt-0.5 inline-block text-[11px] font-medium text-graphite-500">
+                              <span className="mt-0.5 inline-block text-xs font-medium text-graphite-500">
                                 {formatZoneModeLabel(wp.assigned_zone_mode)} zone
                               </span>
                             )}
@@ -737,12 +738,12 @@ export function WorkPackagesAndReservationsPanel({
                                 {statusBadge.label}
                               </Badge>
                               {matchingRes && (
-                                <span className="text-[11.5px] font-medium text-survey-blue-700">
+                                <span className="text-xs font-medium text-survey-blue-700">
                                   Slot reserved
                                 </span>
                               )}
                               {readinessForRow && readinessForRow.blocking_predecessors.length > 0 && (
-                                <span className="text-[11.5px] font-medium text-hazard-crimson-700">
+                                <span className="text-xs font-medium text-hazard-crimson-700">
                                   Waiting for{' '}
                                   {readinessForRow.blocking_predecessors
                                     .map((item) => item.title)
@@ -781,11 +782,11 @@ export function WorkPackagesAndReservationsPanel({
                                   )
                                 }
                                 return (
-                                  <Button
+                                  <ConfirmAction record={wp.title}
                                     type="button"
                                     size="compact"
                                     disabled={executionMutation.isPending}
-                                    onClick={() =>
+                                    onConfirm={() =>
                                       executionMutation.mutate({
                                         workPackageId: wp.id,
                                         action: 'submit-for-evidence',
@@ -794,7 +795,7 @@ export function WorkPackagesAndReservationsPanel({
                                     variant="outline"
                                   >
                                     {isThisPending ? 'Submitting...' : 'Mark Work Completed'}
-                                  </Button>
+                                  </ConfirmAction>
                                 )
                               })()}
                               {(() => {
@@ -815,7 +816,7 @@ export function WorkPackagesAndReservationsPanel({
                                 }
                                 if (assignState === 'locked') {
                                   return (
-                                    <span className="inline-flex items-center px-1.5 py-1 text-[11.5px] font-medium text-graphite-500">
+                                    <span className="inline-flex items-center px-1.5 py-1 text-xs font-medium text-graphite-500">
                                       Assignment locked
                                     </span>
                                   )
@@ -1110,7 +1111,7 @@ export function WorkPackagesAndReservationsPanel({
                               >
                                 {badge.label}
                               </Badge>
-                              <span className="text-[11.5px] text-graphite-500">
+                              <span className="text-xs text-graphite-500">
                                 {res.status === 'CONFIRMED'
                                   ? 'Exclusive zone window'
                                   : 'Slot released'}

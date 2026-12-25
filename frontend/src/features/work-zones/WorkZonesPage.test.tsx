@@ -194,6 +194,21 @@ describe('InfraPulse Phase 1 / Week 1 / Day 7 Work Zones Map UI', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/saved draft work zone/i)
   })
 
+  it('does not save an earlier polygon when the keyboard editor contains invalid geometry', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(projectApi, 'get').mockResolvedValue(PA_PROJECT)
+    vi.spyOn(workZoneApi, 'list').mockResolvedValue({ type: 'FeatureCollection', features: [DRAFT_ZONE] })
+    const update = vi.spyOn(workZoneApi, 'update').mockResolvedValue(DRAFT_ZONE)
+    await signInAtWorkZones(user)
+    await user.click(await screen.findByRole('button', { name: /edit draft boundary/i }))
+    await user.click(screen.getByText('GeoJSON geometry editor'))
+    const input = screen.getByLabelText('Edit GeoJSON geometry')
+    await user.clear(input)
+    await user.click(screen.getByRole('button', { name: /Save geometry/i }))
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('edits DRAFT boundary, confirms unsaved discard on cancel, prevents editing ACTIVE geometry, and activates via confirmation modal', async () => {
     const user = userEvent.setup()
     vi.spyOn(projectApi, 'get').mockResolvedValue(PA_PROJECT)

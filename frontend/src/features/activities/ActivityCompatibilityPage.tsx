@@ -1,3 +1,4 @@
+import { projectAuditKey } from '../../services/queryKeys'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -277,7 +278,7 @@ export function ActivityCompatibilityPage() {
       queryClient.invalidateQueries({
         queryKey: ['activity-compatibility-impact', projectId],
       }),
-      queryClient.invalidateQueries({ queryKey: ['audit-events', projectId] }),
+      queryClient.invalidateQueries({ queryKey: projectAuditKey(projectId) }),
     ])
   }
 
@@ -544,7 +545,7 @@ export function ActivityCompatibilityPage() {
       <Card className="atlas-panel border border-line-300 bg-drafting-0 p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+            <p className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
               Summary counts
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -628,6 +629,33 @@ export function ActivityCompatibilityPage() {
             </p>
           </div>
 
+          {activeActivities.length > 0 && (
+            <details className="my-3 rounded-control border border-line-300 p-3">
+              <summary className="cursor-pointer font-semibold text-survey-blue-700">Compare all active activities</summary>
+              <div className="mt-3 overflow-auto" role="region" aria-label="Activity comparison" tabIndex={0}>
+                <table className="w-full text-left text-sm">
+                  <caption className="mb-2 text-left">All active pairs, independent of list filters. Each pair has one shared rule.</caption>
+                  <thead><tr><th scope="col">Activity</th>
+                    {activeActivities.map(a => <th scope="col" className="p-2" key={a.id}>{a.name}</th>)}
+                  </tr></thead>
+                  <tbody>{activeActivities.map(a => (
+                    <tr key={a.id} className="border-t border-line-200">
+                      <th scope="row" className="p-2">{a.name}</th>
+                      {activeActivities.map(b => {
+                        const rule = configuredByKey.get(canonicalPairKey(a.id, b.id))
+                        const label = !rule ? 'Not configured' : rule.rule === 'COMPATIBLE' ? 'Compatible' : 'Incompatible'
+                        return <td key={b.id} className="p-1">
+                          {canMutate ? <button type="button" className="min-h-11 rounded-control bg-survey-50 px-2 font-medium text-survey-blue-700 hover:underline"
+                            aria-label={a.name + ' and ' + b.name + ' — ' + label}
+                            onClick={() => rule ? openEditModal(rule) : openCreateModal(a.id,b.id)}>{label}</button> : label}
+                        </td>
+                      })}
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </details>
+          )}
           {filteredPairs.length === 0 ? (
             <p className="mt-3 text-[13px] text-graphite-500">
               No activity pairs match the selected filter.
@@ -696,7 +724,7 @@ export function ActivityCompatibilityPage() {
                         <td data-label="Source & Rationale" className="px-3 py-2.5 text-[12px] text-graphite-700">
                           {rule === null ? (
                             <div>
-                              <Badge className="inline-block whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+                              <Badge className="inline-block whitespace-nowrap rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-xs font-semibold text-graphite-700">
                                 Default
                               </Badge>
                               <p className="mt-1">
@@ -706,7 +734,7 @@ export function ActivityCompatibilityPage() {
                           ) : (
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <Badge className="inline-block whitespace-nowrap rounded-badge border border-survey-blue-700 bg-drafting-0 px-2 py-0.5 text-[11px] font-semibold text-survey-blue-700">
+                                <Badge className="inline-block whitespace-nowrap rounded-badge border border-survey-blue-700 bg-drafting-0 px-2 py-0.5 text-xs font-semibold text-survey-blue-700">
                                   Project rule
                                 </Badge>
                                 <span className="text-graphite-500">

@@ -1,3 +1,4 @@
+import { projectAuditKey } from '../../services/queryKeys'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -26,7 +27,7 @@ const UUID_PATTERN =
 const DEFAULT_PAGE_SIZE = 25
 
 function actionBadgeClasses(action: string): string {
-  if (action.includes('ACCEPTED')) {
+  if (action === 'HUMAN_INSPECTION_ACCEPTED') {
     return 'border-approval-pine-700 bg-approval-pine-100 text-approval-pine-700'
   }
   if (
@@ -90,8 +91,7 @@ export function AuditTrailPage() {
 
   const auditQuery = useQuery({
     queryKey: [
-      'project-audit-events',
-      projectId,
+      ...projectAuditKey(projectId),
       workPackageFilter,
       actionFilter,
       actorFilter,
@@ -267,6 +267,7 @@ export function AuditTrailPage() {
           <h1 id="audit-trail-heading" className="text-graphite-900">
             Audit Log
           </h1>
+          <p className="mt-1 text-xs font-semibold tracking-wide text-survey-blue-700">AUDIT HISTORY — APPEND ONLY</p>
           <p className="mt-1 text-[13px] text-graphite-700">
             Append-only history of scheduling, evidence, and inspection actions for{' '}
             {project.name}.
@@ -283,7 +284,7 @@ export function AuditTrailPage() {
         className="grid grid-cols-1 gap-3.5 border border-line-300 bg-drafting-0 p-5 sm:grid-cols-2 xl:grid-cols-3"
       >
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-wp" className="text-[11.5px] font-bold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-wp" className="text-xs font-bold uppercase tracking-wide text-graphite-700">
             Work Package
           </label>
           <Select
@@ -298,14 +299,14 @@ export function AuditTrailPage() {
             <option value="">All work packages</option>
             {(workPackagesQuery.data?.items ?? []).map((wp) => (
               <option key={wp.id} value={wp.id}>
-                {wp.title} ({wp.status})
+                {wp.title} ({wp.status.toLowerCase().replaceAll('_', ' ')})
               </option>
             ))}
           </Select>
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-action" className="text-[11.5px] font-bold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-action" className="text-xs font-bold uppercase tracking-wide text-graphite-700">
             Action
           </label>
           <Select
@@ -327,7 +328,7 @@ export function AuditTrailPage() {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-actor" className="text-[11.5px] font-bold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-actor" className="text-xs font-bold uppercase tracking-wide text-graphite-700">
             Actor
           </label>
           <Select
@@ -349,7 +350,7 @@ export function AuditTrailPage() {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-submission" className="text-[11.5px] font-bold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-submission" className="text-xs font-bold uppercase tracking-wide text-graphite-700">
             Submission ID
           </label>
           <Input
@@ -366,7 +367,7 @@ export function AuditTrailPage() {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-start" className="text-[11.5px] font-bold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-start" className="text-xs font-bold uppercase tracking-wide text-graphite-700">
             Start Date (IST)
           </label>
           <Input
@@ -382,7 +383,7 @@ export function AuditTrailPage() {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="audit-filter-end" className="text-[11.5px] font-bold uppercase tracking-wide text-graphite-700">
+          <label htmlFor="audit-filter-end" className="text-xs font-bold uppercase tracking-wide text-graphite-700">
             End Date (IST)
           </label>
           <div className="flex gap-2">
@@ -536,52 +537,52 @@ export function AuditTrailPage() {
                     <TechnicalDetails label="Technical audit details" className="mt-3">
                       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
                         <div>
-                          <dt className="text-[11px] font-semibold text-graphite-600">Action code</dt>
-                          <dd className="tabular-nums-mono text-[11.5px] text-graphite-900">
+                          <dt className="text-xs font-semibold text-graphite-600">Action code</dt>
+                          <dd className="tabular-nums-mono text-xs text-graphite-900">
                             {ev.action}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[11px] font-semibold text-graphite-600">Target entity</dt>
-                          <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-900">
+                          <dt className="text-xs font-semibold text-graphite-600">Target entity</dt>
+                          <dd className="break-all tabular-nums-mono text-xs text-graphite-900">
                             {ev.entity_type}
                             {ev.entity_id ? ` · ${ev.entity_id}` : ''}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[11px] font-semibold text-graphite-600">Request ID</dt>
-                          <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                          <dt className="text-xs font-semibold text-graphite-600">Request ID</dt>
+                          <dd className="break-all tabular-nums-mono text-xs text-graphite-700">
                             {ev.request_id ?? 'Unavailable'}
                           </dd>
                         </div>
                         {ev.actor_user_id && (
                           <div>
-                            <dt className="text-[11px] font-semibold text-graphite-600">Actor ID</dt>
-                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                            <dt className="text-xs font-semibold text-graphite-600">Actor ID</dt>
+                            <dd className="break-all tabular-nums-mono text-xs text-graphite-700">
                               {ev.actor_user_id}
                             </dd>
                           </div>
                         )}
                         {ev.work_package_id && (
                           <div>
-                            <dt className="text-[11px] font-semibold text-graphite-600">Work Package ID</dt>
-                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                            <dt className="text-xs font-semibold text-graphite-600">Work Package ID</dt>
+                            <dd className="break-all tabular-nums-mono text-xs text-graphite-700">
                               {ev.work_package_id}
                             </dd>
                           </div>
                         )}
                         {ev.submission_id && (
                           <div>
-                            <dt className="text-[11px] font-semibold text-graphite-600">Submission ID</dt>
-                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                            <dt className="text-xs font-semibold text-graphite-600">Submission ID</dt>
+                            <dd className="break-all tabular-nums-mono text-xs text-graphite-700">
                               {ev.submission_id}
                             </dd>
                           </div>
                         )}
                         {ev.human_decision_id && (
                           <div>
-                            <dt className="text-[11px] font-semibold text-graphite-600">Decision ID</dt>
-                            <dd className="break-all tabular-nums-mono text-[11.5px] text-graphite-700">
+                            <dt className="text-xs font-semibold text-graphite-600">Decision ID</dt>
+                            <dd className="break-all tabular-nums-mono text-xs text-graphite-700">
                               {ev.human_decision_id}
                             </dd>
                           </div>
@@ -590,10 +591,10 @@ export function AuditTrailPage() {
 
                       {Object.keys(ev.details).length > 0 && (
                         <div className="mt-3">
-                          <p className="text-[11px] font-semibold text-graphite-600">
+                          <p className="text-xs font-semibold text-graphite-600">
                             Event metadata payload
                           </p>
-                          <pre className="mt-1 overflow-x-auto rounded-control border border-line-200 bg-drafting-0 p-2.5 tabular-nums-mono text-[11.5px] text-graphite-900">
+                          <pre className="mt-1 overflow-x-auto rounded-control border border-line-200 bg-drafting-0 p-2.5 tabular-nums-mono text-xs text-graphite-900">
                             {JSON.stringify(ev.details, null, 2)}
                           </pre>
                         </div>

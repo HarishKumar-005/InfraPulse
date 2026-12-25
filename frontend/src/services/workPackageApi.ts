@@ -209,6 +209,7 @@ export const workPackageApi = {
     requirementId: string,
     file: File,
     locationMetadata?: PhotoLocationMetadata | null,
+    onUploadProgress?: (fraction: number | null) => void,
   ): Promise<EvidenceUploadResponse> {
     const formData = new FormData()
     formData.append('requirement_id', requirementId)
@@ -221,6 +222,7 @@ export const workPackageApi = {
       {
         method: 'POST',
         body: formData,
+        onUploadProgress,
       },
     )
   },

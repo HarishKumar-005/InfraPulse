@@ -12,25 +12,25 @@ export function zoneStyle(status: WorkZoneStatus, selected = false): PathOptions
     { color: string; dashArray: string | undefined; fillOpacity: number; selectedFillOpacity: number }
   > = {
     DRAFT: {
-      color: mapColor('graphite-700', '#52616A'),
+      color: mapColor('graphite-700'),
       dashArray: '8 5',
       fillOpacity: 0.16,
       selectedFillOpacity: 0.28,
     },
     ACTIVE: {
-      color: mapColor('survey-blue-700', '#245D78'),
+      color: mapColor('survey-blue-700'),
       dashArray: undefined,
       fillOpacity: 0.22,
       selectedFillOpacity: 0.36,
     },
     SUSPENDED: {
-      color: mapColor('fault-rust-700', '#994619'),
+      color: mapColor('fault-rust-700'),
       dashArray: '6 3 1 3',
       fillOpacity: 0.18,
       selectedFillOpacity: 0.32,
     },
     ARCHIVED: {
-      color: mapColor('graphite-500', '#5D6C74'),
+      color: mapColor('graphite-500'),
       dashArray: '2 4',
       fillOpacity: 0.14,
       selectedFillOpacity: 0.26,
@@ -49,7 +49,7 @@ export function zoneStyle(status: WorkZoneStatus, selected = false): PathOptions
 
 export function selectionOutlineStyle(status?: WorkZoneStatus): PathOptions {
   return {
-    color: mapColor('navigation', '#172F3D'),
+    color: mapColor('navigation'),
     weight: 8,
     dashArray: status === 'DRAFT' ? '8 5' : undefined,
     opacity: 0.9,
@@ -61,8 +61,8 @@ export function selectionOutlineStyle(status?: WorkZoneStatus): PathOptions {
 export function warningStyle(conflict: boolean): PathOptions {
   return {
     color: conflict
-      ? mapColor('hazard-crimson-700', '#A12E40')
-      : mapColor('graphite-700', '#52616A'),
+      ? mapColor('hazard-crimson-700')
+      : mapColor('graphite-700'),
     weight: 8,
     dashArray: conflict ? '2 4' : '6 3 1 3',
     opacity: 1,
@@ -117,11 +117,11 @@ export function zoneDescription(
 
 export function comparisonZoneStyle(highlighted = false): PathOptions {
   return {
-    color: '#0F766E',
+    color: mapColor('map-comparison'),
     dashArray: highlighted ? undefined : '6 4',
     weight: highlighted ? 4 : 2.5,
     opacity: 1,
-    fillColor: '#0F766E',
+    fillColor: mapColor('map-comparison'),
     fillOpacity: highlighted ? 0.16 : 0.06,
     interactive: false,
   }
@@ -129,11 +129,11 @@ export function comparisonZoneStyle(highlighted = false): PathOptions {
 
 export function nearbyZoneStyle(highlighted = false): PathOptions {
   return {
-    color: '#0D9488',
+    color: mapColor('map-nearby'),
     dashArray: highlighted ? undefined : '4 3',
     weight: highlighted ? 4.5 : 3,
     opacity: 1,
-    fillColor: '#0D9488',
+    fillColor: mapColor('map-nearby'),
     fillOpacity: highlighted ? 0.2 : 0.08,
     interactive: false,
   }
@@ -141,10 +141,10 @@ export function nearbyZoneStyle(highlighted = false): PathOptions {
 
 export function sharedPolygonStyle(highlighted = false): PathOptions {
   return {
-    color: '#C2410C',
+    color: mapColor('map-overlap'),
     weight: highlighted ? 3 : 2,
     opacity: 1,
-    fillColor: '#EA580C',
+    fillColor: mapColor('map-overlap-fill'),
     fillOpacity: highlighted ? 0.45 : 0.32,
     interactive: false,
   }
@@ -152,7 +152,7 @@ export function sharedPolygonStyle(highlighted = false): PathOptions {
 
 export function sharedBoundaryStyle(highlighted = false): PathOptions {
   return {
-    color: '#C2410C',
+    color: mapColor('map-overlap'),
     weight: highlighted ? 6 : 4.5,
     dashArray: '8 4',
     opacity: 1,
@@ -164,10 +164,10 @@ export function sharedBoundaryStyle(highlighted = false): PathOptions {
 export function touchPointMarkerStyle(highlighted = false): CircleMarkerOptions {
   return {
     radius: highlighted ? 8 : 6.5,
-    color: '#C2410C',
+    color: mapColor('map-overlap'),
     weight: 2.5,
     opacity: 1,
-    fillColor: '#FDBA74',
+    fillColor: mapColor('warning-100'),
     fillOpacity: 1,
     interactive: false,
   }
@@ -175,11 +175,11 @@ export function touchPointMarkerStyle(highlighted = false): CircleMarkerOptions 
 
 export function bufferOverlayStyle(): PathOptions {
   return {
-    color: '#6D28D9',
+    color: mapColor('map-buffer'),
     dashArray: '7 5',
     weight: 2.5,
     opacity: 0.95,
-    fillColor: '#7C3AED',
+    fillColor: mapColor('map-buffer'),
     fillOpacity: 0.14,
     interactive: false,
   }
@@ -187,7 +187,7 @@ export function bufferOverlayStyle(): PathOptions {
 
 export function shortestDistanceLineStyle(highlighted = false): PathOptions {
   return {
-    color: mapColor('advisory-indigo-700', '#56538A'),
+    color: mapColor('advisory-indigo-700'),
     dashArray: '5 5',
     weight: highlighted ? 4 : 2.5,
     opacity: 1,
@@ -208,56 +208,56 @@ export function geofenceStatusVisual(status: GeofenceStatus | undefined): Geofen
   switch (status) {
     case 'WITHIN_ZONE':
       return {
-        strokeColor: mapColor('survey-blue-700', '#245D78'),
-        fillColor: '#E8F1F5',
+        strokeColor: mapColor('survey-blue-700'),
+        fillColor: mapColor('survey-blue-100'),
         symbol: '✓',
         shortLabel: 'Within zone',
         badgeClasses: 'border-survey-blue-700 bg-survey-blue-100 text-survey-blue-700',
       }
     case 'OUTSIDE_ZONE':
       return {
-        strokeColor: mapColor('hazard-crimson-700', '#A12E40'),
-        fillColor: '#FBECEE',
+        strokeColor: mapColor('hazard-crimson-700'),
+        fillColor: mapColor('hazard-crimson-100'),
         symbol: '✕',
         shortLabel: 'Outside zone',
         badgeClasses: 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
       }
     case 'BOUNDARY_UNCERTAIN':
       return {
-        strokeColor: mapColor('fault-rust-700', '#994619'),
-        fillColor: '#FDF0E8',
+        strokeColor: mapColor('fault-rust-700'),
+        fillColor: mapColor('fault-rust-100'),
         symbol: '±',
         shortLabel: 'Boundary uncertain',
         badgeClasses: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
       }
     case 'LOW_ACCURACY':
       return {
-        strokeColor: '#B45309',
-        fillColor: '#FEF3C7',
+        strokeColor: mapColor('warning-700'),
+        fillColor: mapColor('warning-100'),
         symbol: '◌',
         shortLabel: 'Low accuracy',
         badgeClasses: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
       }
     case 'INVALID_LOCATION':
       return {
-        strokeColor: mapColor('hazard-crimson-700', '#A12E40'),
-        fillColor: '#FBECEE',
+        strokeColor: mapColor('hazard-crimson-700'),
+        fillColor: mapColor('hazard-crimson-100'),
         symbol: '!',
         shortLabel: 'Invalid location',
         badgeClasses: 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
       }
     case 'ZONE_UNAVAILABLE':
       return {
-        strokeColor: '#7C2D12',
-        fillColor: '#FFEDD5',
+        strokeColor: mapColor('fault-rust-700'),
+        fillColor: mapColor('fault-rust-100'),
         symbol: '?',
         shortLabel: 'Zone unavailable',
         badgeClasses: 'border-fault-rust-700 bg-fault-rust-100 text-fault-rust-700',
       }
     case 'CHECK_FAILED':
       return {
-        strokeColor: mapColor('hazard-crimson-700', '#A12E40'),
-        fillColor: '#FBECEE',
+        strokeColor: mapColor('hazard-crimson-700'),
+        fillColor: mapColor('hazard-crimson-100'),
         symbol: '⚠',
         shortLabel: 'Check failed',
         badgeClasses: 'border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700',
@@ -265,8 +265,8 @@ export function geofenceStatusVisual(status: GeofenceStatus | undefined): Geofen
     case 'NOT_CHECKED':
     default:
       return {
-        strokeColor: mapColor('graphite-700', '#52616A'),
-        fillColor: '#EEF2F5',
+        strokeColor: mapColor('graphite-700'),
+        fillColor: mapColor('survey-50'),
         symbol: '—',
         shortLabel: 'Not checked',
         badgeClasses: 'border-line-300 bg-survey-50 text-graphite-700',

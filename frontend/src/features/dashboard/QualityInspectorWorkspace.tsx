@@ -20,6 +20,7 @@ import {
   AttentionOwnershipBadge,
   type AttentionSummaryItem,
   AttentionSummaryStrip,
+  QueueFilters,
   DueIndicatorBadge,
   WorkPackageStatusBadge,
   WorkspaceHeader,
@@ -139,7 +140,7 @@ export function QualityInspectorWorkspace({
       count: counts.awaiting,
       tone: counts.awaiting > 0 ? 'info' : 'neutral',
       icon: 'eye',
-      helper: counts.awaiting > 0 ? 'Oldest submissions listed first' : 'Queue clear',
+      helper: counts.awaiting > 0 ? 'Pending first · oldest update first' : 'Queue clear',
       active: filter === 'UNDER_INSPECTION',
       onClick: () => setFilter('UNDER_INSPECTION'),
     },
@@ -251,12 +252,11 @@ export function QualityInspectorWorkspace({
 
       {!isLoading && !firstErrorQuery && (
         <>
-          <AttentionSummaryStrip heading="Inspection workload" items={summaryItems} />
           <div className="flex items-start gap-2 rounded-control border border-dashed border-advisory-indigo-700/60 bg-advisory-indigo-100/70 px-3.5 py-2.5 text-[12.5px] text-graphite-900">
             <Icon name="shield" size={15} className="mt-0.5 shrink-0 text-advisory-indigo-700" />
             <p>
               <span className="font-semibold text-advisory-indigo-700">AI ADVISORY — NON-BINDING:</span>{' '}
-              Automated screening status and evidence photos are reviewed inside each inspection workspace.
+              <span className="hidden sm:inline">Automated screening status and evidence photos are reviewed inside each inspection workspace. </span>
               Only authorised Quality Inspectors record official acceptance or rework decisions.
             </p>
           </div>
@@ -286,36 +286,16 @@ export function QualityInspectorWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Inspection queue filters">
-          {(
-            [
+        <QueueFilters<InspectorFilter> label="Inspection queue filters" filter={filter} onSelect={setFilter}
+          items={[
               { id: 'UNDER_INSPECTION', label: `Awaiting inspection (${counts.awaiting})` },
-              ...(counts.overdueAwaiting > 0
+              ...(counts.overdueAwaiting > 0 || filter === 'OVERDUE_INSPECTION'
                 ? [{ id: 'OVERDUE_INSPECTION' as const, label: `Past planned end (${counts.overdueAwaiting})` }]
                 : []),
               { id: 'REWORK_REQUIRED', label: `Corrections required (${counts.rework})` },
               { id: 'ACCEPTED', label: `Accepted (${counts.accepted})` },
               { id: 'ALL', label: `All packages (${allPackages.length})` },
-            ] as const
-          ).map((item) => {
-            const active = filter === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(item.id)}
-                className={`min-h-11 rounded-control border px-3.5 text-[13px] font-semibold transition-colors ${
-                  active
-                    ? 'border-survey-blue-700 bg-survey-blue-700 text-drafting-0'
-                    : 'border-line-300 bg-drafting-0 text-graphite-800 hover:bg-survey-50'
-                }`}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
+            ]} />
 
         {!isLoading && !firstErrorQuery && filteredQueue.length === 0 && (
           <div className="rounded-record border border-line-300 bg-drafting-0 p-6 text-center">
@@ -383,7 +363,7 @@ export function QualityInspectorWorkspace({
                     <p className="text-[12.5px] text-graphite-600 tabular-nums-mono">
                       Updated {formatAppDateTime(wp.updated_at)}
                       {wp.status === 'UNDER_INSPECTION' && formatElapsedDuration(wp.updated_at)
-                        ? ` · Waiting ${formatElapsedDuration(wp.updated_at)}`
+                        ? ` · Waiting ${formatElapsedDuration(wp.updated_at)} since last update`
                         : ''}
                       {wp.assigned_engineer_name
                         ? ` · Engineer: ${wp.assigned_engineer_name}`
@@ -429,6 +409,9 @@ export function QualityInspectorWorkspace({
         )}
       </section>
 
+      {!isLoading && !firstErrorQuery && (
+        <AttentionSummaryStrip heading="Inspection workload" items={summaryItems} />
+      )}
       <WorkZonePreviewDialog target={zonePreview} onClose={() => setZonePreview(null)} />
     </section>
   )

@@ -202,22 +202,22 @@ export function AcceptInvitationPage() {
           ) : !rawToken ? (
             <div className="space-y-4">
               <Alert className="border border-line-300 bg-survey-50 p-3.5 text-graphite-700">
-                Open your full single-use invitation link (including <code>#token=...</code>), or
-                paste your invitation token below.
+                Open your single-use invitation link or paste it below.
               </Alert>
               <form
-                className="flex flex-wrap gap-2"
+                className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
                 onSubmit={(e) => {
                   e.preventDefault()
                   const trimmed = extractTokenFromHash(manualTokenInput) || manualTokenInput.trim()
                   if (trimmed) setRawToken(trimmed)
                 }}
               >
-                <Input
+                <label htmlFor="invitation-code" className="font-semibold sm:col-span-2">Invitation token</label>
+                <Input id="invitation-code" required
                   aria-label="Invitation token"
                   value={manualTokenInput}
                   onChange={(e) => setManualTokenInput(e.target.value)}
-                  placeholder="Paste invitation token or #token=... URL"
+                  placeholder="Paste invitation token or link"
                   className="flex-1 font-mono text-[12px]"
                 />
                 <Button type="submit" variant="primary">

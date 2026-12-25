@@ -188,10 +188,10 @@ class Settings(BaseSettings):
     AI_EXPLAIN_SATISFIED_CRITERIA: bool = False
     GEMINI_EXPLANATION_MODEL_CHAIN: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
+            "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
             # Temporary fallback only — scheduled shutdown May 7, 2027.
             "gemini-3.1-flash-lite",
-            "gemini-3.8-flash",
         ]
     )
     GEMINI_HELIUM_ENABLED: bool = False

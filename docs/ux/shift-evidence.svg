@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1600" viewBox="0 0 1440 1600" role="img" aria-labelledby="title desc"><title id="title">02   From field to inspection</title><desc id="desc">Three field phone states and one quality review workspace. The location, machine suggestion and human decision remain separate.</desc><defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 0L10 10" stroke="#994619" stroke-width="2"/></pattern></defs><g font-family="IBM Plex Sans, Segoe UI, Arial, sans-serif" fill="#202E37"><rect x="0" y="0" width="1440" height="1600" rx="0" fill="#E2E8E9" stroke="none" />
+<text x="40" y="50" font-size="28" font-weight="700" fill="#172F3D" text-anchor="start">02   From field to inspection</text>
+<text x="1400" y="50" font-size="14" font-weight="600" fill="#52616A" text-anchor="end">INFRAPULSE    /    DESIGN STUDY     •     ILLUSTRATIVE DATA</text>
+<text x="40" y="102" font-size="16" font-weight="700" fill="#245D78" text-anchor="start">A    /    FIELD ENGINEER</text>
+<text x="280" y="102" font-size="18" font-weight="500" fill="#172F3D" text-anchor="start">Three points in one task. The latest human correction travels with the next submission.</text>
+<g transform="translate(40 126)"><rect x="0" y="0" width="438" height="650" rx="10" fill="#F4F5F3" stroke="#BEC8CA" />
+<rect x="0" y="0" width="438" height="54" rx="8" fill="#172F3D" stroke="none" />
+<text x="18" y="34" font-size="16" font-weight="500" fill="#FFFFFF" text-anchor="start">Menu     /     Sector A corridor    ▾</text>
+<text x="20" y="91" font-size="13" font-weight="600" fill="#52616A" text-anchor="start">MY TASKS    /    ASSIGNED</text>
+<text x="20" y="132" font-size="26" font-weight="600" fill="#202E37" text-anchor="start">Road restoration</text>
+<text x="20" y="164" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">North arterial corridor</text>
+<rect x="20" y="189" width="186" height="28" rx="4" fill="#FFF0E5" stroke="none" />
+<text x="30" y="208" font-size="14" font-weight="600" fill="#994619" text-anchor="start">Corrections requested</text>
+<rect x="20" y="244" width="398" height="198" rx="8" fill="#FFFFFF" stroke="#BEC8CA" />
+<rect x="20" y="244" width="4" height="198" rx="0" fill="#994619" stroke="none" />
+<text x="40" y="281" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Inspector feedback</text>
+<text x="40" y="318" font-size="17" font-weight="400" fill="#202E37" text-anchor="start">“Show the entire repaired edge.</text>
+<text x="40" y="346" font-size="17" font-weight="400" fill="#202E37" text-anchor="start">The joint is outside the frame.”</text>
+<text x="40" y="402" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">View previous submission    →</text>
+<text x="20" y="490" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">Reopen to submit fresh evidence.</text>
+<text x="20" y="516" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">The previous submission stays frozen.</text>
+<rect x="20" y="570" width="398" height="52" rx="6" fill="#245D78" stroke="#245D78" />
+<text x="219" y="601" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Reopen for rework</text>
+</g>
+<g transform="translate(501 126)"><rect x="0" y="0" width="438" height="650" rx="10" fill="#F4F5F3" stroke="#BEC8CA" />
+<rect x="0" y="0" width="438" height="54" rx="8" fill="#172F3D" stroke="none" />
+<text x="18" y="34" font-size="16" font-weight="500" fill="#FFFFFF" text-anchor="start">Menu     /     Sector A corridor    ▾</text>
+<text x="20" y="91" font-size="13" font-weight="600" fill="#52616A" text-anchor="start">EVIDENCE    /    NEW CYCLE</text>
+<text x="20" y="132" font-size="26" font-weight="600" fill="#202E37" text-anchor="start">Road restoration</text>
+<text x="20" y="164" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">North arterial corridor</text>
+<text x="20" y="211" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Required photos</text>
+<text x="416" y="211" font-size="16" font-weight="600" fill="#245D78" text-anchor="end">1 of 2</text>
+<rect x="20" y="228" width="398" height="7" rx="3" fill="#E7F0F5" stroke="none" />
+<rect x="20" y="228" width="199" height="7" rx="3" fill="#245D78" stroke="none" />
+<rect x="20" y="262" width="398" height="70" rx="8" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="36" y="304" font-size="17" font-weight="600" fill="#202E37" text-anchor="start">Before restoration</text>
+<rect x="306" y="283" width="92" height="28" rx="4" fill="#E7F0F5" stroke="none" />
+<text x="316" y="302" font-size="14" font-weight="600" fill="#245D78" text-anchor="start">Stored</text>
+<rect x="20" y="346" width="398" height="184" rx="8" fill="#FFFFFF" stroke="#BEC8CA" />
+<rect x="20" y="346" width="4" height="184" rx="0" fill="#245D78" stroke="none" />
+<text x="36" y="381" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Completed surface</text>
+<text x="36" y="412" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">Include the repaired edge and joint.</text>
+<text x="36" y="452" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Review previous feedback    →</text>
+<text x="36" y="501" font-size="16" font-weight="500" fill="#994619" text-anchor="start">Required   /   No photo yet</text>
+<rect x="20" y="570" width="398" height="52" rx="6" fill="#245D78" stroke="#245D78" />
+<text x="219" y="601" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Capture / Upload photo</text>
+</g>
+<g transform="translate(962 126)"><rect x="0" y="0" width="438" height="650" rx="10" fill="#F4F5F3" stroke="#BEC8CA" />
+<rect x="0" y="0" width="438" height="54" rx="8" fill="#172F3D" stroke="none" />
+<text x="18" y="34" font-size="16" font-weight="500" fill="#FFFFFF" text-anchor="start">Menu     /     Sector A corridor    ▾</text>
+<text x="20" y="91" font-size="13" font-weight="600" fill="#52616A" text-anchor="start">EVIDENCE    /    TRANSFER</text>
+<text x="20" y="132" font-size="26" font-weight="600" fill="#202E37" text-anchor="start">Road restoration</text>
+<text x="20" y="164" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">North arterial corridor</text>
+<text x="20" y="211" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Completed surface</text>
+<g transform="translate(20 226)"><rect x="0" y="0" width="398" height="168" rx="6" fill="#EAEDEB" stroke="none" />
+<path d="M0 168 L167.16 55.440000000000005 H230.83999999999997 L398 168" fill="#BEC8CA" stroke="none" stroke-width="0" />
+<path d="M0 55.440000000000005H398" fill="none" stroke="#52616A" stroke-width="1" />
+<path d="M199 60.48V168" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="12 8"/>
+<text x="199" y="33.6" font-size="15" font-weight="500" fill="#52616A" text-anchor="middle">Photo placeholder</text>
+</g>
+<text x="20" y="429" font-size="16" font-weight="500" fill="#245D78" text-anchor="start">Device fix at capture   ·   ± 12 m</text>
+<text x="20" y="468" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Uploading</text>
+<text x="418" y="468" font-size="18" font-weight="600" fill="#245D78" text-anchor="end">68%</text>
+<rect x="20" y="485" width="398" height="8" rx="4" fill="#E7F0F5" stroke="none" />
+<rect x="20" y="485" width="271" height="8" rx="4" fill="#245D78" stroke="none" />
+<text x="20" y="529" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">Keep this page open until the server</text>
+<text x="20" y="555" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">confirms storage.</text>
+<text x="20" y="606" font-size="16" font-weight="600" fill="#52616A" text-anchor="start">Not yet submitted for inspection</text>
+</g>
+<text x="40" y="854" font-size="16" font-weight="700" fill="#245D78" text-anchor="start">B    /    INSPECTION</text>
+<text x="280" y="854" font-size="18" font-weight="500" fill="#172F3D" text-anchor="start">A photo, a device fix, an advisory finding and a human disposition have different authority.</text>
+<g transform="translate(40 880)"><rect x="0" y="0" width="1360" height="650" rx="10" fill="#F4F5F3" stroke="#BEC8CA" />
+<rect x="0" y="0" width="204" height="650" rx="10" fill="#172F3D" stroke="none" />
+<rect x="190" y="0" width="14" height="650" rx="0" fill="#172F3D" stroke="none" />
+<text x="22" y="39" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">InfraPulse</text>
+<text x="22" y="86" font-size="13" font-weight="600" fill="#BBCBD3" text-anchor="start">WORKSPACE</text>
+<rect x="10" y="104" width="183" height="44" rx="6" fill="#245D78" stroke="none" />
+<rect x="10" y="104" width="4" height="44" rx="2" fill="#BBCBD3" stroke="none" />
+<text x="23" y="132" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">Inspection queue</text>
+<text x="23" y="182" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Projects</text>
+<text x="23" y="232" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Work-Zone Map</text>
+<text x="23" y="282" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Work &amp; Schedule</text>
+<text x="23" y="332" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Audit</text>
+<text x="22" y="616" font-size="16" font-weight="500" fill="#BBCBD3" text-anchor="start">Operator profile</text>
+<rect x="204" y="0" width="1156" height="56" rx="0" fill="#FFFFFF" stroke="none" />
+<text x="230" y="35" font-size="18" font-weight="600" fill="#245D78" text-anchor="start">Sector A corridor    ▾</text>
+<text x="457" y="35" font-size="16" font-weight="500" fill="#52616A" text-anchor="start">Quality Inspector</text>
+<text x="1334" y="35" font-size="16" font-weight="500" fill="#52616A" text-anchor="end">IST     /     Account    ▾</text>
+<text x="229" y="98" font-size="26" font-weight="600" fill="#202E37" text-anchor="start">Road restoration</text>
+<rect x="462" y="75" width="171" height="28" rx="4" fill="#E7F0F5" stroke="none" />
+<text x="472" y="94" font-size="14" font-weight="600" fill="#245D78" text-anchor="start">Awaiting inspection</text>
+<text x="1334" y="98" font-size="16" font-weight="600" fill="#245D78" text-anchor="end">←   Back to queue</text>
+<text x="230" y="141" font-size="16" font-weight="600" fill="#52616A" text-anchor="start">Overview</text>
+<text x="355" y="141" font-size="16" font-weight="600" fill="#52616A" text-anchor="start">Planning</text>
+<text x="480" y="141" font-size="16" font-weight="600" fill="#52616A" text-anchor="start">Evidence</text>
+<text x="605" y="141" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Inspection</text>
+<text x="730" y="141" font-size="16" font-weight="600" fill="#52616A" text-anchor="start">History</text>
+<rect x="230" y="157" width="1103" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<rect x="604" y="155" width="86" height="3" rx="0" fill="#245D78" stroke="none" />
+<rect x="228" y="176" width="568" height="450" rx="8" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="247" y="209" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Submission 2    ▾</text>
+<text x="773" y="209" font-size="16" font-weight="600" fill="#245D78" text-anchor="end">Photo    /    Map</text>
+<g transform="translate(247 230)"><rect x="0" y="0" width="530" height="229" rx="6" fill="#EAEDEB" stroke="none" />
+<path d="M0 229 L222.6 75.57000000000001 H307.4 L530 229" fill="#BEC8CA" stroke="none" stroke-width="0" />
+<path d="M0 75.57000000000001H530" fill="none" stroke="#52616A" stroke-width="1" />
+<path d="M265 82.44V229" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="12 8"/>
+<text x="265" y="45.800000000000004" font-size="15" font-weight="500" fill="#52616A" text-anchor="middle">Photo placeholder</text>
+</g>
+<text x="247" y="492" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Completed surface    ·    2 of 2</text>
+<text x="247" y="525" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Open original    ↗</text>
+<rect x="247" y="555" width="165" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="329.5" y="582" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Previous photo</text>
+<rect x="424" y="555" width="300" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="574" y="582" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Compare with previous cycle</text>
+<rect x="812" y="176" width="522" height="103" rx="8" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="830" y="207" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Location &amp; geofence</text>
+<text x="830" y="237" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Inside assigned zone    ·    ± 12 m</text>
+<text x="830" y="262" font-size="15" font-weight="400" fill="#52616A" text-anchor="start">Reported by device at capture. Advisory only.</text>
+<rect x="812" y="292" width="522" height="151" rx="8" fill="#EFEEF8" stroke="#56538A" stroke-dasharray="7 4" stroke-width="2"/>
+<text x="830" y="321" font-size="14" font-weight="700" fill="#56538A" text-anchor="start">AI ADVISORY — NON-BINDING</text>
+<text x="1313" y="321" font-size="15" font-weight="600" fill="#56538A" text-anchor="end">Re-screen photo</text>
+<text x="830" y="354" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Surface joint   /   Unclear</text>
+<text x="830" y="382" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">The edge is partly obscured. Review the original.</text>
+<text x="830" y="420" font-size="16" font-weight="500" fill="#56538A" text-anchor="start">Layer depth requires separate verification.</text>
+<rect x="812" y="457" width="522" height="169" rx="8" fill="#FFFFFF" stroke="#172F3D" stroke-width="2"/>
+<text x="830" y="487" font-size="14" font-weight="700" fill="#172F3D" text-anchor="start">HUMAN INSPECTION DECISION</text>
+<text x="830" y="523" font-size="18" font-weight="500" fill="#202E37" text-anchor="start">○   Accept            ○   Request Corrections</text>
+<text x="830" y="553" font-size="15" font-weight="400" fill="#52616A" text-anchor="start">Choose an outcome to continue.</text>
+<rect x="830" y="565" width="190" height="44" rx="6" fill="#EAEDEB" stroke="#BEC8CA" />
+<text x="849" y="593" font-size="16" font-weight="600" fill="#52616A" text-anchor="start">Record decision</text>
+</g>
+<text x="40" y="1573" font-size="15" font-weight="500" fill="#52616A" text-anchor="start">CONCEPT ONLY     /     Example records and schematic imagery. No live project, measured geometry or submitted evidence.</text>
+</g></svg>

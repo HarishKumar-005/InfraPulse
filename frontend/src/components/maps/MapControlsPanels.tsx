@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { mapColor } from './mapTheme'
 import { Icon } from '../ui/Icon'
 import { Button } from '../ui/Primitives'
 import {
@@ -115,7 +116,7 @@ export function MapLeftControls({
                   onChange={() => onToggleLayer('workZones')}
                 />
                 <span className="flex-1 text-graphite-900">Work Zones</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {filteredCount}
                 </span>
               </label>
@@ -131,7 +132,7 @@ export function MapLeftControls({
                   onChange={() => onToggleLayer('conflictOverlays')}
                 />
                 <span className="flex-1 text-graphite-900">Conflict Overlays</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {conflictOverlayCount}
                 </span>
               </label>
@@ -145,7 +146,7 @@ export function MapLeftControls({
                     onChange={() => onToggleLayer('blockedOverlays')}
                   />
                   <span className="flex-1 text-graphite-900">Blocked Overlays</span>
-                  <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                  <span className="tabular-nums-mono text-xs text-graphite-700">
                     {blockedOverlayCount}
                   </span>
                 </label>
@@ -163,7 +164,7 @@ export function MapLeftControls({
                   onChange={() => onToggleLayer('basemap')}
                 />
                 <span className="flex-1 text-graphite-900">Street Basemap</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {!basemapConfigured || basemapFailed ? 'N/A' : 'CARTO'}
                 </span>
               </label>
@@ -173,7 +174,7 @@ export function MapLeftControls({
               <summary className="cursor-pointer text-[12px] font-semibold text-graphite-700">
                 Unavailable layers ({UNAVAILABLE_GEO_LAYERS.length})
               </summary>
-              <ul className="mt-1.5 space-y-1 text-[11px] leading-[16px] text-graphite-700">
+              <ul className="mt-1.5 space-y-1 text-xs leading-[16px] text-graphite-700">
                 {UNAVAILABLE_GEO_LAYERS.map((layer) => (
                   <li key={layer.id}>
                     <strong className="text-graphite-900">{layer.label}:</strong>{' '}
@@ -199,7 +200,7 @@ export function MapLeftControls({
             <Icon name="sliders" size={15} />
             <span>Zone Filters</span>
           </span>
-          <span className="tabular-nums-mono text-[11px] font-semibold text-survey-blue-700">
+          <span className="tabular-nums-mono text-xs font-semibold text-survey-blue-700">
             {filteredCount}/{counts.total}
           </span>
         </button>
@@ -207,7 +208,7 @@ export function MapLeftControls({
         {filtersOpen && (
           <div id={filtersBodyId} className="map-control-body">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="tabular-nums-mono text-[11.5px] font-medium text-graphite-700" role="status">
+              <span className="tabular-nums-mono text-xs font-medium text-graphite-700" role="status">
                 Showing {filteredCount} of {counts.total} zones
               </span>
               <Button
@@ -231,7 +232,7 @@ export function MapLeftControls({
                   onChange={() => onToggleOperationalFilter('ACTIVE')}
                 />
                 <span className="flex-1 text-graphite-900">Active Zones</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {counts.active}
                 </span>
               </label>
@@ -243,7 +244,7 @@ export function MapLeftControls({
                   onChange={() => onToggleOperationalFilter('INACTIVE')}
                 />
                 <span className="flex-1 text-graphite-900">Inactive Zones</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {counts.inactive}
                 </span>
               </label>
@@ -259,7 +260,7 @@ export function MapLeftControls({
                   onChange={() => onToggleConflictFilter('CONFLICT_DETECTED')}
                 />
                 <span className="flex-1 text-graphite-900">Conflict Detected</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {counts.conflictDetected}
                 </span>
               </label>
@@ -271,7 +272,7 @@ export function MapLeftControls({
                   onChange={() => onToggleConflictFilter('NO_DETECTED_CONFLICT')}
                 />
                 <span className="flex-1 text-graphite-900">No Detected Conflict</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {counts.noDetectedConflict}
                 </span>
               </label>
@@ -283,7 +284,7 @@ export function MapLeftControls({
                   onChange={() => onToggleConflictFilter('NOT_ANALYSED')}
                 />
                 <span className="flex-1 text-graphite-900">Not Analysed</span>
-                <span className="tabular-nums-mono text-[11px] text-graphite-700">
+                <span className="tabular-nums-mono text-xs text-graphite-700">
                   {counts.notAnalysed}
                 </span>
               </label>
@@ -343,8 +344,8 @@ function PolygonLegendSwatch({
         {pattern === 'not-analysed' && (
           <pattern id={patternRefId} width="6" height="6" patternUnits="userSpaceOnUse">
             <rect width="6" height="6" fill={fillColor} fillOpacity={fillOpacity} />
-            <circle cx="2" cy="2" r="1" fill="#52616A" fillOpacity="0.65" />
-            <circle cx="5" cy="5" r="1" fill="#52616A" fillOpacity="0.65" />
+            <circle cx="2" cy="2" r="1" fill={mapColor('graphite-700')} fillOpacity="0.65" />
+            <circle cx="5" cy="5" r="1" fill={mapColor('graphite-700')} fillOpacity="0.65" />
           </pattern>
         )}
       </defs>
@@ -356,7 +357,7 @@ function PolygonLegendSwatch({
           height="13"
           rx="2"
           fill="none"
-          stroke="#172F3D"
+          stroke={mapColor('navigation')}
           strokeWidth="4"
         />
       )}
@@ -476,7 +477,7 @@ export function MapLegendOverlay({
   }
 
   return (
-    <section aria-label="Work-zone cartographic legend" className="map-legend-overlay">
+    <section aria-label="Work-zone cartographic legend" className="map-key">
       <button
         type="button"
         className="map-legend-toggle"
@@ -507,9 +508,9 @@ export function MapLegendOverlay({
                   return (
                     <div key={status} className="map-legend-item">
                       <PolygonLegendSwatch
-                        stroke={st.color ?? '#245D78'}
+                        stroke={st.color ?? mapColor('survey-blue-700')}
                         dashArray={typeof st.dashArray === 'string' ? st.dashArray : undefined}
-                        fillColor={st.fillColor ?? '#245D78'}
+                        fillColor={st.fillColor ?? mapColor('survey-blue-700')}
                         fillOpacity={st.fillOpacity ?? 0.2}
                       />
                       <span>{stateLabels[status]}</span>
@@ -518,8 +519,8 @@ export function MapLegendOverlay({
                 })}
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={selectedStyle.color ?? '#245D78'}
-                    fillColor={selectedStyle.fillColor ?? '#245D78'}
+                    stroke={selectedStyle.color ?? mapColor('survey-blue-700')}
+                    fillColor={selectedStyle.fillColor ?? mapColor('survey-blue-700')}
                     fillOpacity={selectedStyle.fillOpacity ?? 0.36}
                     strokeWidth={2.5}
                     selectedCasing
@@ -532,16 +533,16 @@ export function MapLegendOverlay({
                 <strong className="map-legend-heading">Analysis &amp; conflict state</strong>
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={activeStyle.color ?? '#245D78'}
-                    fillColor={activeStyle.fillColor ?? '#245D78'}
+                    stroke={activeStyle.color ?? mapColor('survey-blue-700')}
+                    fillColor={activeStyle.fillColor ?? mapColor('survey-blue-700')}
                     fillOpacity={0.22}
                   />
                   <span>No detected conflict</span>
                 </div>
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke="#52616A"
-                    fillColor="#52616A"
+                    stroke={mapColor('graphite-700')}
+                    fillColor={mapColor('graphite-700')}
                     fillOpacity={0.14}
                     pattern="not-analysed"
                   />
@@ -557,9 +558,9 @@ export function MapLegendOverlay({
               {showConflicts && (
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={conflictOverlayStyle.color ?? '#A12E40'}
+                    stroke={conflictOverlayStyle.color ?? mapColor('hazard-crimson-700')}
                     dashArray="2 3"
-                    fillColor={conflictOverlayStyle.color ?? '#A12E40'}
+                    fillColor={conflictOverlayStyle.color ?? mapColor('hazard-crimson-700')}
                     fillOpacity={0.25}
                     strokeWidth={2.5}
                     pattern="conflict"
@@ -570,9 +571,9 @@ export function MapLegendOverlay({
               {showBlocked && (
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={blockedOverlayStyle.color ?? '#52616A'}
+                    stroke={blockedOverlayStyle.color ?? mapColor('graphite-700')}
                     dashArray="5 2 1 2"
-                    fillColor={blockedOverlayStyle.color ?? '#52616A'}
+                    fillColor={blockedOverlayStyle.color ?? mapColor('graphite-700')}
                     fillOpacity={0.2}
                     strokeWidth={2}
                     pattern="blocked"
@@ -589,9 +590,9 @@ export function MapLegendOverlay({
               {analysisLegend.hasComparisonZones && (
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={compStyle.color ?? '#0F766E'}
+                    stroke={compStyle.color ?? mapColor('map-comparison')}
                     dashArray={typeof compStyle.dashArray === 'string' ? compStyle.dashArray : undefined}
-                    fillColor={compStyle.fillColor ?? '#0F766E'}
+                    fillColor={compStyle.fillColor ?? mapColor('map-comparison')}
                     fillOpacity={compStyle.fillOpacity ?? 0.08}
                   />
                   <span>Comparison zone</span>
@@ -600,9 +601,9 @@ export function MapLegendOverlay({
               {analysisLegend.hasNearbyZones && (
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={nearbyStyle.color ?? '#0D9488'}
+                    stroke={nearbyStyle.color ?? mapColor('map-nearby')}
                     dashArray={typeof nearbyStyle.dashArray === 'string' ? nearbyStyle.dashArray : undefined}
-                    fillColor={nearbyStyle.fillColor ?? '#0D9488'}
+                    fillColor={nearbyStyle.fillColor ?? mapColor('map-nearby')}
                     fillOpacity={nearbyStyle.fillOpacity ?? 0.1}
                   />
                   <span>Nearby zone</span>
@@ -611,8 +612,8 @@ export function MapLegendOverlay({
               {analysisLegend.hasSharedPolygons && (
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={sharedPolyStyle.color ?? '#C2410C'}
-                    fillColor={sharedPolyStyle.fillColor ?? '#EA580C'}
+                    stroke={sharedPolyStyle.color ?? mapColor('map-overlap')}
+                    fillColor={sharedPolyStyle.fillColor ?? mapColor('map-overlap')}
                     fillOpacity={sharedPolyStyle.fillOpacity ?? 0.34}
                   />
                   <span>Shared overlap area</span>
@@ -621,7 +622,7 @@ export function MapLegendOverlay({
               {analysisLegend.hasSharedBoundaries && (
                 <div className="map-legend-item">
                   <LineLegendSwatch
-                    stroke={sharedLineStyle.color ?? '#C2410C'}
+                    stroke={sharedLineStyle.color ?? mapColor('map-overlap')}
                     dashArray={typeof sharedLineStyle.dashArray === 'string' ? sharedLineStyle.dashArray : undefined}
                   />
                   <span>Shared boundary</span>
@@ -630,8 +631,8 @@ export function MapLegendOverlay({
               {analysisLegend.hasTouchPoints && (
                 <div className="map-legend-item">
                   <PointLegendSwatch
-                    stroke={touchStyle.color ?? '#C2410C'}
-                    fill={touchStyle.fillColor ?? '#FDBA74'}
+                    stroke={touchStyle.color ?? mapColor('map-overlap')}
+                    fill={touchStyle.fillColor ?? mapColor('warning-100')}
                   />
                   <span>Touch point</span>
                 </div>
@@ -639,9 +640,9 @@ export function MapLegendOverlay({
               {analysisLegend.hasBuffer && (
                 <div className="map-legend-item">
                   <PolygonLegendSwatch
-                    stroke={bufStyle.color ?? '#6D28D9'}
+                    stroke={bufStyle.color ?? mapColor('map-buffer')}
                     dashArray={typeof bufStyle.dashArray === 'string' ? bufStyle.dashArray : undefined}
-                    fillColor={bufStyle.fillColor ?? '#7C3AED'}
+                    fillColor={bufStyle.fillColor ?? mapColor('map-buffer')}
                     fillOpacity={bufStyle.fillOpacity ?? 0.14}
                   />
                   <span>Temporary buffer</span>
@@ -650,7 +651,7 @@ export function MapLegendOverlay({
               {analysisLegend.hasShortestLine && (
                 <div className="map-legend-item">
                   <LineLegendSwatch
-                    stroke={distLineStyle.color ?? '#56538A'}
+                    stroke={distLineStyle.color ?? mapColor('advisory-indigo-700')}
                     dashArray={typeof distLineStyle.dashArray === 'string' ? distLineStyle.dashArray : undefined}
                     strokeWidth={2.5}
                   />
@@ -661,7 +662,7 @@ export function MapLegendOverlay({
           )}
 
           {!showWorkZones && !showConflicts && !showBlocked && !hasAnalysisEntries && (
-            <p className="text-[11.5px] text-graphite-700">
+            <p className="text-xs text-graphite-700">
               {basemapVisible
                 ? 'All work-zone vector layers hidden. Basemap only.'
                 : 'All map layers are currently hidden.'}

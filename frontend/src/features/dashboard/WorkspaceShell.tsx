@@ -46,7 +46,7 @@ const TONE_CLASSES: Record<SemanticTone, string> = {
     'border-line-300 border-l-4 border-l-fault-rust-700 bg-drafting-0 text-graphite-900',
   info: 'border-line-300 border-l-4 border-l-survey-blue-700 bg-drafting-0 text-graphite-900',
   success:
-    'border-line-300 border-l-4 border-l-approval-pine-700 bg-drafting-0 text-graphite-900',
+    'border-line-300 border-l-4 border-l-survey-blue-700 bg-drafting-0 text-graphite-900',
   neutral: 'border-line-300 bg-drafting-0 text-graphite-800',
 }
 
@@ -54,7 +54,7 @@ const TONE_ICON_CLASSES: Record<SemanticTone, string> = {
   critical: 'text-hazard-crimson-700',
   warning: 'text-fault-rust-700',
   info: 'text-survey-blue-700',
-  success: 'text-approval-pine-700',
+  success: 'text-survey-blue-700',
   neutral: 'text-graphite-600',
 }
 
@@ -68,7 +68,7 @@ const OWNERSHIP_CLASSES: Record<AttentionOwnershipKind, string> = {
 export function AttentionOwnershipBadge({ ownership }: { ownership: AttentionOwnershipMeta }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-[11.5px] font-semibold ${OWNERSHIP_CLASSES[ownership.kind]}`}
+      className={`inline-flex items-center gap-1 rounded-badge border px-2 py-0.5 text-xs font-semibold ${OWNERSHIP_CLASSES[ownership.kind]}`}
     >
       <Icon name={ownership.icon} size={12} />
       <span>{ownership.label}</span>
@@ -87,7 +87,7 @@ export function DueIndicatorBadge({
 }) {
   if (overdue) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-badge border border-hazard-crimson-700/60 bg-hazard-crimson-100 px-2 py-0.5 text-[11.5px] font-semibold text-hazard-crimson-700">
+      <span className="inline-flex items-center gap-1 rounded-badge border border-hazard-crimson-700/60 bg-hazard-crimson-100 px-2 py-0.5 text-xs font-semibold text-hazard-crimson-700">
         <Icon name="clock" size={12} />
         <span>{overdueLabel}</span>
       </span>
@@ -95,7 +95,7 @@ export function DueIndicatorBadge({
   }
   if (today) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-badge border border-survey-blue-700/50 bg-survey-blue-100 px-2 py-0.5 text-[11.5px] font-semibold text-survey-blue-700">
+      <span className="inline-flex items-center gap-1 rounded-badge border border-survey-blue-700/50 bg-survey-blue-100 px-2 py-0.5 text-xs font-semibold text-survey-blue-700">
         <Icon name="clock" size={12} />
         <span>Scheduled today</span>
       </span>
@@ -172,7 +172,7 @@ export function AttentionSummaryStrip({
           : 'grid-cols-2 lg:grid-cols-4'
 
   return (
-    <section aria-label={heading} className="space-y-1.5 sm:space-y-2">
+    <section aria-label={heading} className="attention-strip space-y-1.5 sm:space-y-2">
       <h2 className="text-[12.5px] font-semibold text-graphite-700 sm:text-[13px]">{heading}</h2>
       <div className={`grid gap-2 sm:gap-3 ${gridColsClass}`}>
         {items.map((item) => {
@@ -261,7 +261,7 @@ export function WorkspaceHeader({
   const hasMultipleProjects = workspaceState.projects.length > 1
 
   return (
-    <header className="flex flex-col gap-3 border-b border-line-200 pb-3.5 sm:gap-4 sm:pb-5">
+    <header className="shift-header flex flex-col gap-3 border-b border-line-200 pb-3.5 sm:gap-4 sm:pb-5">
       {isPlatformAdmin && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line-200 bg-survey-50 px-3.5 py-2 text-[12.5px] text-graphite-800">
           <div className="flex items-center gap-2">
@@ -508,5 +508,31 @@ export function WorkZonePreviewDialog({
         </div>
       )}
     </Dialog>
+  )
+}
+
+export function QueueFilters<T extends string>({ label, items, filter, onSelect }: {
+  label: string
+  items: readonly { id: T; label: string }[]
+  filter: T
+  onSelect: (id: T) => void
+}) {
+  return (
+    <div role="group" aria-label={label} className="queue-filters">
+      <Select className="w-full" aria-label={label + ' · current selection'} value={filter}
+        onChange={event => {
+          const next = items.find(item => item.id === event.target.value)
+          if (next) onSelect(next.id)
+        }}>
+        {items.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </Select>
+      {items.map(item => (
+        <button key={item.id} type="button" aria-pressed={filter === item.id}
+          onClick={() => onSelect(item.id)}
+          className="min-h-11 rounded-control border px-3.5 text-sm font-semibold transition-colors">
+          {item.label}
+        </button>
+      ))}
+    </div>
   )
 }

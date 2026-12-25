@@ -1,3 +1,4 @@
+import { ConfirmAction } from '../../components/ui/ConfirmAction'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -44,6 +45,26 @@ const WORKSPACE_TABS: ReadonlyArray<{ id: WorkPackageWorkspaceTab; label: string
   { id: 'inspection', label: 'Inspection' },
   { id: 'history', label: 'History' },
 ]
+
+const phases = ['Planning', 'Field work', 'Photo evidence', 'Quality review', 'Disposition'] as const
+
+function PackageLifecycle({ status }: { status: WorkPackageStatus }) {
+  if (status === 'CANCELLED') return <p className="mt-3 font-semibold">Workflow closed by cancellation</p>
+  const stepByState = {
+    DRAFT: 0, REQUESTED: 0, RESERVED: 0, BLOCKED: 0, READY_TO_START: 1,
+    IN_PROGRESS: 1, EVIDENCE_PENDING: 2, UNDER_INSPECTION: 3, REWORK_REQUIRED: 4, ACCEPTED: 4,
+  } as const
+  const current = stepByState[status]
+  return (
+    <ol aria-label="Work package lifecycle" className="package-lifecycle">
+      {phases.map((phase, index) => (
+        <li key={phase} aria-current={current === index ? 'step' : undefined}>
+          {index === 4 && status === 'REWORK_REQUIRED' ? 'Return for correction' : phase}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 function resolveTabParam(value: string | null): WorkPackageWorkspaceTab | null {
   if (value === 'prerequisites') {
@@ -385,7 +406,7 @@ function WorkPackageWorkspaceInner() {
     workPackage.status === 'REQUESTED' &&
     (!project.my_contractor_id || workPackage.contractor_id === project.my_contractor_id)
   const statusBadge = workPackageStatusVisual(workPackage.status)
-  const readiness = readinessQuery.data ?? null
+  const readiness = readinessQuery.isError ? null : readinessQuery.data ?? null
   const zoneModeLabel = formatZoneModeLabel(workPackage.assigned_zone_mode ?? project.zone_mode)
 
   const navOrigin = (location.state as { returnTo?: unknown; returnLabel?: unknown } | null) ?? null
@@ -431,7 +452,7 @@ function WorkPackageWorkspaceInner() {
                 {statusBadge.label}
               </Badge>
               {!isProjectActive && (
-                <Badge className="rounded-badge border border-line-300 bg-paper-100 px-2 py-0.5 text-[11.5px] font-semibold text-graphite-700">
+                <Badge className="rounded-badge border border-line-300 bg-paper-100 px-2 py-0.5 text-xs font-semibold text-graphite-700">
                   Archived project read-only mode
                 </Badge>
               )}
@@ -491,15 +512,15 @@ function WorkPackageWorkspaceInner() {
               </Button>
             )}
             {isAssignedEngineer && workPackage.status === 'IN_PROGRESS' && (
-              <Button
+              <ConfirmAction record={workPackage.title}
                 type="button"
                 variant="primary"
                 disabled={executionMutation.isPending}
-                onClick={() => executionMutation.mutate('submit-for-evidence')}
+                onConfirm={() => executionMutation.mutate('submit-for-evidence')}
                 className="min-h-12 w-full sm:min-h-11 sm:w-auto"
               >
                 {executionMutation.isPending ? 'Submitting...' : 'Mark Work Completed'}
-              </Button>
+              </ConfirmAction>
             )}
             {isAssignedEngineer &&
               (workPackage.status === 'EVIDENCE_PENDING' ||
@@ -679,6 +700,7 @@ function WorkPackageWorkspaceInner() {
         >
           <Card className="atlas-panel border border-line-300 bg-drafting-0 p-5">
             <h2 className="text-[16px] font-semibold text-graphite-900">Scope &amp; Progress</h2>
+            <PackageLifecycle status={workPackage.status} />
             <p className="mt-2 text-[14px] leading-[22px] text-graphite-700">
               {workPackage.description || 'No additional scope notes recorded for this work package.'}
             </p>
@@ -790,7 +812,7 @@ function WorkPackageWorkspaceInner() {
             </div>
             <dl className="mt-3 grid grid-cols-1 gap-3 text-[13px] sm:grid-cols-3">
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
                   Activity
                 </dt>
                 <dd className="mt-0.5 font-medium text-graphite-900">
@@ -798,7 +820,7 @@ function WorkPackageWorkspaceInner() {
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
                   Assigned Zone
                 </dt>
                 <dd className="mt-0.5 font-medium text-graphite-900">
@@ -809,7 +831,7 @@ function WorkPackageWorkspaceInner() {
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-graphite-500">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-graphite-500">
                   Execution Window (IST)
                 </dt>
                 <dd className="mt-0.5 tabular-nums-mono text-[12.5px] font-medium text-graphite-900">

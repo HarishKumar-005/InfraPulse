@@ -1,3 +1,4 @@
+import { BookingStrip } from './BookingStrip'
 import { Alert, Button, Input, Select, Textarea } from '../../components/ui/Primitives'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
@@ -303,9 +304,8 @@ export function WorkRequestFormPanel({
   const endUtcPreview = appDateTimeInputToUtcIso(plannedEnd)
   const selectedZoneConfirmedBookings = workZoneId
     ? zoneReservations
-        .filter((res) => res.work_zone_id === workZoneId && res.status === 'CONFIRMED')
+        .filter((res) => (res.zone_id ?? res.work_zone_id) === workZoneId && res.status === 'CONFIRMED')
         .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime())
-        .slice(0, 5)
     : []
 
   return (
@@ -326,7 +326,7 @@ export function WorkRequestFormPanel({
             >
               Submit Work Request
             </h2>
-            <span className="rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-[11px] font-semibold text-graphite-700">
+            <span className="rounded-badge border border-line-300 bg-survey-50 px-2 py-0.5 text-xs font-semibold text-graphite-700">
               {projectZoneMode === 'STATIC' ? 'Static grid zones' : 'Dynamic zones'}
             </span>
           </div>
@@ -488,21 +488,7 @@ export function WorkRequestFormPanel({
               {fieldErrors.workZoneId}
             </p>
           )}
-          {selectedZoneConfirmedBookings.length > 0 && (
-            <div className="mt-2 rounded-control border border-line-200 bg-survey-50 px-3 py-2 text-[12px]">
-              <p className="font-semibold text-graphite-900">{zoneReservationsScopeLabel}</p>
-              <ul className="mt-1 space-y-0.5 tabular-nums-mono text-[11.5px] text-graphite-700">
-                {selectedZoneConfirmedBookings.map((booking) => (
-                  <li key={booking.id}>
-                    {formatAppDateTime(booking.start_at)} → {formatAppDateTime(booking.end_at)} ·{' '}
-                    <span className="font-sans font-medium text-graphite-900">
-                      {booking.activity_name}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <BookingStrip bookings={selectedZoneConfirmedBookings} label={zoneReservationsScopeLabel} />
         </div>
 
         <div>

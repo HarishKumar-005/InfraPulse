@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { useOptionalDraftNavigationGuard } from '../../features/coordination/draftNavigationGuardCore'
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { APP_TIMEZONE_LABEL } from '../../config/timezoneConfig'
@@ -17,16 +19,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const guard = useOptionalDraftNavigationGuard()
+  const [, scope, projectId, section] = pathname.split('/')
+  const projectPage = scope === 'projects' && Boolean(projectId)
+  const leave = (action: () => void) => {
+    if (document.querySelector('[data-boundary-dirty="true"]') &&
+        !window.confirm('Discard unsaved boundary changes and leave this project?')) return
+    if (guard) guard.confirmNavigation(action)
+    else action()
+  }
 
-  const platformAdminProjectsQuery = useQuery({
+  const accessibleProjectsQuery = useQuery({
     queryKey: ['projects', 'my-workspace'],
     queryFn: () => projectApi.listAll(),
-    enabled: Boolean(user?.is_platform_admin),
+    enabled: Boolean(user?.is_platform_admin || projectPage),
     staleTime: 60_000,
   })
 
+  const projects = accessibleProjectsQuery.data?.items ?? []
+  const current = projectPage ? projects.find(p => p.id === projectId) : undefined
+  function switchProject(id: string) {
+    const next = projects.find(p => p.id === id)
+    if (!next || id === projectId) return
+    const target = section === 'work-packages' ? 'coordination' : section
+    const sameRole = next.my_role_code === current?.my_role_code
+    const permitted = sameRole && (['contractors','activities','checklists','work-zones','spatial-analysis','coordination'].includes(target)
+      || (target === 'members' && next.my_role_code === 'PROJECT_ADMINISTRATOR')
+      || target === 'audit')
+    leave(() => navigate('/projects/' + id + (permitted ? '/' + target : '')))
+  }
+
   const hasProjectMemberships =
-    platformAdminProjectsQuery.isSuccess && platformAdminProjectsQuery.data.items.length > 0
+    accessibleProjectsQuery.isSuccess && accessibleProjectsQuery.data.items.length > 0
 
   const hideProjectNavForPlatformOnlyAdmin =
     Boolean(user?.is_platform_admin) && !hasProjectMemberships
@@ -92,10 +117,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="visually-hidden"> home</span>
         </NavLink>
         <p className="nav-overline">WORKSPACE</p>
-        <nav aria-label="Primary" className="primary-nav">
+        <button type="button" className="mobile-menu" aria-expanded={menuOpen}
+          aria-controls="primary-destinations" onClick={() => setMenuOpen(!menuOpen)}>
+          {menuOpen ? 'Close menu' : 'Menu'}
+        </button>
+        <nav id="primary-destinations" aria-label="Primary" className="primary-nav" data-open={menuOpen}>
           {navDestinations.map((dest) => (
             <NavLink
               key={dest.to}
+              onClick={() => setMenuOpen(false)}
               to={dest.to}
               end={dest.to === '/'}
               aria-label={dest.label}
@@ -108,25 +138,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </NavLink>
           ))}
         </nav>
-        <div className="nav-footer">
-          <span className="nav-overline">FROM PLAN TO PROOF</span>
-          <p>
-            Coordinate work.
-            <br />
-            Keep decisions accountable.
-          </p>
-          <span className="nav-timezone">Chennai · {APP_TIMEZONE_LABEL}</span>
-        </div>
       </aside>
 
       <div className="app-content">
         <header className="app-header">
-          <div className="header-context">
+          {current && section !== 'spatial-analysis' ? (
+            <div className="project-context">
+              <select className="ui-field ui-select" value={projectId} aria-label="Switch project"
+                onChange={e => switchProject(e.target.value)}>
+                {projects.map(p => <option key={p.id} value={p.id}>
+                  {p.name}{p.status === 'ARCHIVED' ? ' (Archived)' : ''}
+                </option>)}
+              </select>
+            </div>
+          ) : <div className="header-context">
             <span className="context-marker" aria-hidden="true" />
             <span>{workspace}</span>
-          </div>
+          </div>}
           <div className="header-actions">
-            <span className="timezone-label">Asia/Kolkata · {APP_TIMEZONE_LABEL}</span>
+            <span className="timezone-label">{APP_TIMEZONE_LABEL}</span>
             {user && (
               <>
                 <NavLink to="/profile" className="operator-link">
@@ -136,10 +166,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span>{user.display_name}</span>
                 </NavLink>
                 <Button
-                  onClick={() => {
+                  onClick={() => leave(() => {
                     navigate('/login', { replace: true, state: null })
                     void logout('Signed out of InfraPulse.')
-                  }}
+                  })}
                   variant="quiet"
                 >
                   <Icon name="logOut" size={14} />

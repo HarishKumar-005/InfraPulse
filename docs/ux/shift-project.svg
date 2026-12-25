@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1600" viewBox="0 0 1440 1600" role="img" aria-labelledby="title desc"><title id="title">01   Project and coordination</title><desc id="desc">Administrator setup and contractor schedule showing a reserved package that is blocked by a predecessor.</desc><defs><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 0L10 10" stroke="#994619" stroke-width="2"/></pattern></defs><g font-family="IBM Plex Sans, Segoe UI, Arial, sans-serif" fill="#202E37"><rect x="0" y="0" width="1440" height="1600" rx="0" fill="#E2E8E9" stroke="none" />
+<text x="40" y="50" font-size="28" font-weight="700" fill="#172F3D" text-anchor="start">01   Project and coordination</text>
+<text x="1400" y="50" font-size="14" font-weight="600" fill="#52616A" text-anchor="end">INFRAPULSE    /    DESIGN STUDY     •     ILLUSTRATIVE DATA</text>
+<text x="40" y="102" font-size="16" font-weight="700" fill="#245D78" text-anchor="start">A    /    PROJECT HOME</text>
+<text x="280" y="102" font-size="18" font-weight="500" fill="#172F3D" text-anchor="start">Resolve exceptions before reading totals. Each item links to its source.</text>
+<g transform="translate(40 126)"><rect x="0" y="0" width="1360" height="650" rx="10" fill="#F4F5F3" stroke="#BEC8CA" />
+<rect x="0" y="0" width="204" height="650" rx="10" fill="#172F3D" stroke="none" />
+<rect x="190" y="0" width="14" height="650" rx="0" fill="#172F3D" stroke="none" />
+<text x="22" y="39" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">InfraPulse</text>
+<text x="22" y="86" font-size="13" font-weight="600" fill="#BBCBD3" text-anchor="start">WORKSPACE</text>
+<rect x="10" y="104" width="183" height="44" rx="6" fill="#245D78" stroke="none" />
+<rect x="10" y="104" width="4" height="44" rx="2" fill="#BBCBD3" stroke="none" />
+<text x="23" y="132" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">My Workspace</text>
+<text x="23" y="182" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Projects</text>
+<text x="23" y="232" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Work-Zone Map</text>
+<text x="23" y="282" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Overview</text>
+<text x="23" y="332" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Work &amp; Schedule</text>
+<text x="23" y="382" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Zones</text>
+<text x="23" y="432" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Team &amp; Standards</text>
+<text x="23" y="482" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Audit</text>
+<text x="22" y="616" font-size="16" font-weight="500" fill="#BBCBD3" text-anchor="start">Operator profile</text>
+<rect x="204" y="0" width="1156" height="56" rx="0" fill="#FFFFFF" stroke="none" />
+<text x="230" y="35" font-size="18" font-weight="600" fill="#245D78" text-anchor="start">Sector A corridor    ▾</text>
+<text x="457" y="35" font-size="16" font-weight="500" fill="#52616A" text-anchor="start">Project Administrator</text>
+<text x="1334" y="35" font-size="16" font-weight="500" fill="#52616A" text-anchor="end">IST     /     Account    ▾</text>
+<text x="230" y="111" font-size="32" font-weight="600" fill="#202E37" text-anchor="start">Project operations</text>
+<text x="230" y="143" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">Dynamic zones     /     Updated 09:14 IST</text>
+<rect x="1128" y="84" width="206" height="44" rx="6" fill="#245D78" stroke="#245D78" />
+<text x="1231" y="111" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Review blocked work</text>
+<rect x="230" y="174" width="700" height="445" rx="10" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="253" y="216" font-size="22" font-weight="600" fill="#202E37" text-anchor="start">Needs attention</text>
+<text x="253" y="253" font-size="13" font-weight="600" fill="#52616A" text-anchor="start">WORK PACKAGE   /   CAUSE</text>
+<text x="772" y="253" font-size="13" font-weight="600" fill="#52616A" text-anchor="start">NEXT ACTION</text>
+<rect x="231" y="271" width="698" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<rect x="230" y="271" width="4" height="104" rx="0" fill="#994619" stroke="none" />
+<text x="253" y="308" font-size="19" font-weight="600" fill="#202E37" text-anchor="start">Road restoration</text>
+<text x="253" y="340" font-size="16" font-weight="400" fill="#994619" text-anchor="start">Slot reserved · waiting for cable installation acceptance</text>
+<text x="772" y="322" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">View planning</text>
+<rect x="231" y="375" width="698" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<text x="253" y="412" font-size="19" font-weight="600" fill="#202E37" text-anchor="start">Cable installation</text>
+<text x="253" y="444" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">Evidence submitted · waiting for the Quality Inspector</text>
+<text x="772" y="426" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">View submission</text>
+<rect x="231" y="479" width="698" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<text x="253" y="516" font-size="19" font-weight="600" fill="#202E37" text-anchor="start">Road cutting</text>
+<text x="253" y="548" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">No field engineer assigned for the next window</text>
+<text x="772" y="530" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Assign engineer</text>
+<rect x="950" y="174" width="384" height="234" rx="10" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="974" y="216" font-size="21" font-weight="600" fill="#202E37" text-anchor="start">Project setup</text>
+<text x="974" y="255" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">5 checks reviewed</text>
+<text x="974" y="289" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">Coverage includes each contractor</text>
+<text x="974" y="313" font-size="16" font-weight="400" fill="#202E37" text-anchor="start">and an independent inspector.</text>
+<text x="974" y="371" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Review setup checks    →</text>
+<rect x="950" y="428" width="384" height="191" rx="10" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="974" y="471" font-size="20" font-weight="600" fill="#202E37" text-anchor="start">Accepted packages</text>
+<text x="974" y="513" font-size="26" font-weight="600" fill="#202E37" text-anchor="start">4 of 12</text>
+<rect x="974" y="535" width="336" height="8" rx="4" fill="#E7F0F5" stroke="none" />
+<rect x="974" y="535" width="112" height="8" rx="4" fill="#245D78" stroke="none" />
+<text x="974" y="584" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">Excludes 1 cancelled package</text>
+</g>
+<text x="40" y="854" font-size="16" font-weight="700" fill="#245D78" text-anchor="start">B    /    COORDINATION</text>
+<text x="280" y="854" font-size="18" font-weight="500" fill="#172F3D" text-anchor="start">Focusing the zone preserves the register. A confirmed booking does not release blocked work.</text>
+<g transform="translate(40 880)"><rect x="0" y="0" width="1360" height="650" rx="10" fill="#F4F5F3" stroke="#BEC8CA" />
+<rect x="0" y="0" width="204" height="650" rx="10" fill="#172F3D" stroke="none" />
+<rect x="190" y="0" width="14" height="650" rx="0" fill="#172F3D" stroke="none" />
+<text x="22" y="39" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">InfraPulse</text>
+<text x="22" y="86" font-size="13" font-weight="600" fill="#BBCBD3" text-anchor="start">WORKSPACE</text>
+<text x="23" y="132" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">My Workspace</text>
+<text x="23" y="182" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Projects</text>
+<text x="23" y="232" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Work-Zone Map</text>
+<text x="23" y="282" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Overview</text>
+<rect x="10" y="304" width="183" height="44" rx="6" fill="#245D78" stroke="none" />
+<rect x="10" y="304" width="4" height="44" rx="2" fill="#BBCBD3" stroke="none" />
+<text x="23" y="332" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="start">Work &amp; Schedule</text>
+<text x="23" y="382" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Zones</text>
+<text x="23" y="432" font-size="16" font-weight="400" fill="#FFFFFF" text-anchor="start">Project standards</text>
+<text x="22" y="616" font-size="16" font-weight="500" fill="#BBCBD3" text-anchor="start">Operator profile</text>
+<rect x="204" y="0" width="1156" height="56" rx="0" fill="#FFFFFF" stroke="none" />
+<text x="230" y="35" font-size="18" font-weight="600" fill="#245D78" text-anchor="start">Sector A corridor    ▾</text>
+<text x="457" y="35" font-size="16" font-weight="500" fill="#52616A" text-anchor="start">Contractor Supervisor</text>
+<text x="1334" y="35" font-size="16" font-weight="500" fill="#52616A" text-anchor="end">IST     /     Account    ▾</text>
+<text x="230" y="112" font-size="30" font-weight="600" fill="#202E37" text-anchor="start">Work &amp; Schedule</text>
+<rect x="1162" y="80" width="172" height="44" rx="6" fill="#245D78" stroke="#245D78" />
+<text x="1248" y="107" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Request Work</text>
+<rect x="230" y="152" width="1104" height="466" rx="10" fill="#FFFFFF" stroke="#BEC8CA" />
+<text x="250" y="191" font-size="20" font-weight="600" fill="#202E37" text-anchor="start">Work-Zone Coordination Canvas</text>
+<rect x="248" y="211" width="142" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="319" y="238" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Fit all zones</text>
+<rect x="402" y="211" width="100" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="452" y="238" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Layers</text>
+<rect x="514" y="211" width="104" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="566" y="238" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Expand</text>
+<g transform="translate(249 271)"><rect x="0" y="0" width="417" height="214" rx="4" fill="#EAEDEB" stroke="none" />
+<path d="M73 0l-54 214" fill="none" stroke="#FFFFFF" stroke-width="9" />
+<path d="M146 0l-54 214" fill="none" stroke="#FFFFFF" stroke-width="9" />
+<path d="M219 0l-54 214" fill="none" stroke="#FFFFFF" stroke-width="9" />
+<path d="M292 0l-54 214" fill="none" stroke="#FFFFFF" stroke-width="9" />
+<path d="M365 0l-54 214" fill="none" stroke="#FFFFFF" stroke-width="9" />
+<path d="M0 80L417 166M0 11L417 97" fill="none" stroke="#FFFFFF" stroke-width="12" />
+<path d="M23 168L390 31" fill="none" stroke="#FFFFFF" stroke-width="31" />
+<path d="M70 124L288 43L309 96L92 178Z" fill="none" stroke="#172F3D" stroke-width="11" />
+<path d="M70 124L288 43L309 96L92 178Z" fill="none" stroke="#FFFFFF" stroke-width="7" />
+<path d="M70 124L288 43L309 96L92 178Z" fill="#B7D2E1" stroke="#145781" stroke-width="4" />
+<path d="M70 124L288 43L309 96L92 178Z" fill="url(#hatch)" stroke="#994619" stroke-width="2" stroke-dasharray="4 4"/>
+<path d="M311 36L376 12L399 63L335 87Z" fill="none" stroke="#485F70" stroke-width="3" stroke-dasharray="8 5"/>
+<text x="12" y="201" font-size="13" font-weight="500" fill="#52616A" text-anchor="start">Schematic geometry</text>
+</g>
+<path d="M250 511h32" fill="none" stroke="#145781" stroke-width="4" />
+<text x="290" y="516" font-size="15" font-weight="400" fill="#202E37" text-anchor="start">Active</text>
+<path d="M356 511h32" fill="none" stroke="#485F70" stroke-width="3" stroke-dasharray="8 5"/>
+<text x="396" y="516" font-size="15" font-weight="400" fill="#202E37" text-anchor="start">Draft</text>
+<rect x="459" y="501" width="28" height="18" rx="0" fill="url(#hatch)" stroke="#994619" />
+<text x="497" y="516" font-size="15" font-weight="400" fill="#202E37" text-anchor="start">Blocked work</text>
+<text x="249" y="557" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">North arterial corridor</text>
+<text x="249" y="588" font-size="16" font-weight="600" fill="#245D78" text-anchor="start">Filter to map zone   →</text>
+<rect x="687" y="174" width="1" height="418" rx="0" fill="#BEC8CA" stroke="none" />
+<text x="711" y="194" font-size="18" font-weight="600" fill="#245D78" text-anchor="start">Packages</text>
+<rect x="711" y="205" width="83" height="3" rx="0" fill="#245D78" stroke="none" />
+<text x="825" y="194" font-size="18" font-weight="500" fill="#52616A" text-anchor="start">Reservations</text>
+<rect x="711" y="226" width="365" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="725" y="254" font-size="16" font-weight="400" fill="#52616A" text-anchor="start">Search package or zone</text>
+<rect x="1088" y="226" width="104" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="1140" y="253" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Filters</text>
+<rect x="710" y="291" width="604" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<rect x="710" y="291" width="4" height="98" rx="0" fill="#245D78" stroke="none" />
+<text x="728" y="326" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Road restoration</text>
+<rect x="909" y="305" width="109" height="28" rx="4" fill="#FFF0E5" stroke="none" />
+<text x="919" y="324" font-size="14" font-weight="600" fill="#994619" text-anchor="start">Blocked</text>
+<text x="728" y="360" font-size="15" font-weight="400" fill="#52616A" text-anchor="start">Slot reserved · waiting for cable acceptance</text>
+<rect x="1165" y="313" width="143" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="1236.5" y="340" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Planning</text>
+<rect x="710" y="391" width="604" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<text x="728" y="426" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Cable installation</text>
+<rect x="909" y="405" width="165" height="28" rx="4" fill="#E7F0F5" stroke="none" />
+<text x="919" y="424" font-size="14" font-weight="600" fill="#245D78" text-anchor="start">Awaiting inspection</text>
+<text x="728" y="460" font-size="15" font-weight="400" fill="#52616A" text-anchor="start">Submitted for independent review</text>
+<rect x="1165" y="413" width="143" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="1236.5" y="440" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Open</text>
+<rect x="710" y="491" width="604" height="1" rx="0" fill="#BEC8CA" stroke="none" />
+<text x="728" y="526" font-size="18" font-weight="600" fill="#202E37" text-anchor="start">Road cutting</text>
+<rect x="909" y="505" width="109" height="28" rx="4" fill="#E7F0F5" stroke="none" />
+<text x="919" y="524" font-size="14" font-weight="600" fill="#245D78" text-anchor="start">Slot needed</text>
+<text x="728" y="560" font-size="15" font-weight="400" fill="#52616A" text-anchor="start">Existing request · no reservation</text>
+<rect x="1165" y="513" width="143" height="44" rx="6" fill="#FFFFFF" stroke="#657985" />
+<text x="1236.5" y="540" font-size="16" font-weight="600" fill="#245D78" text-anchor="middle">Reserve Slot</text>
+</g>
+<text x="40" y="1573" font-size="15" font-weight="500" fill="#52616A" text-anchor="start">CONCEPT ONLY     /     Example records and schematic imagery. No live project, measured geometry or submitted evidence.</text>
+</g></svg>

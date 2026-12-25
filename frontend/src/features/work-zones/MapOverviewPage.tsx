@@ -205,7 +205,7 @@ export function MapOverviewPage() {
                 <summary className="cursor-pointer font-medium text-graphite-600 hover:text-graphite-900">
                   Coordinate details
                 </summary>
-                <span className="mt-1 block tabular-nums-mono text-[11px] text-graphite-600">
+                <span className="mt-1 block tabular-nums-mono text-xs text-graphite-600">
                   Center {DEFAULT_CHENNAI_LAT}, {DEFAULT_CHENNAI_LNG} · World Geodetic System (WGS84 / SRID 4326)
                 </span>
               </details>

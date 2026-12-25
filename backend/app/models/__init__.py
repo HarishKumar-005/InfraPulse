@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM model registry for InfraPulse (all 25 ORM tables)."""
+"""SQLAlchemy ORM model registry (34 tables: 25 P0 + 3 Payment Phase 1 + 6 Payment Phase 2)."""
 from __future__ import annotations
 
 from app.models.activity_compatibility import ActivityCompatibility
@@ -7,12 +7,21 @@ from app.models.ai_finding import AIFinding
 from app.models.audit_event import AuditEvent
 from app.models.auth_refresh_session import AuthRefreshSession
 from app.models.contractor import Contractor
+from app.models.contractor_provider_onboarding import ContractorProviderOnboarding
 from app.models.evidence import Evidence
 from app.models.evidence_geofence_check import EvidenceGeofenceCheck
 from app.models.evidence_location import EvidenceLocation
 from app.models.evidence_requirement import EvidenceRequirement
 from app.models.evidence_submission import EvidenceSubmission
 from app.models.human_decision import HumanDecision
+from app.models.payment_authorization_event import PaymentAuthorizationEvent
+from app.models.payment_execution_event import PaymentExecutionEvent
+from app.models.payment_execution_outbox import PaymentExecutionOutboxJob
+from app.models.payment_instruction import PaymentInstruction
+from app.models.payment_milestone import PaymentMilestone
+from app.models.payment_milestone_work_package import PaymentMilestoneWorkPackage
+from app.models.payment_reconciliation_record import PaymentReconciliationRecord
+from app.models.payment_webhook_receipt import PaymentWebhookReceipt
 from app.models.platform_role import PlatformRole
 from app.models.project import Project
 from app.models.project_contractor import ProjectContractor
@@ -34,12 +43,21 @@ __all__ = [
     "AuditEvent",
     "AuthRefreshSession",
     "Contractor",
+    "ContractorProviderOnboarding",
     "Evidence",
     "EvidenceGeofenceCheck",
     "EvidenceLocation",
     "EvidenceRequirement",
     "EvidenceSubmission",
     "HumanDecision",
+    "PaymentAuthorizationEvent",
+    "PaymentExecutionEvent",
+    "PaymentExecutionOutboxJob",
+    "PaymentInstruction",
+    "PaymentMilestone",
+    "PaymentMilestoneWorkPackage",
+    "PaymentReconciliationRecord",
+    "PaymentWebhookReceipt",
     "PlatformRole",
     "Project",
     "ProjectContractor",

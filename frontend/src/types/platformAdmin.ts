@@ -4,6 +4,7 @@ import type { ProjectStatus } from './project'
 
 export type PlatformRoleCode = 'PLATFORM_ADMINISTRATOR'
 export type PlatformAdminMutationStatus = 'ASSIGNED' | 'DEACTIVATED' | 'UNCHANGED'
+export type FinanceApproverMutationStatus = 'ASSIGNED' | 'REACTIVATED' | 'DEACTIVATED'
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED'
 export type EmailDeliveryStatus = 'NOT_APPLICABLE' | 'SENT' | 'FAILED' | 'NOT_CONFIGURED'
 
@@ -13,6 +14,7 @@ export interface PlatformAdminUserSummary {
   display_name: string
   is_active: boolean
   is_platform_admin: boolean
+  is_finance_approver?: boolean
   created_at: string
 }
 
@@ -141,4 +143,30 @@ export interface InvitationAcceptResponse {
   token_type?: 'bearer' | null
   expires_in?: number | null
   user?: UserPublic | null
+}
+
+export interface FinanceApproverRead {
+  membership_id: string
+  project_id: string
+  user_id: string
+  user_email: string
+  user_display_name: string
+  user_is_active: boolean
+  role_code: RoleCode
+  is_active: boolean
+  assigned_by_user_id: string | null
+  assigned_at: string
+  deactivated_at: string | null
+  deactivated_by_user_id: string | null
+}
+
+export interface FinanceApproverListResponse {
+  items: FinanceApproverRead[]
+  active_count: number
+  total: number
+}
+
+export interface FinanceApproverMutationResponse {
+  assignment: FinanceApproverRead
+  mutation_status: FinanceApproverMutationStatus
 }

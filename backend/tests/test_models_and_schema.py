@@ -43,6 +43,15 @@ EXPECTED_TABLES = frozenset(
         "ai_findings",
         "human_decisions",
         "audit_events",
+        "payment_milestones",
+        "payment_milestone_work_packages",
+        "payment_authorization_events",
+        "contractor_provider_onboardings",
+        "payment_instructions",
+        "payment_execution_outbox",
+        "payment_execution_events",
+        "payment_webhook_receipts",
+        "payment_reconciliation_records",
     }
 )
 
@@ -156,6 +165,7 @@ def test_postgres_schema_reference_data_and_spatial_indexes(db_conn: Connection)
         "CONTRACTOR_SUPERVISOR",
         "FIELD_ENGINEER",
         "QUALITY_INSPECTOR",
+        "FINANCE_APPROVER",
     }
 
     activity_codes = set(db_conn.execute(text("SELECT code FROM activity_types")).scalars())

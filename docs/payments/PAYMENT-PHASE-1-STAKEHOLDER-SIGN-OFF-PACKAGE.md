@@ -2,7 +2,7 @@
 
 **Package Date:** 2026-12-25  
 **Package Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(Project-level team approval recorded for **B1–B5**, incl. **`INR`-only** amendment to **B2**, for the Virtusa Jatayu Season 6 student prototype only)*  
-**Implementation Status:** **APPROVED FOR PROTOTYPE (Documentation Only in This Update)** *(Zero payment code, migrations, tables, APIs, or UI implemented yet; Prerequisite B baseline checkpoint remains pending before migrations)*  
+**Implementation Status:** **APPROVED FOR PROTOTYPE (Increment 1 Ready to Execute)** *(Prerequisite B satisfied as **`P0_BASELINE_PRESERVED`** at `v5.0` HEAD `56931a512edcaa83e3d96ebc8bd034e33b35e6b4`; zero payment code, migrations, tables, APIs, or UI implemented at this package checkpoint)*  
 **Source Authority:** [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md) *(cross-checked against all eight canonical documents listed in Section 8)*  
 **Document Purpose:** Record of the **project team's design baseline approval** for **B1–B5** (student prototype scope) and explicit limitation noting that external stakeholder approval has **not** been obtained.
 
@@ -289,14 +289,14 @@ All previously identified permission, schema, and wording contradictions have be
 ### Three Distinct Pre-Implementation Prerequisites
 
 1. **Prerequisite A — Team-Level Prototype Approval *(Completed `2026-12-25` UTC — External Approval Not Obtained)*:** **B1–B5** (incl. **`INR`-only** **B2** amendment) were explicitly approved for the **Virtusa Jatayu Season 6 student prototype** by **Harish Kumar S P (Team Lead, Tech Igniters)** in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md). External client, Finance Department, legal, or independent business stakeholder approval has **not** been obtained and remains required before any production or commercial deployment.
-2. **Prerequisite B — P0 Baseline Checkpoint *(Still Pending Before Migrations)*:** The existing `v5.0` P0 hardening changes are documented as uncommitted in the baseline record. An explicit baseline checkpoint decision must be recorded before Payment Phase 1 migrations begin, preserving existing P0 hardening work without overwriting, discarding, or silently incorporating it.
+2. **Prerequisite B — P0 Baseline Checkpoint *(Satisfied — `P0_BASELINE_PRESERVED`, `2026-12-25` UTC)*:** Verified against live `v5.0` `HEAD` `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (clean working tree; all 12 P0 hardening/audit files committed and preserved intact inside `399213a`). Zero direct file overlap with Increment 1's 16 target files + Migration A (`backend/app/models/__init__.py` is an adjacent touchpoint only in Increment 2).
 3. **Prerequisite C — Development Database Cleanup *(Optional Hygiene, Non-Equivalent)*:** Owner-admin cleanup of the known leftover P0 test project (`7cb938b5-aeec-4db7-93bd-b136bb9363ee`) is optional hygiene prior to migration testing and must **not** be treated as equivalent to Prerequisite A or Prerequisite B. *(No database was accessed or modified during documentation preparation.)*
 
 **Testing Status:** Zero Payment Phase 1 tests (`PM-M1`–`PM-M9`, `PM-E1`–`PM-E18`, `PM-R1`–`PM-R17`, `PM-C1`–`PM-C7`, `PM-F1`–`PM-F7`) have been executed; all remain proposed specifications awaiting implementation.
 
 ---
 
-## 8. Canonical Documentation Suite Reviewed (8 Documents — Unmodified)
+## 8. Companion Payment Phase 1 Documentation Suite (8 Documents Reviewed)
 
 1. [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md) *(Authoritative source for B1–B5)*
 2. [PAYMENT-PHASE-1-FINAL-DESIGN-READINESS-REPORT.md](PAYMENT-PHASE-1-FINAL-DESIGN-READINESS-REPORT.md)
@@ -326,7 +326,7 @@ All previously identified permission, schema, and wording contradictions have be
 > - **B4 (`Q4.1–Q4.2`):** Keep browser-based geofence anomalies advisory only (strict auto-blocking disabled), requiring explicit `FINANCE_APPROVER` acknowledgement persisted on both the milestone and immutable authorization event when warnings exist (`false`/`NULL`/`NULL` when none exist).
 > - **B5 (`Q5.1`):** Require all-or-nothing human `QUALITY_INSPECTOR` acceptance with complete frozen evidence across all linked Work Packages (all linked packages mandatory in Phase 1).
 >
-> **Next step:** After resolving the pre-migration `v5.0` P0 baseline checkpoint (Prerequisite B), prototype implementation will begin strictly with **Increment 1** (role and permission registration only, including registering `PAYMENT_HOLD` — with no payment tables, payment APIs, manual hold APIs, payment UI, or payment processing).
+> **Next step:** With both **B1–B5** (prototype baseline) and Prerequisite B (**`P0_BASELINE_PRESERVED`** at `v5.0` HEAD `56931a512edcaa83e3d96ebc8bd034e33b35e6b4`) satisfied, prototype implementation starts strictly with **Increment 1** (role and permission registration only, including registering `PAYMENT_HOLD` — with no payment tables, payment APIs, manual hold APIs, payment UI, or payment processing).
 >
 > Thank you,  
 > *[Sender Name / Role — to be filled in before sending]*

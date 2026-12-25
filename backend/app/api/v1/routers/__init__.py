@@ -15,6 +15,8 @@ from app.api.v1.routers import (
     inspection,
     invitations,
     memberships,
+    payment_milestones,
+    payment_sandbox,
     platform_admin,
     projects,
     static_zones,
@@ -39,3 +41,5 @@ api_v1_router.include_router(evidence.router)
 api_v1_router.include_router(ai_inspection.router)
 api_v1_router.include_router(inspection.router)
 api_v1_router.include_router(audit.router)
+api_v1_router.include_router(payment_milestones.router)
+api_v1_router.include_router(payment_sandbox.router)

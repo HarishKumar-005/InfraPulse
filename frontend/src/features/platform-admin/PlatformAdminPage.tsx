@@ -129,6 +129,7 @@ export function PlatformAdminPage() {
     | { kind: 'archive_project'; projectId: string; projectName: string }
     | { kind: 'revoke_admin'; userId: string; userEmail: string }
     | { kind: 'revoke_invite'; projectId: string; invitationId: string; invitedEmail: string }
+    | { kind: 'revoke_finance_approver'; projectId: string; userId: string; userEmail: string }
     | null
   >(null)
 
@@ -157,6 +158,11 @@ export function PlatformAdminPage() {
   // Project detail management forms
   const [assignExistingUserId, setAssignExistingUserId] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
+  const [assignFinanceUserId, setAssignFinanceUserId] = useState('')
+  const [assignFinanceReason, setAssignFinanceReason] = useState('')
+  const [assignFinanceError, setAssignFinanceError] = useState<string | null>(null)
+  const [revokeFinanceReason, setRevokeFinanceReason] = useState('')
+  const [revokeFinanceError, setRevokeFinanceError] = useState<string | null>(null)
 
   // Platform admins tab state
   const [includeInactiveAdmins, setIncludeInactiveAdmins] = useState(false)
@@ -217,6 +223,12 @@ export function PlatformAdminPage() {
   const projectDetailQuery = useQuery({
     queryKey: ['platform-admin', 'project', effectiveProjectId],
     queryFn: () => platformApi.getProject(effectiveProjectId!),
+    enabled: isPlatformAdmin && Boolean(effectiveProjectId) && activeTab === 'projects',
+  })
+
+  const financeApproversQuery = useQuery({
+    queryKey: ['platform-admin', 'finance-approvers', effectiveProjectId],
+    queryFn: () => platformApi.listFinanceApprovers(effectiveProjectId!, true),
     enabled: isPlatformAdmin && Boolean(effectiveProjectId) && activeTab === 'projects',
   })
 
@@ -329,6 +341,56 @@ export function PlatformAdminPage() {
     },
     onError: (err) => {
       setCreateError(errorMessage(err, 'Failed to create project.'))
+    },
+  })
+
+  const assignFinanceApproverMutation = useMutation({
+    mutationFn: ({
+      projectId,
+      userId,
+      reason,
+    }: {
+      projectId: string
+      userId: string
+      reason: string
+    }) => platformApi.assignFinanceApprover(projectId, { user_id: userId, reason }),
+    onSuccess: (res) => {
+      setAssignFinanceUserId('')
+      setAssignFinanceReason('')
+      setAssignFinanceError(null)
+      setFeedbackBanner({
+        tone: 'success',
+        text: `Assigned Finance Approver ${res.assignment.user_display_name} (${res.assignment.user_email}).`,
+      })
+      invalidatePlatformQueries(res.assignment.project_id)
+    },
+    onError: (err) => {
+      setAssignFinanceError(errorMessage(err, 'Could not assign Finance Approver.'))
+    },
+  })
+
+  const revokeFinanceApproverMutation = useMutation({
+    mutationFn: ({
+      projectId,
+      userId,
+      reason,
+    }: {
+      projectId: string
+      userId: string
+      reason: string
+    }) => platformApi.revokeFinanceApprover(projectId, userId, { reason }),
+    onSuccess: (res) => {
+      setRevokeFinanceReason('')
+      setRevokeFinanceError(null)
+      setConfirmAction(null)
+      setFeedbackBanner({
+        tone: 'success',
+        text: `Revoked Finance Approver ${res.assignment.user_display_name} (${res.assignment.user_email}).`,
+      })
+      invalidatePlatformQueries(res.assignment.project_id)
+    },
+    onError: (err) => {
+      setRevokeFinanceError(errorMessage(err, 'Could not revoke Finance Approver.'))
     },
   })
 
@@ -552,7 +614,7 @@ export function PlatformAdminPage() {
   }
 
   const eligibleForPlatformAdmin = (usersQuery.data?.items ?? []).filter(
-    (u) => u.is_active && !u.is_platform_admin,
+    (u) => u.is_active && !u.is_platform_admin && !u.is_finance_approver,
   )
 
   const seenUserIds = new Set<string>()
@@ -574,6 +636,16 @@ export function PlatformAdminPage() {
   )
   const eligibleForProjectAdmin = uniqueActiveUsers.filter(
     (u) => !assignedProjectAdminIds.has(u.id),
+  )
+
+  const activeFinanceApproverIds = new Set(
+    (financeApproversQuery.data?.items ?? [])
+      .filter((fa) => fa.is_active)
+      .map((fa) => fa.user_id),
+  )
+  // Exclude self, active PLATFORM_ADMINISTRATOR users, and users already active as FINANCE_APPROVER here.
+  const eligibleForFinanceApprover = uniqueActiveUsers.filter(
+    (u) => u.id !== user?.id && !u.is_platform_admin && !activeFinanceApproverIds.has(u.id),
   )
 
   const summarySource = allProjectsSummaryQuery.data?.items ?? []
@@ -1319,6 +1391,167 @@ export function PlatformAdminPage() {
                       </div>
                     )}
                   </div>
+
+                  <div className="border-t border-line-300 pt-4">
+                    <h3 className="text-[14px] font-semibold text-graphite-900">
+                      Finance Approvers ({financeApproversQuery.data?.active_count ?? 0} active)
+                    </h3>
+                    <p className="mt-0.5 text-[12px] text-graphite-600">
+                      Project-scoped authorization role managed only by Platform Administrators.
+                      Active Platform Administrators and self-assignment are excluded.
+                    </p>
+
+                    {financeApproversQuery.isLoading ? (
+                      <p className="mt-2 text-[12px] text-graphite-600">Loading Finance Approvers...</p>
+                    ) : financeApproversQuery.isError ? (
+                      <Alert className="mt-2 border-hazard-crimson-700 bg-hazard-crimson-100 text-hazard-crimson-700">
+                        {errorMessage(financeApproversQuery.error, 'Could not load Finance Approvers.')}
+                      </Alert>
+                    ) : (financeApproversQuery.data?.items.length ?? 0) === 0 ? (
+                      <p className="mt-2 text-[12px] text-graphite-500">
+                        No Finance Approvers assigned on this project yet.
+                      </p>
+                    ) : (
+                      <ul className="mt-2 divide-y divide-line-200 rounded-control border border-line-200">
+                        {financeApproversQuery.data?.items.map((fa) => (
+                          <li
+                            key={fa.membership_id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]"
+                          >
+                            <div>
+                              <div className="font-semibold text-graphite-900">{fa.user_display_name}</div>
+                              <div className="text-[12px] text-graphite-500">{fa.user_email}</div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge
+                                className={`whitespace-nowrap ${statusBadgeTone(fa.is_active ? 'ACTIVE' : 'REVOKED')}`}
+                              >
+                                {fa.is_active ? 'Active' : 'Revoked'}
+                              </Badge>
+                              {fa.is_active &&
+                                projectDetailQuery.data?.project.status === 'ACTIVE' &&
+                                fa.user_id !== user?.id && (
+                                  <Button
+                                    type="button"
+                                    size="compact"
+                                    variant="danger-outline"
+                                    disabled={revokeFinanceApproverMutation.isPending}
+                                    onClick={() => {
+                                      setRevokeFinanceReason('')
+                                      setRevokeFinanceError(null)
+                                      setConfirmAction({
+                                        kind: 'revoke_finance_approver',
+                                        projectId: projectDetailQuery.data!.project.id,
+                                        userId: fa.user_id,
+                                        userEmail: fa.user_email,
+                                      })
+                                    }}
+                                  >
+                                    Revoke
+                                  </Button>
+                                )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {projectDetailQuery.data.project.status === 'ACTIVE' && (
+                      <form
+                        className="mt-3 space-y-2.5"
+                        noValidate
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          setAssignFinanceError(null)
+                          if (!assignFinanceUserId) {
+                            setAssignFinanceError('Select an eligible non-admin active user.')
+                            return
+                          }
+                          const trimmedReason = assignFinanceReason.trim()
+                          if (!trimmedReason) {
+                            setAssignFinanceError('Provide a reason for assigning Finance Approver.')
+                            return
+                          }
+                          assignFinanceApproverMutation.mutate({
+                            projectId: projectDetailQuery.data!.project.id,
+                            userId: assignFinanceUserId,
+                            reason: trimmedReason,
+                          })
+                        }}
+                      >
+                        {assignFinanceError && (
+                          <Alert
+                            role="alert"
+                            className="border-hazard-crimson-700 bg-hazard-crimson-100 text-[12.5px] text-hazard-crimson-700"
+                          >
+                            {assignFinanceError}
+                          </Alert>
+                        )}
+                        <div>
+                          <label
+                            htmlFor="assign-finance-approver-user"
+                            className="block text-[12px] font-semibold text-graphite-700"
+                          >
+                            Assign Finance Approver
+                          </label>
+                          <Select
+                            id="assign-finance-approver-user"
+                            value={
+                              eligibleForFinanceApprover.some((u) => u.id === assignFinanceUserId)
+                                ? assignFinanceUserId
+                                : ''
+                            }
+                            disabled={eligibleForFinanceApprover.length === 0}
+                            onChange={(e) => {
+                              setAssignFinanceUserId(e.target.value)
+                              if (assignFinanceError) setAssignFinanceError(null)
+                            }}
+                            className="mt-1 w-full"
+                          >
+                            <option value="">
+                              {eligibleForFinanceApprover.length === 0
+                                ? 'No eligible non-admin users available'
+                                : 'Select eligible user...'}
+                            </option>
+                            {eligibleForFinanceApprover.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.display_name} ({u.email})
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="assign-finance-approver-reason"
+                            className="block text-[12px] font-semibold text-graphite-700"
+                          >
+                            Assignment reason <span aria-hidden="true">*</span>
+                          </label>
+                          <Textarea
+                            id="assign-finance-approver-reason"
+                            rows={2}
+                            maxLength={1000}
+                            value={assignFinanceReason}
+                            onChange={(e) => {
+                              setAssignFinanceReason(e.target.value)
+                              if (assignFinanceError) setAssignFinanceError(null)
+                            }}
+                            placeholder="Document why this user is assigned Finance Approver..."
+                            className="mt-1 w-full"
+                          />
+                        </div>
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          disabled={assignFinanceApproverMutation.isPending}
+                        >
+                          {assignFinanceApproverMutation.isPending
+                            ? 'Assigning...'
+                            : 'Assign Finance Approver'}
+                        </Button>
+                      </form>
+                    )}
+                  </div>
                 </div>
               ) : null}
                 </Card>
@@ -1626,10 +1859,12 @@ export function PlatformAdminPage() {
           if (
             archiveProjectMutation.isPending ||
             revokePlatformAdminMutation.isPending ||
-            revokeInviteMutation.isPending
+            revokeInviteMutation.isPending ||
+            revokeFinanceApproverMutation.isPending
           ) {
             return
           }
+          setRevokeFinanceError(null)
           setConfirmAction(null)
         }}
         className="m-auto w-full max-w-md"
@@ -1644,15 +1879,49 @@ export function PlatformAdminPage() {
                 ? 'Archive Project?'
                 : confirmAction.kind === 'revoke_admin'
                   ? 'Revoke Platform Administrator?'
-                  : 'Revoke Onboarding Invitation?'}
+                  : confirmAction.kind === 'revoke_finance_approver'
+                    ? 'Revoke Finance Approver?'
+                    : 'Revoke Onboarding Invitation?'}
             </h2>
             <p className="mt-2 text-[13.5px] leading-[21px] text-graphite-700">
               {confirmAction.kind === 'archive_project'
                 ? `Archiving "${confirmAction.projectName}" puts the project in read-only archival state. Archiving succeeds only when no open work packages or confirmed reservations remain.`
                 : confirmAction.kind === 'revoke_admin'
                   ? `Revoking installation governance access removes Platform Administrator rights from ${confirmAction.userEmail}. Existing project memberships remain intact.`
-                  : `Revoking the single-use invitation for ${confirmAction.invitedEmail} invalidates its link immediately.`}
+                  : confirmAction.kind === 'revoke_finance_approver'
+                    ? `Revoking Finance Approver removes project-scoped payment review authority from ${confirmAction.userEmail} while preserving historical audit records.`
+                    : `Revoking the single-use invitation for ${confirmAction.invitedEmail} invalidates its link immediately.`}
             </p>
+            {confirmAction.kind === 'revoke_finance_approver' && (
+              <div className="mt-3 space-y-2">
+                {revokeFinanceError && (
+                  <Alert
+                    role="alert"
+                    className="border-hazard-crimson-700 bg-hazard-crimson-100 text-[12.5px] text-hazard-crimson-700"
+                  >
+                    {revokeFinanceError}
+                  </Alert>
+                )}
+                <label
+                  htmlFor="revoke-finance-approver-reason"
+                  className="block text-[12px] font-semibold text-graphite-700"
+                >
+                  Revocation reason <span aria-hidden="true">*</span>
+                </label>
+                <Textarea
+                  id="revoke-finance-approver-reason"
+                  rows={2}
+                  maxLength={1000}
+                  value={revokeFinanceReason}
+                  onChange={(e) => {
+                    setRevokeFinanceReason(e.target.value)
+                    if (revokeFinanceError) setRevokeFinanceError(null)
+                  }}
+                  placeholder="Document why Finance Approver access is being revoked..."
+                  className="w-full"
+                />
+              </div>
+            )}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
@@ -1661,9 +1930,13 @@ export function PlatformAdminPage() {
                 disabled={
                   archiveProjectMutation.isPending ||
                   revokePlatformAdminMutation.isPending ||
-                  revokeInviteMutation.isPending
+                  revokeInviteMutation.isPending ||
+                  revokeFinanceApproverMutation.isPending
                 }
-                onClick={() => setConfirmAction(null)}
+                onClick={() => {
+                  setRevokeFinanceError(null)
+                  setConfirmAction(null)
+                }}
               >
                 Cancel
               </Button>
@@ -1673,7 +1946,8 @@ export function PlatformAdminPage() {
                 disabled={
                   archiveProjectMutation.isPending ||
                   revokePlatformAdminMutation.isPending ||
-                  revokeInviteMutation.isPending
+                  revokeInviteMutation.isPending ||
+                  revokeFinanceApproverMutation.isPending
                 }
                 onClick={() => {
                   if (confirmAction.kind === 'archive_project') {
@@ -1682,6 +1956,18 @@ export function PlatformAdminPage() {
                   } else if (confirmAction.kind === 'revoke_admin') {
                     if (revokePlatformAdminMutation.isPending) return
                     revokePlatformAdminMutation.mutate(confirmAction.userId)
+                  } else if (confirmAction.kind === 'revoke_finance_approver') {
+                    if (revokeFinanceApproverMutation.isPending) return
+                    const trimmed = revokeFinanceReason.trim()
+                    if (!trimmed) {
+                      setRevokeFinanceError('Provide a reason for revoking Finance Approver.')
+                      return
+                    }
+                    revokeFinanceApproverMutation.mutate({
+                      projectId: confirmAction.projectId,
+                      userId: confirmAction.userId,
+                      reason: trimmed,
+                    })
                   } else {
                     if (revokeInviteMutation.isPending) return
                     revokeInviteMutation.mutate({
@@ -1693,7 +1979,9 @@ export function PlatformAdminPage() {
               >
                 {archiveProjectMutation.isPending
                   ? 'Archiving...'
-                  : revokePlatformAdminMutation.isPending || revokeInviteMutation.isPending
+                  : revokePlatformAdminMutation.isPending ||
+                      revokeInviteMutation.isPending ||
+                      revokeFinanceApproverMutation.isPending
                     ? 'Revoking...'
                     : confirmAction.kind === 'archive_project'
                       ? 'Confirm archive'

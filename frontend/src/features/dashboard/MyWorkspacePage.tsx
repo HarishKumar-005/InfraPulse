@@ -9,6 +9,7 @@ import { ApiError } from '../../services/apiClient'
 import { projectApi } from '../../services/projectApi'
 import { ContractorSupervisorWorkspace } from './ContractorSupervisorWorkspace'
 import { FieldEngineerWorkspace } from './FieldEngineerWorkspace'
+import { FinanceApproverWorkspace } from './FinanceApproverWorkspace'
 import { ProjectAdministratorWorkspace } from './ProjectAdministratorWorkspace'
 import { QualityInspectorWorkspace } from './QualityInspectorWorkspace'
 import { resolveWorkspaceContext } from './workspaceContext'
@@ -161,6 +162,14 @@ export function MyWorkspacePage() {
     case 'PROJECT_ADMINISTRATOR':
       return (
         <ProjectAdministratorWorkspace
+          workspaceState={workspaceState}
+          onSelectProjectContext={handleSelectProjectContext}
+          isPlatformAdmin={isPlatformAdmin}
+        />
+      )
+    case 'FINANCE_APPROVER':
+      return (
+        <FinanceApproverWorkspace
           workspaceState={workspaceState}
           onSelectProjectContext={handleSelectProjectContext}
           isPlatformAdmin={isPlatformAdmin}

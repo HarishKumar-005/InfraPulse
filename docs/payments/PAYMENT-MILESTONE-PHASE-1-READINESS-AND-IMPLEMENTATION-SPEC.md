@@ -2,7 +2,7 @@
 
 **Document Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION` — Design Spec Only (Zero Code Implemented; External Stakeholder Approval Not Obtained)**  
 **Approval Reference:** **B1–B5** (incl. **`INR`-only** amendment to **B2**) approved for the **Virtusa Jatayu Season 6 student prototype** by **Harish Kumar S P (Team Lead, Tech Igniters)** on `2026-12-25` (UTC) in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md) *(NOT external client/Finance/legal approval)*  
-**Prepared During:** Use Case 2 Final Implementation Baseline Audit (Branch `v5.0`, Commit `9b975b6`)  
+**Prepared During:** Use Case 2 Final Implementation Baseline Audit (historical baseline: Branch `v5.0`, Commit `9b975b6`; current implementation target baseline: `v5.0` HEAD `56931a512edcaa83e3d96ebc8bd034e33b35e6b4`, `P0_BASELINE_PRESERVED`, Alembic Head `2d9ef637df79`)  
 **Canonical Companions:** [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md) · [PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md](PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md) · [PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md)  
 *(Note: Where earlier draft text differed, this file has been reconciled to match the ADR & Blueprint — notably `LOCK_NAMESPACE_PAYMENT = 2004`, `is_active`, `ON DELETE RESTRICT`, mandatory `MISSING_CONTRACT_AMOUNT`, and `PLATFORM_ADMINISTRATOR` assign/revoke rules for `FINANCE_APPROVER`.)*  
 **Scope Boundary:** Defines the first payment-adjacent increment (**eligibility assessment + authorization workflow**). **Excludes** actual bank transfers, payment gateways, escrow custody, cryptocurrency, blockchain, smart contracts, and automated fund release.

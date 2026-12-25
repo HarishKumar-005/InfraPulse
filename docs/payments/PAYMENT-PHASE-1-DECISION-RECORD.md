@@ -2,7 +2,8 @@
 
 **Document Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(Project-level team approval for the Virtusa Jatayu Season 6 student prototype only — external client/Finance/legal stakeholder approval has **NOT** been obtained)*  
 **Scope:** Payment Phase 1 — Milestone Eligibility & Payment Authorization Workflow (Design & Planning Only; Zero Code Implemented; **`INR` / `₹` Only**)  
-**Baseline:** Branch `v5.0`, Commit `9b975b6e3a22a825f69c3fe885ea1e8e41771e00` (with uncommitted P0 baseline-hardening edits), Alembic Head `2d9ef637df79`  
+**Baseline:** Branch `v5.0`, Commit `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (`Approved payment docs`; P0 hardening preserved intact in commit `399213a`), Alembic Head `2d9ef637df79`  
+**Prerequisite B Status:** **`P0_BASELINE_PRESERVED`** *(Approved `2026-12-25` UTC by Harish Kumar S P, Team Lead, Tech Igniters; verified clean working tree)*  
 **Related Documents:**
 - Previous Concept Spec: [PAYMENT-MILESTONE-PHASE-1-READINESS-AND-IMPLEMENTATION-SPEC.md](PAYMENT-MILESTONE-PHASE-1-READINESS-AND-IMPLEMENTATION-SPEC.md)
 - Implementation Blueprint: [PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md](PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md)
@@ -21,9 +22,10 @@
 | Check | Observed Value |
 |---|---|
 | Active Branch | `v5.0` |
-| HEAD Commit | `9b975b6e3a22a825f69c3fe885ea1e8e41771e00` (`Completely Redesigned Shiftover`) |
+| HEAD Commit | `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (`Approved payment docs`); commits atop `9b975b6`: `399213a` (`adding payment` — includes all 12 P0 hardening/audit files + initial 4 payment docs), `121f867` (`updated payment docs`), `56931a5` (`Approved payment docs`) |
 | Alembic Head | `2d9ef637df79` (`add_ai_finding_routing_metadata_json`) |
-| Working Tree | P0 closure edits uncommitted (`.env.example`, `docker-compose.yml`, `backend/app/core/config.py`, `backend/app/ai/services/inspection_service.py`, `backend/app/models/__init__.py`, `backend/requirements-dev.txt`, AI tests, AI-03 report, plus untracked `docs/audit/` and `docs/payments/`). All preserved intact. |
+| Working Tree | Clean (`git status --short` empty; zero unstaged/staged modifications). All 12 P0 baseline files are committed and preserved intact in `399213a` (`.env.example`, `docker-compose.yml`, `backend/app/core/config.py`, `backend/app/ai/services/inspection_service.py`, `backend/app/models/__init__.py`, `backend/requirements-dev.txt`, `backend/tests/test_ai_03_routing_and_explanations.py`, `backend/tests/test_ai_inspection_api.py`, `docs/ai/AI-03-MULTIMODEL-QUOTA-AWARE-VISION-EXPLANATION-IMPLEMENTATION-REPORT.md`, `docs/audit/P0-V5-BASELINE-CLOSURE-REPORT.md`, `docs/audit/USE-CASE-2-FINAL-IMPLEMENTATION-GAP-AUDIT.md`, `docs/audit/USE-CASE-2-REQUIREMENT-TRACEABILITY.csv`). |
+| Prerequisite B Decision | **`P0_BASELINE_PRESERVED`** — Approved `2026-12-25` UTC by **Harish Kumar S P (Team Lead, Tech Igniters)**. Existing P0 work is protected; do not overwrite, discard, or silently absorb it into Payment Phase 1 changes. **Zero direct file overlap** between these 12 P0 files and Increment 1's 16 target files + Migration A (`backend/app/models/__init__.py` is an adjacent touchpoint only in **Increment 2** when registering the 3 new ORM models). |
 | P0 Closure Decision | `READY_WITH_DOCUMENTED_LIMITATIONS` (`222` backend pytest passing, `44/44` Vitest files passing across full + standalone rerun, disposable `infrapulse_migration_test` round-trip clean) |
 | Known Dev-DB Artifact | Leftover test project `7cb938b5-aeec-4db7-93bd-b136bb9363ee` (`Live AI Prep 90916b01`, `2` audit events) in `infrapulse` from P0 `--noconftest` incident (documented for owner admin cleanup) |
 | Payment Implementation Status | **Zero** payment models, tables, migrations, routers, services, or UI exist in `v5.0` |

@@ -293,4 +293,56 @@ describe('InfraPulse Phase 1 / Week 1 / Day 5 Project Memberships UI', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(/session expired or was revoked/i)
   })
+
+  it('excludes FINANCE_APPROVER from PA dropdowns and displays existing FINANCE_APPROVER rows read-only', async () => {
+    const user = userEvent.setup()
+    const financeMembership: MembershipRead = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9',
+      project_id: PROJECT_ID,
+      user_id: '77777777-7777-4777-8777-777777777777',
+      user_display_name: 'Finance Reviewer One',
+      user_email: 'fin1@infrapulse.example.com',
+      user_is_active: true,
+      role_code: 'FINANCE_APPROVER',
+      role_name: 'Finance Approver',
+      contractor_id: null,
+      contractor_name: null,
+      contractor_status: null,
+      is_active: true,
+      created_at: '2026-12-25T10:00:00Z',
+      updated_at: '2026-12-25T10:00:00Z',
+      assigned_by_user_id: '99999999-9999-4999-8999-999999999999',
+      assigned_by_display_name: 'Root Platform Admin',
+      deactivated_at: null,
+      deactivated_by_user_id: null,
+    }
+    vi.spyOn(membershipApi, 'list').mockResolvedValue({
+      items: [...SAMPLE_MEMBERSHIPS, financeMembership],
+      total: 3,
+      limit: 100,
+      offset: 0,
+    })
+    vi.spyOn(membershipApi, 'listAssignableUsers').mockResolvedValue([])
+    vi.spyOn(membershipApi, 'listAssignableContractors').mockResolvedValue([])
+
+    await signInAndNavigateToMemberships(user)
+
+    expect(
+      await screen.findByText('Finance Reviewer One'),
+    ).toBeInTheDocument()
+    const financeRow = screen.getByText('Finance Reviewer One').closest('tr')
+    expect(financeRow).not.toBeNull()
+    expect(within(financeRow!).getByText('Finance Approver')).toBeInTheDocument()
+    expect(within(financeRow!).getByText(/Platform Admin managed/i)).toBeInTheDocument()
+    expect(within(financeRow!).queryByRole('button', { name: /edit role/i })).not.toBeInTheDocument()
+    expect(within(financeRow!).queryByRole('button', { name: /deactivate/i })).not.toBeInTheDocument()
+
+    // Ensure FINANCE_APPROVER is excluded from PA assign dropdown
+    const roleSelect = screen.getByLabelText(/^project role/i) as HTMLSelectElement
+    const roleValues = Array.from(roleSelect.options).map((o) => o.value)
+    expect(roleValues).not.toContain('FINANCE_APPROVER')
+    expect(
+      screen.getByText(/Finance Approver memberships are managed exclusively by a Platform Administrator/i),
+    ).toBeInTheDocument()
+  })
 })

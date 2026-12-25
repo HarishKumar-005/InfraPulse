@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -107,6 +107,11 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
         this.removeAttribute('open')
       }
     }
+    vi.spyOn(platformApi, 'listFinanceApprovers').mockResolvedValue({
+      items: [],
+      active_count: 0,
+      total: 0,
+    })
   })
 
   afterEach(() => {
@@ -603,5 +608,181 @@ describe('PlatformAdminPage & AcceptInvitationPage', () => {
       screen.getByText(/project creation is controlled by Platform Administration\./i),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Create Project/i })).not.toBeInTheDocument()
+  })
+
+  it('manages project Finance Approvers with reason validation, self/admin exclusion, multiple approvers, and 409 errors', async () => {
+    const detail = makeDetail()
+    const OTHER_PLAT_ID = '88888888-8888-4888-8888-888888888888'
+    const FA_1_ID = '55555555-5555-4555-8555-555555555551'
+    const FA_2_ID = '55555555-5555-4555-8555-555555555552'
+
+    vi.spyOn(platformApi, 'listProjects').mockResolvedValue({
+      items: [detail.project],
+      total: 1,
+      limit: 100,
+      offset: 0,
+    })
+    vi.spyOn(platformApi, 'getProject').mockResolvedValue(detail)
+    vi.spyOn(platformApi, 'listUsers').mockResolvedValue({
+      items: [
+        {
+          id: PLATFORM_ADMIN_USER.id,
+          email: PLATFORM_ADMIN_USER.email,
+          display_name: PLATFORM_ADMIN_USER.display_name,
+          is_active: true,
+          is_platform_admin: true,
+          is_finance_approver: false,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+        {
+          id: OTHER_PLAT_ID,
+          email: 'other.plat@example.com',
+          display_name: 'Other Platform Admin',
+          is_active: true,
+          is_platform_admin: true,
+          is_finance_approver: false,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+        {
+          id: FA_1_ID,
+          email: 'fin1@example.com',
+          display_name: 'Finance One',
+          is_active: true,
+          is_platform_admin: false,
+          is_finance_approver: true,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+        {
+          id: FA_2_ID,
+          email: 'fin2@example.com',
+          display_name: 'Finance Two',
+          is_active: true,
+          is_platform_admin: false,
+          is_finance_approver: false,
+          created_at: '2026-12-03T10:00:00Z',
+        },
+      ],
+      total: 4,
+    })
+    vi.spyOn(platformApi, 'listFinanceApprovers').mockResolvedValue({
+      items: [
+        {
+          membership_id: 'fa-m-1',
+          project_id: PROJECT_ID,
+          user_id: FA_1_ID,
+          user_email: 'fin1@example.com',
+          user_display_name: 'Finance One',
+          user_is_active: true,
+          role_code: 'FINANCE_APPROVER',
+          is_active: true,
+          assigned_by_user_id: PLATFORM_ADMIN_USER.id,
+          assigned_at: '2026-12-25T10:00:00Z',
+          deactivated_at: null,
+          deactivated_by_user_id: null,
+        },
+      ],
+      active_count: 1,
+      total: 1,
+    })
+    const assignFaSpy = vi
+      .spyOn(platformApi, 'assignFinanceApprover')
+      .mockRejectedValueOnce(
+        new ApiError(
+          409,
+          'ACTIVE_CONFLICTING_PROJECT_ROLE',
+          'User already holds an active role on this project.',
+        ),
+      )
+      .mockResolvedValueOnce({
+        assignment: {
+          membership_id: 'fa-m-2',
+          project_id: PROJECT_ID,
+          user_id: FA_2_ID,
+          user_email: 'fin2@example.com',
+          user_display_name: 'Finance Two',
+          user_is_active: true,
+          role_code: 'FINANCE_APPROVER',
+          is_active: true,
+          assigned_by_user_id: PLATFORM_ADMIN_USER.id,
+          assigned_at: '2026-12-25T10:05:00Z',
+          deactivated_at: null,
+          deactivated_by_user_id: null,
+        },
+        mutation_status: 'ASSIGNED',
+      })
+    const revokeFaSpy = vi.spyOn(platformApi, 'revokeFinanceApprover').mockResolvedValue({
+      assignment: {
+        membership_id: 'fa-m-1',
+        project_id: PROJECT_ID,
+        user_id: FA_1_ID,
+        user_email: 'fin1@example.com',
+        user_display_name: 'Finance One',
+        user_is_active: true,
+        role_code: 'FINANCE_APPROVER',
+        is_active: false,
+        assigned_by_user_id: PLATFORM_ADMIN_USER.id,
+        assigned_at: '2026-12-25T10:00:00Z',
+        deactivated_at: '2026-12-25T10:10:00Z',
+        deactivated_by_user_id: PLATFORM_ADMIN_USER.id,
+      },
+      mutation_status: 'DEACTIVATED',
+    })
+
+    const { userEv } = await renderAuthenticatedApp(PLATFORM_ADMIN_USER, '/platform-admin')
+    expect(await screen.findByText(/Finance Approvers \(1 active\)/i)).toBeInTheDocument()
+
+    // Dropdown excludes self, other active Platform Admin, and already-active Finance One
+    const select = screen.getByLabelText(/^Assign Finance Approver$/i) as HTMLSelectElement
+    const options = Array.from(select.options)
+      .map((o) => o.value)
+      .filter(Boolean)
+    expect(options).toEqual([FA_2_ID])
+
+    // Blank reason rejected client-side
+    await userEv.selectOptions(select, FA_2_ID)
+    await userEv.click(screen.getByRole('button', { name: /^Assign Finance Approver$/i }))
+    expect(
+      await screen.findByText(/Provide a reason for assigning Finance Approver/i),
+    ).toBeInTheDocument()
+    expect(assignFaSpy).not.toHaveBeenCalled()
+
+    // Valid reason surfaces 409 error cleanly, then succeeds on retry (multiple approvers allowed)
+    await userEv.type(
+      screen.getByLabelText(/Assignment reason/i),
+      'Backup reviewer for prototype',
+    )
+    await userEv.click(screen.getByRole('button', { name: /^Assign Finance Approver$/i }))
+    expect(
+      await screen.findByText(/User already holds an active role on this project/i),
+    ).toBeInTheDocument()
+
+    await userEv.click(screen.getByRole('button', { name: /^Assign Finance Approver$/i }))
+    await waitFor(() => {
+      expect(assignFaSpy).toHaveBeenLastCalledWith(PROJECT_ID, {
+        user_id: FA_2_ID,
+        reason: 'Backup reviewer for prototype',
+      })
+    })
+    expect(await screen.findByText(/Assigned Finance Approver Finance Two/i)).toBeInTheDocument()
+
+    // Revoke requires mandatory non-blank reason
+    const finOneRow = screen.getByText('Finance One').closest('li')
+    expect(finOneRow).not.toBeNull()
+    await userEv.click(within(finOneRow as HTMLElement).getByRole('button', { name: /^Revoke$/i }))
+    expect(screen.getByRole('heading', { name: /Revoke Finance Approver\?/i })).toBeInTheDocument()
+    await userEv.click(screen.getByRole('button', { name: /Confirm revoke/i }))
+    expect(
+      await screen.findByText(/Provide a reason for revoking Finance Approver/i),
+    ).toBeInTheDocument()
+    expect(revokeFaSpy).not.toHaveBeenCalled()
+
+    await userEv.type(screen.getByLabelText(/Revocation reason/i), 'Role rotation completed')
+    await userEv.click(screen.getByRole('button', { name: /Confirm revoke/i }))
+    await waitFor(() => {
+      expect(revokeFaSpy).toHaveBeenCalledWith(PROJECT_ID, FA_1_ID, {
+        reason: 'Role rotation completed',
+      })
+    })
+    expect(await screen.findByText(/Revoked Finance Approver Finance One/i)).toBeInTheDocument()
   })
 })

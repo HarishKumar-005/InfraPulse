@@ -253,6 +253,16 @@ class MembershipService:
         if actor_auth is not None:
             self._assert_actor_remains_active_admin(session, actor_auth=actor_auth)
 
+        if payload.role_code == RoleCode.FINANCE_APPROVER:
+            raise AppError(
+                code="FINANCE_APPROVER_ROLE_RESTRICTED",
+                message=(
+                    "FINANCE_APPROVER memberships may only be assigned or revoked by a "
+                    "Platform Administrator via the platform administration endpoints."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
         project = self._require_project(session, project_id)
         if project.status == "ARCHIVED":
             raise AppError(
@@ -468,6 +478,19 @@ class MembershipService:
         old_is_active = membership.is_active
 
         new_role_code = payload.role_code if payload.role_code is not None else old_role_code
+
+        if (
+            old_role_code == RoleCode.FINANCE_APPROVER
+            or new_role_code == RoleCode.FINANCE_APPROVER
+        ):
+            raise AppError(
+                code="FINANCE_APPROVER_ROLE_RESTRICTED",
+                message=(
+                    "FINANCE_APPROVER memberships may only be assigned, modified, or revoked "
+                    "by a Platform Administrator via the platform administration endpoints."
+                ),
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
 
         if "contractor_id" in payload.model_fields_set:
             new_contractor_id = payload.contractor_id

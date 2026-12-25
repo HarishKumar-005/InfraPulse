@@ -557,36 +557,42 @@ export function MembershipsPage() {
                         {formatAppDateTime(item.created_at)}
                       </td>
                       <td data-label="Actions" className="text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-2 sm:flex-nowrap">
-                          <Button
-                            type="button"
-                            onClick={() => startEditing(item)}
-                            variant="secondary"
-                          >
-                            Edit role
-                          </Button>
-                          {item.is_active ? (
+                        {item.role_code === 'FINANCE_APPROVER' ? (
+                          <span className="text-[12px] text-graphite-500">
+                            Platform Admin managed
+                          </span>
+                        ) : (
+                          <div className="inline-flex flex-wrap justify-end gap-2 sm:flex-nowrap">
                             <Button
                               type="button"
-                              onClick={() =>
-                                setPendingConfirm({ mode: 'deactivate', membership: item })
-                              }
-                              variant="danger-outline"
+                              onClick={() => startEditing(item)}
+                              variant="secondary"
                             >
-                              Deactivate
+                              Edit role
                             </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              onClick={() =>
-                                setPendingConfirm({ mode: 'reactivate', membership: item })
-                              }
-                              variant="outline"
-                            >
-                              Reactivate
-                            </Button>
-                          )}
-                        </div>
+                            {item.is_active ? (
+                              <Button
+                                type="button"
+                                onClick={() =>
+                                  setPendingConfirm({ mode: 'deactivate', membership: item })
+                                }
+                                variant="danger-outline"
+                              >
+                                Deactivate
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                onClick={() =>
+                                  setPendingConfirm({ mode: 'reactivate', membership: item })
+                                }
+                                variant="outline"
+                              >
+                                Reactivate
+                              </Button>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -733,6 +739,7 @@ export function MembershipsPage() {
           <h2 className="text-[18px] font-semibold text-graphite-900">Assign Membership</h2>
           <p className="mt-1 text-[13px] text-graphite-500">
             Grant a project role to an existing provisioned user. Public self-registration is disabled.
+            {' '}Finance Approver memberships are managed exclusively by a Platform Administrator.
           </p>
 
           {assignFormError && (

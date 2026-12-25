@@ -1931,3 +1931,75 @@
   .platform-view [role=tabpanel] { padding: 12px; }
   .platform-view [role=tabpanel] :is(td,th)[data-label] { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* Native modal scroll containment (Modern Web Guidance dialog guide) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive Payment Milestones register table */
+.payment-table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+.payment-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.payment-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+@container (width < 720px) {
+  .payment-table,
+  .payment-table thead,
+  .payment-table tbody,
+  .payment-table tr,
+  .payment-table th,
+  .payment-table td {
+    display: block;
+  }
+  .payment-table thead {
+    display: none;
+  }
+  .payment-table tbody tr {
+    margin: 0.75rem;
+    border: 1px solid var(--color-line-300);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+    background: var(--color-drafting-0);
+  }
+  .payment-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--color-survey-50);
+    border-bottom: 1px solid var(--color-line-200);
+  }
+  .payment-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    text-align: right;
+    border-bottom: 1px solid var(--color-line-200);
+    padding-block: 0.55rem;
+  }
+  .payment-table tbody td:last-child {
+    border-bottom: 0;
+  }
+  .payment-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    font-size: 0.75rem;
+    color: var(--color-graphite-700);
+    text-align: left;
+    flex-shrink: 0;
+  }
+}

@@ -1,12 +1,13 @@
 # Payment Phase 1 — Increment 1 Implementation Specification
 
 **Document Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(Team-level student prototype approval recorded for **B1–B5** on `2026-12-25` UTC by **Harish Kumar S P, Team Lead, Tech Igniters** in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md); external stakeholder approval has **not** been obtained; zero code implemented in this documentation update)*  
-**Baseline:** Branch `v5.0`, Commit `9b975b6e3a22a825f69c3fe885ea1e8e41771e00`, Alembic Head `2d9ef637df79`  
+**Baseline:** Implementation target `v5.0` HEAD `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (P0 hardening preserved intact in commit `399213a`; historical authoring baseline `9b975b6e3a22a825f69c3fe885ea1e8e41771e00`), Alembic Head `2d9ef637df79`  
+**Prerequisite B Status:** **`P0_BASELINE_PRESERVED`** *(Satisfied `2026-12-25` UTC — zero direct file overlap between P0's 12 files and Increment 1's target files)*  
 **Increment Scope:** `FINANCE_APPROVER` Role Migration, Permission Registration, `PLATFORM_ADMINISTRATOR` Assignment/Revocation Controls, Anti-Self-Assignment/Revocation, Project Isolation, Immutable Role Audit, and Six-Role Regression Tests.  
 **Related Docs:** [Decision Record](PAYMENT-PHASE-1-DECISION-RECORD.md) · [Implementation Blueprint](PAYMENT-PHASE-1-IMPLEMENTATION-BLUEPRINT.md) · [Test & Acceptance Plan](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md) · [Final Design Readiness Report](PAYMENT-PHASE-1-FINAL-DESIGN-READINESS-REPORT.md)
 
 > [!IMPORTANT]
-> **Implementation Boundary & Approval Scope:** **B1–B5** are **`APPROVED`** as a **project-level student prototype baseline only** (external client/Finance/legal approval has **not** been obtained). This increment creates **zero** payment tables, **zero** payment APIs, **zero** manual-hold APIs, **zero** payment UI, and **zero** escrow/settlement functionality (those belong to Increments 2–3 and future Phases 2–3). Existing uncommitted `v5.0` P0 baseline checkpoint remains a separate pre-migration step.
+> **Implementation Boundary & Approval Scope:** **B1–B5** are **`APPROVED`** as a **project-level student prototype baseline only** (external client/Finance/legal approval has **not** been obtained). Prerequisite B (**`P0_BASELINE_PRESERVED`**) is **satisfied** at implementation target HEAD `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (all 12 P0 hardening files preserved intact in commit `399213a`). This increment creates **zero** payment tables, **zero** payment APIs, **zero** manual-hold APIs, **zero** payment UI, and **zero** escrow/settlement functionality (those belong to Increments 2–3 and future Phases 2–3).
 
 ---
 

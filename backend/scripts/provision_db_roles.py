@@ -277,10 +277,26 @@ def apply_database_ownership_and_grants(
                 sql.Identifier(OWNER_ROLE),
             )
         )
-        if tbl == "audit_events":
+        if tbl in ("audit_events", "payment_authorization_events", "payment_execution_events"):
             cur.execute(
-                sql.SQL("GRANT SELECT, INSERT ON TABLE public.audit_events TO {}").format(
-                    sql.Identifier(runtime_role)
+                sql.SQL("GRANT SELECT, INSERT ON TABLE public.{} TO {}").format(
+                    sql.Identifier(tbl),
+                    sql.Identifier(runtime_role),
+                )
+            )
+        elif tbl in (
+            "payment_milestones",
+            "payment_milestone_work_packages",
+            "contractor_provider_onboardings",
+            "payment_instructions",
+            "payment_execution_outbox",
+            "payment_webhook_receipts",
+            "payment_reconciliation_records",
+        ):
+            cur.execute(
+                sql.SQL("GRANT SELECT, INSERT, UPDATE ON TABLE public.{} TO {}").format(
+                    sql.Identifier(tbl),
+                    sql.Identifier(runtime_role),
                 )
             )
         elif tbl == "alembic_version":

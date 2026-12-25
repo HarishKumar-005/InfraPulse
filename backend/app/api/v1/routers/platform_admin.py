@@ -25,6 +25,10 @@ from app.schemas.invitation import (
     InvitationRevokeResponse,
 )
 from app.schemas.platform_admin import (
+    FinanceApproverAssignRequest,
+    FinanceApproverListResponse,
+    FinanceApproverMutationResponse,
+    FinanceApproverRevokeRequest,
     PlatformAdminAssignRequest,
     PlatformAdminListResponse,
     PlatformAdminMutationResponse,
@@ -222,6 +226,84 @@ def assign_project_administrator(
         db,
         auth=auth,
         project_id=project_id,
+        payload=payload,
+        request_id=request_id,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/finance-approvers",
+    response_model=FinanceApproverListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List active and historical FINANCE_APPROVER memberships on a project",
+)
+def list_project_finance_approvers(
+    project_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[
+        PlatformAuthContext,
+        Depends(require_platform_permission(PlatformPermission.PLATFORM_PROJECT_LIST)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[PlatformAdminService, Depends(get_platform_admin_service)],
+    include_inactive: Annotated[bool, Query()] = True,
+) -> FinanceApproverListResponse:
+    return service.list_finance_approvers(
+        db,
+        auth=auth,
+        project_id=project_id,
+        include_inactive=include_inactive,
+    )
+
+
+@router.post(
+    "/projects/{project_id}/finance-approvers",
+    response_model=FinanceApproverMutationResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Assign a project-scoped FINANCE_APPROVER (Platform Admin only)",
+)
+def assign_project_finance_approver(
+    project_id: Annotated[uuid.UUID, Path()],
+    payload: FinanceApproverAssignRequest,
+    auth: Annotated[
+        PlatformAuthContext,
+        Depends(require_platform_permission(PlatformPermission.PLATFORM_ADMIN_MANAGE)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[PlatformAdminService, Depends(get_platform_admin_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> FinanceApproverMutationResponse:
+    return service.assign_finance_approver(
+        db,
+        auth=auth,
+        project_id=project_id,
+        payload=payload,
+        request_id=request_id,
+    )
+
+
+@router.delete(
+    "/projects/{project_id}/finance-approvers/{user_id}",
+    response_model=FinanceApproverMutationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Soft-deactivate a project-scoped FINANCE_APPROVER (Platform Admin only)",
+)
+def revoke_project_finance_approver(
+    project_id: Annotated[uuid.UUID, Path()],
+    user_id: Annotated[uuid.UUID, Path()],
+    payload: FinanceApproverRevokeRequest,
+    auth: Annotated[
+        PlatformAuthContext,
+        Depends(require_platform_permission(PlatformPermission.PLATFORM_ADMIN_MANAGE)),
+    ],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[PlatformAdminService, Depends(get_platform_admin_service)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> FinanceApproverMutationResponse:
+    return service.revoke_finance_approver(
+        db,
+        auth=auth,
+        project_id=project_id,
+        target_user_id=user_id,
         payload=payload,
         request_id=request_id,
     )

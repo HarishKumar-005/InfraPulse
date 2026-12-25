@@ -7,12 +7,13 @@ from enum import StrEnum
 
 
 class RoleCode(StrEnum):
-    """Exact four official InfraPulse project role codes."""
+    """Exact five official InfraPulse project role codes."""
 
     PROJECT_ADMINISTRATOR = "PROJECT_ADMINISTRATOR"
     CONTRACTOR_SUPERVISOR = "CONTRACTOR_SUPERVISOR"
     FIELD_ENGINEER = "FIELD_ENGINEER"
     QUALITY_INSPECTOR = "QUALITY_INSPECTOR"
+    FINANCE_APPROVER = "FINANCE_APPROVER"
 
 
 class PlatformRoleCode(StrEnum):
@@ -51,6 +52,13 @@ class Permission(StrEnum):
     INSPECTION_DECIDE = "inspection:decide"
     AI_SCREENING_RUN = "ai_screening:run"
     AUDIT_READ = "audit:read"
+    PAYMENT_READ = "payment:read"
+    PAYMENT_MANAGE = "payment:manage"
+    PAYMENT_EVALUATE = "payment:evaluate"
+    PAYMENT_REQUEST_AUTH = "payment:request_auth"
+    PAYMENT_AUTHORIZE = "payment:authorize"
+    PAYMENT_CANCEL = "payment:cancel"
+    PAYMENT_HOLD = "payment:hold"
 
 
 CONTRACTOR_SCOPED_ROLES: frozenset[RoleCode] = frozenset(
@@ -64,6 +72,7 @@ PROJECT_WIDE_ROLES: frozenset[RoleCode] = frozenset(
     {
         RoleCode.PROJECT_ADMINISTRATOR,
         RoleCode.QUALITY_INSPECTOR,
+        RoleCode.FINANCE_APPROVER,
     }
 )
 
@@ -73,8 +82,14 @@ ALL_PERMISSIONS: frozenset[Permission] = frozenset(Permission)
 # Domain invariants enforced here:
 # - Only PROJECT_ADMINISTRATOR can manage project config and project memberships.
 # - Only QUALITY_INSPECTOR holds inspection:decide (human ACCEPTED / REWORK_REQUIRED).
+# - QUALITY_INSPECTOR holds zero payment permissions (financially insulated by default).
 # - Contractor roles (CONTRACTOR_SUPERVISOR, FIELD_ENGINEER) require contractor scoping
 #   and never hold admin, configuration, or human inspection decision permissions.
+# - CONTRACTOR_SUPERVISOR holds PAYMENT_READ and PAYMENT_REQUEST_AUTH only (no PAYMENT_EVALUATE).
+# - FIELD_ENGINEER holds zero payment permissions.
+# - FINANCE_APPROVER holds restricted PROJECT_READ plus PAYMENT_READ, PAYMENT_EVALUATE,
+#   PAYMENT_AUTHORIZE, PAYMENT_CANCEL, and PAYMENT_HOLD only — strictly NO PAYMENT_MANAGE,
+#   NO PAYMENT_REQUEST_AUTH, and NO unrestricted project-wide operational read permissions.
 ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
     RoleCode.PROJECT_ADMINISTRATOR: frozenset(
         {
@@ -94,6 +109,11 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
             Permission.INSPECTION_READ,
             Permission.AI_SCREENING_RUN,
             Permission.AUDIT_READ,
+            Permission.PAYMENT_READ,
+            Permission.PAYMENT_MANAGE,
+            Permission.PAYMENT_EVALUATE,
+            Permission.PAYMENT_CANCEL,
+            Permission.PAYMENT_HOLD,
         }
     ),
     RoleCode.CONTRACTOR_SUPERVISOR: frozenset(
@@ -107,6 +127,8 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
             Permission.RESERVATION_MANAGE,
             Permission.EVIDENCE_READ,
             Permission.EVIDENCE_SUBMIT,
+            Permission.PAYMENT_READ,
+            Permission.PAYMENT_REQUEST_AUTH,
         }
     ),
     RoleCode.FIELD_ENGINEER: frozenset(
@@ -132,6 +154,16 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
             Permission.INSPECTION_DECIDE,
             Permission.AI_SCREENING_RUN,
             Permission.AUDIT_READ,
+        }
+    ),
+    RoleCode.FINANCE_APPROVER: frozenset(
+        {
+            Permission.PROJECT_READ,
+            Permission.PAYMENT_READ,
+            Permission.PAYMENT_EVALUATE,
+            Permission.PAYMENT_AUTHORIZE,
+            Permission.PAYMENT_CANCEL,
+            Permission.PAYMENT_HOLD,
         }
     ),
 }

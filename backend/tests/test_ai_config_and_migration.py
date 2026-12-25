@@ -274,7 +274,7 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     alembic_cfg = Config(str(_REPO_ROOT / "backend" / "alembic.ini"))
     script_dir = ScriptDirectory.from_config(alembic_cfg)
     heads = script_dir.get_heads()
-    assert heads == ["2d9ef637df79"]
+    assert heads == ["a9d4e2f7c105"]
 
     rev_013 = script_dir.get_revision("af4297707628")
     assert rev_013 is not None
@@ -299,6 +299,22 @@ def test_alembic_migration_chain_and_ai_findings_revision_symmetry() -> None:
     rev_ai03 = script_dir.get_revision("2d9ef637df79")
     assert rev_ai03 is not None
     assert rev_ai03.down_revision == "4434a4cb32d8"
+
+    rev_fa = script_dir.get_revision("8f3c1e7a2b94")
+    assert rev_fa is not None
+    assert rev_fa.down_revision == "2d9ef637df79"
+
+    rev_pay = script_dir.get_revision("c4a9d2e6f183")
+    assert rev_pay is not None
+    assert rev_pay.down_revision == "8f3c1e7a2b94"
+
+    rev_p2 = script_dir.get_revision("f1b7c3e9a204")
+    assert rev_p2 is not None
+    assert rev_p2.down_revision == "c4a9d2e6f183"
+
+    rev_p2_h = script_dir.get_revision("a9d4e2f7c105")
+    assert rev_p2_h is not None
+    assert rev_p2_h.down_revision == "f1b7c3e9a204"
 
     upgrade_src = inspect.getsource(ai_migration.upgrade)
     downgrade_src = inspect.getsource(ai_migration.downgrade)

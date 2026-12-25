@@ -1,5 +1,7 @@
 import type { AuditEventListResponse } from '../types/audit'
 import type {
+  FinanceApproverListResponse,
+  FinanceApproverMutationResponse,
   InvitationAcceptResponse,
   InvitationIssueResponse,
   InvitationPreviewResponse,
@@ -75,6 +77,45 @@ export const platformApi = {
       method: 'POST',
       body: JSON.stringify(body),
     })
+  },
+
+  listFinanceApprovers(
+    projectId: string,
+    includeInactive = true,
+  ): Promise<FinanceApproverListResponse> {
+    const qs = new URLSearchParams()
+    if (!includeInactive) qs.set('include_inactive', 'false')
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return apiRequest<FinanceApproverListResponse>(
+      `/platform-admin/projects/${projectId}/finance-approvers${suffix}`,
+    )
+  },
+
+  assignFinanceApprover(
+    projectId: string,
+    body: { user_id: string; reason: string },
+  ): Promise<FinanceApproverMutationResponse> {
+    return apiRequest<FinanceApproverMutationResponse>(
+      `/platform-admin/projects/${projectId}/finance-approvers`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      },
+    )
+  },
+
+  revokeFinanceApprover(
+    projectId: string,
+    userId: string,
+    body: { reason: string },
+  ): Promise<FinanceApproverMutationResponse> {
+    return apiRequest<FinanceApproverMutationResponse>(
+      `/platform-admin/projects/${projectId}/finance-approvers/${userId}`,
+      {
+        method: 'DELETE',
+        body: JSON.stringify(body),
+      },
+    )
   },
 
   issueInvitation(

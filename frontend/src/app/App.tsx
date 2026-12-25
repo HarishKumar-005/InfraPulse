@@ -69,6 +69,16 @@ const SpatialAnalysisPage = lazy(() =>
     default: m.SpatialAnalysisPage,
   })),
 )
+const PaymentsListPage = lazy(() =>
+  import('../features/payments/PaymentsListPage').then((m) => ({
+    default: m.PaymentsListPage,
+  })),
+)
+const PaymentMilestoneDetailPage = lazy(() =>
+  import('../features/payments/PaymentMilestoneDetailPage').then((m) => ({
+    default: m.PaymentMilestoneDetailPage,
+  })),
+)
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -124,6 +134,11 @@ export function AppRoutes() {
           />
           <Route path="/projects/:projectId/activities" element={<ActivityCompatibilityPage />} />
           <Route path="/projects/:projectId/checklists" element={<ChecklistsPage />} />
+          <Route path="/projects/:projectId/payments" element={<PaymentsListPage />} />
+          <Route
+            path="/projects/:projectId/payments/:milestoneId"
+            element={<PaymentMilestoneDetailPage />}
+          />
           <Route path="/projects/:projectId/audit" element={<AuditTrailPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

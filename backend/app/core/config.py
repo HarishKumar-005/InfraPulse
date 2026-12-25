@@ -513,6 +513,27 @@ class Settings(BaseSettings):
             return stripped if stripped else None
         raise ValueError("CLOUDFLARE_ACCOUNT_ID must be a string.")
 
+    # Payment Phase 2 provider foundation (fail-closed; live mode hard-blocked in Increment 1)
+    PAYMENT_PROVIDER_MODE: Literal["disabled", "sandbox", "live"] = "disabled"
+    PAYMENT_PROVIDER_ID: str = "local_sandbox"
+    PAYMENT_PROVIDER_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
+    PAYMENT_PROVIDER_MAX_RETRIES: int = Field(default=2, ge=0, le=3)
+    PAYMENT_WEBHOOK_SECRET: SecretStr | None = None
+    PAYMENT_WEBHOOK_REPLAY_WINDOW_SECONDS: int = Field(default=300, ge=30, le=900)
+
+    @field_validator("PAYMENT_WEBHOOK_SECRET", mode="before")
+    @classmethod
+    def _clean_payment_webhook_secret(cls, value: object) -> SecretStr | None:
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            stripped = value.get_secret_value().strip()
+            return SecretStr(stripped) if stripped else None
+        if isinstance(value, str):
+            stripped = value.strip()
+            return SecretStr(stripped) if stripped else None
+        raise ValueError("PAYMENT_WEBHOOK_SECRET must be a string or SecretStr.")
+
     @field_validator("CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY", mode="before")
     @classmethod
     def _clean_secret_ai_token(cls, value: object) -> SecretStr | None:
@@ -600,6 +621,23 @@ class Settings(BaseSettings):
         if self.AI_EXPLANATIONS_ENABLED:
             for model_id in self.effective_explanation_model_chain:
                 self.resolve_model_quota_budget(model_id)
+        if self.PAYMENT_PROVIDER_MODE == "live":
+            raise ValueError(
+                "PAYMENT_PROVIDER_MODE='live' is blocked in Payment Phase 2 Increment 1 "
+                "pending regulatory, legal, contractual, and external stakeholder approvals."
+            )
+        if self.PAYMENT_PROVIDER_MODE == "sandbox" and self.APP_ENV == "production":
+            raise ValueError(
+                "PAYMENT_PROVIDER_MODE='sandbox' must not be enabled when APP_ENV='production'."
+            )
+        if (
+            self.PAYMENT_PROVIDER_MODE == "sandbox"
+            and self.PAYMENT_PROVIDER_ID != "local_sandbox"
+        ):
+            raise ValueError(
+                f"Unsupported sandbox PAYMENT_PROVIDER_ID='{self.PAYMENT_PROVIDER_ID}'. "
+                "Only 'local_sandbox' is implemented in Increment 1."
+            )
 
 
 @lru_cache(maxsize=1)

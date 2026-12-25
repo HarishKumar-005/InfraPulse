@@ -47,6 +47,8 @@ export function roleLabelOrSystem(roleCode?: string | null): string {
       return 'Contractor Supervisor'
     case 'PROJECT_ADMINISTRATOR':
       return 'Project Administrator'
+    case 'FINANCE_APPROVER':
+      return 'Finance Approver'
     default:
       if (!roleCode) return 'System'
       if (roleCode === 'PLATFORM_ADMINISTRATOR') return 'Platform Administrator'
@@ -131,6 +133,8 @@ export function auditActionLabel(action: string): string {
     PLATFORM_ADMIN_GRANTED: 'Platform Administrator granted',
     PLATFORM_ADMIN_REVOKED: 'Platform Administrator revoked',
     PLATFORM_PROJECT_ARCHIVED: 'Project archived by Platform Admin',
+    FINANCE_APPROVER_ASSIGNED: 'Finance Approver assigned',
+    FINANCE_APPROVER_REVOKED: 'Finance Approver revoked',
     PROJECT_CREATED: 'Project created',
     PROJECT_UPDATED: 'Project details updated',
     PROJECT_ARCHIVED: 'Project archived',
@@ -607,6 +611,7 @@ export function humanizeAuditSummary(summary: string): string {
     CONTRACTOR_SUPERVISOR: 'Contractor Supervisor',
     FIELD_ENGINEER: 'Field Engineer',
     QUALITY_INSPECTOR: 'Quality Inspector',
+    FINANCE_APPROVER: 'Finance Approver',
     INVITATION_ISSUED: 'invitation sent',
     ACTIVE_EXCAVATION_SAFETY: 'active excavation safety',
     TRENCH_MARKOUT: 'trench markout',

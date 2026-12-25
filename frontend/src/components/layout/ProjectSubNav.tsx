@@ -12,6 +12,7 @@ export type ProjectNavSection =
   | 'coordination'
   | 'zones'
   | 'team'
+  | 'payments'
   | 'audit'
 
 export interface ProjectSubNavProps {
@@ -37,6 +38,9 @@ function resolveActiveSection(pathname: string, projectId: string): ProjectNavSe
   ) {
     return 'team'
   }
+  if (pathname.startsWith(`${base}/payments`)) {
+    return 'payments'
+  }
   if (pathname.startsWith(`${base}/audit`)) {
     return 'audit'
   }
@@ -52,6 +56,7 @@ export function ProjectSubNav({ project, activeSection, subtitle, compact = fals
   const canZones = perms.has('work_zone:read')
   const canContractors = perms.has('contractor:read')
   const canMembers = perms.has('membership:read')
+  const canPayments = perms.has('payment:read')
   const canAudit = perms.has('audit:read')
 
   const zonesDestination = `/projects/${project.id}/work-zones`
@@ -89,7 +94,16 @@ export function ProjectSubNav({ project, activeSection, subtitle, compact = fals
       key: 'team',
       label: 'Team & Standards',
       to: teamDestination,
-      visible: perms.has('project:read') || canMembers || canContractors,
+      visible:
+        (perms.has('project:read') && project.my_role_code !== 'FINANCE_APPROVER') ||
+        canMembers ||
+        canContractors,
+    },
+    {
+      key: 'payments',
+      label: 'Payments',
+      to: `/projects/${project.id}/payments`,
+      visible: canPayments,
     },
     {
       key: 'audit',

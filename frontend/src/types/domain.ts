@@ -3,6 +3,7 @@ export type RoleCode =
   | 'CONTRACTOR_SUPERVISOR'
   | 'FIELD_ENGINEER'
   | 'QUALITY_INSPECTOR'
+  | 'FINANCE_APPROVER'
 
 export type WorkZoneStatus = 'DRAFT' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED'
 

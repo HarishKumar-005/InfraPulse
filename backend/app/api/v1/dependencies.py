@@ -37,6 +37,7 @@ from app.services.geofence_service import GeofenceService
 from app.services.human_inspection_service import HumanInspectionService
 from app.services.invitation_service import InvitationService
 from app.services.membership_service import MembershipService
+from app.services.payment_milestone_service import PaymentMilestoneService
 from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
 from app.services.refresh_session_service import RefreshSessionService
@@ -207,6 +208,11 @@ def get_platform_admin_service() -> PlatformAdminService:
 def get_invitation_service() -> InvitationService:
     """Provide InvitationService instance."""
     return InvitationService()
+
+
+def get_payment_milestone_service() -> PaymentMilestoneService:
+    """Provide PaymentMilestoneService instance."""
+    return PaymentMilestoneService()
 
 
 def get_rate_limiter(request: Request) -> SlidingWindowRateLimiter:

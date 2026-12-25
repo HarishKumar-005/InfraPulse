@@ -1,7 +1,7 @@
 # Payment Phase 1 — Increment 1 Final RBAC Security Review
 
 **Review Date:** 2026-12-25  
-**Baseline:** Branch `v5.0`, Commit `9b975b6e3a22a825f69c3fe885ea1e8e41771e00`, Alembic Head `2d9ef637df79`  
+**Baseline:** Implementation target `v5.0` HEAD `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (`P0_BASELINE_PRESERVED`; P0 hardening preserved intact in `399213a`; historical review baseline `9b975b6e3a22a825f69c3fe885ea1e8e41771e00`), Alembic Head `2d9ef637df79`  
 **Scope:** Documentation-only RBAC security review of Increment 1 (`FINANCE_APPROVER` role & governance). Zero application source code, migrations, models, APIs, UI, or Git state modified.  
 **Final Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(All **B1–B5** decisions **`APPROVED`** for the Virtusa Jatayu Season 6 student prototype by **Harish Kumar S P, Team Lead, Tech Igniters** on `2026-12-25` UTC; external client/Finance/legal stakeholder approval has **NOT** been obtained)*
 

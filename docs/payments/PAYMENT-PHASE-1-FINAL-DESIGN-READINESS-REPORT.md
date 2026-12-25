@@ -1,7 +1,8 @@
 # Payment Phase 1 — Final Design Readiness Report
 
 **Report Date:** 2026-12-25  
-**Baseline:** Branch `v5.0`, Commit `9b975b6e3a22a825f69c3fe885ea1e8e41771e00` (with uncommitted P0 closure edits), Alembic Head `2d9ef637df79`  
+**Baseline:** Branch `v5.0`, Commit `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (`Approved payment docs`; P0 hardening preserved intact in commit `399213a`), Alembic Head `2d9ef637df79`  
+**Prerequisite B Status:** **`P0_BASELINE_PRESERVED`** *(Verified clean working tree; zero direct file overlap with Increment 1)*  
 **Final Readiness Status:** **`APPROVED_FOR_PROTOTYPE_IMPLEMENTATION`** *(Project-level team approval for the **Virtusa Jatayu Season 6 student prototype** recorded on `2026-12-25` UTC by **Harish Kumar S P, Team Lead, Tech Igniters**; **external client/Finance/legal stakeholder approval has NOT been obtained**)*  
 **Scope:** Documentation-only finalization, approval recording, and **`INR`-only** amendment. Zero payment migrations, models, schemas, APIs, services, or UI files were created or modified.
 
@@ -158,7 +159,7 @@ Before selecting any regulated provider or banking partner in Phase 2/3, evaluat
 - **Test Plan Ready (Unexecuted):** [PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md](PAYMENT-PHASE-1-TEST-AND-ACCEPTANCE-PLAN.md) covers `PM-M1`–`PM-M9`, `PM-E1`–`PM-E18`, `PM-R1`–`PM-R17`, `PM-C1`–`PM-C7`, `PM-F1`–`PM-F7`, and a corrected 9-step 6-role manual browser E2E script.
 - **Explicit Implementation Prerequisites:**
   1. **Prerequisite A — Team-Level Prototype Approval *(Completed `2026-12-25` UTC — External Approval Not Obtained)*:** **B1–B5** (incl. **`INR`-only** **B2** amendment) approved for the **Virtusa Jatayu Season 6 student prototype** by **Harish Kumar S P (Team Lead, Tech Igniters)** in [PAYMENT-PHASE-1-DECISION-RECORD.md](PAYMENT-PHASE-1-DECISION-RECORD.md). External client/Finance/legal approval remains unobtained and is required prior to any production/commercial rollout.
-  2. **Prerequisite B — P0 Baseline Checkpoint *(Still Pending Before Migrations)*:** Existing `v5.0` P0 hardening changes are documented as uncommitted in the baseline record; an explicit baseline checkpoint decision must be recorded before Payment Phase 1 migrations begin, preserving P0 work intact without overwriting, discarding, or silently incorporating it.
+  2. **Prerequisite B — P0 Baseline Checkpoint *(Satisfied — `P0_BASELINE_PRESERVED`, `2026-12-25` UTC)*:** Verified against live `v5.0` `HEAD` `56931a512edcaa83e3d96ebc8bd034e33b35e6b4` (`git status --short` clean; all 12 P0 hardening/audit files preserved intact inside commit `399213a` and verified on disk). Explicit protection decision **`P0_BASELINE_PRESERVED`** approved by **Harish Kumar S P (Team Lead, Tech Igniters)**. **Zero direct file overlap** exists between the 12 P0 files and Increment 1's 16 target files + Migration A (`backend/app/models/__init__.py` is an adjacent touchpoint only in **Increment 2** when registering the 3 new ORM models).
   3. **Prerequisite C — Development Database Cleanup *(Optional Hygiene, Non-Equivalent)*:** Owner-admin cleanup of the P0-disclosed leftover dev-DB test project (`7cb938b5-aeec-4db7-93bd-b136bb9363ee`) is optional hygiene prior to migration testing and is **not** equivalent to Prerequisite A or Prerequisite B.
 
 ---

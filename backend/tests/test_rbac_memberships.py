@@ -250,12 +250,13 @@ def _auth_header(
 # ---------------------------------------------------------------------------
 
 
-def test_permission_matrix_covers_exactly_four_roles_and_core_boundaries() -> None:
+def test_permission_matrix_covers_five_project_roles_and_core_boundaries() -> None:
     assert set(ROLE_PERMISSIONS.keys()) == {
         RoleCode.PROJECT_ADMINISTRATOR,
         RoleCode.CONTRACTOR_SUPERVISOR,
         RoleCode.FIELD_ENGINEER,
         RoleCode.QUALITY_INSPECTOR,
+        RoleCode.FINANCE_APPROVER,
     }
     assert frozenset(CONTRACTOR_SCOPED_ROLES) == frozenset(
         {
@@ -280,6 +281,7 @@ def test_permission_matrix_covers_exactly_four_roles_and_core_boundaries() -> No
     assert role_requires_contractor(RoleCode.FIELD_ENGINEER) is True
     assert role_requires_contractor(RoleCode.PROJECT_ADMINISTRATOR) is False
     assert role_requires_contractor(RoleCode.QUALITY_INSPECTOR) is False
+    assert role_requires_contractor(RoleCode.FINANCE_APPROVER) is False
     assert Permission.WORK_PACKAGE_MANAGE in get_role_permissions(RoleCode.CONTRACTOR_SUPERVISOR)
     assert Permission.WORK_PACKAGE_MANAGE not in get_role_permissions(RoleCode.FIELD_ENGINEER)
 

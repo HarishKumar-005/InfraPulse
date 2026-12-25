@@ -42,6 +42,8 @@ export function roleLabelPlain(role: RoleCode): string {
       return 'Contractor Supervisor'
     case 'PROJECT_ADMINISTRATOR':
       return 'Project Administrator'
+    case 'FINANCE_APPROVER':
+      return 'Finance Approver'
   }
 }
 
@@ -75,6 +77,14 @@ export function workspaceDescriptorForRole(role: RoleCode): WorkspaceDescriptor 
         roleLabel: roleLabelPlain(role),
         icon: 'dashboard',
       }
+    case 'FINANCE_APPROVER':
+      return {
+        title: 'Finance Review',
+        subtitle:
+          'Review pending authorization requests, frozen evidence snapshots, and compliance holds',
+        roleLabel: roleLabelPlain(role),
+        icon: 'shield',
+      }
   }
 }
 
@@ -104,7 +114,9 @@ export function resolveWorkspaceContext(
 
   const supportsAllProjectsQueue =
     Boolean(singleSharedRole) &&
-    (singleSharedRole === 'FIELD_ENGINEER' || singleSharedRole === 'QUALITY_INSPECTOR') &&
+    (singleSharedRole === 'FIELD_ENGINEER' ||
+      singleSharedRole === 'QUALITY_INSPECTOR' ||
+      singleSharedRole === 'FINANCE_APPROVER') &&
     activeProjects.length > 1
 
   const defaultProject = activeProjects[0] ?? projects[0]
@@ -331,6 +343,9 @@ export function getAttentionOwnership(
         return { kind: 'waiting', label: 'Waiting for Quality Inspector', icon: 'clock' }
       }
       return { kind: 'waiting', label: 'In field execution', icon: 'activity' }
+
+    case 'FINANCE_APPROVER':
+      return { kind: 'waiting', label: 'Managed by project operations', icon: 'clock' }
   }
 }
 

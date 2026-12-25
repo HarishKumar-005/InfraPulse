@@ -3,6 +3,7 @@ export type RoleCode =
   | 'CONTRACTOR_SUPERVISOR'
   | 'FIELD_ENGINEER'
   | 'QUALITY_INSPECTOR'
+  | 'FINANCE_APPROVER'
 
 export interface OfficialRoleOption {
   code: RoleCode
@@ -10,6 +11,8 @@ export interface OfficialRoleOption {
   requiresContractor: boolean
 }
 
+// Project Administrator assignable roles only.
+// FINANCE_APPROVER is intentionally excluded here and managed exclusively by PLATFORM_ADMINISTRATOR.
 export const OFFICIAL_ROLE_OPTIONS: readonly OfficialRoleOption[] = [
   {
     code: 'PROJECT_ADMINISTRATOR',

@@ -11,6 +11,7 @@ from app.core.permissions import PlatformRoleCode, RoleCode
 from app.schemas.project import ProjectStatus
 
 PlatformAdminMutationStatus = Literal["ASSIGNED", "DEACTIVATED", "UNCHANGED"]
+FinanceApproverMutationStatus = Literal["ASSIGNED", "REACTIVATED", "DEACTIVATED"]
 InvitationStatus = Literal["PENDING", "ACCEPTED", "REVOKED", "EXPIRED"]
 EmailDeliveryStatus = Literal["NOT_APPLICABLE", "SENT", "FAILED", "NOT_CONFIGURED"]
 
@@ -23,6 +24,7 @@ class PlatformAdminUserSummary(BaseModel):
     display_name: str
     is_active: bool
     is_platform_admin: bool
+    is_finance_approver: bool = False
     created_at: datetime
 
 
@@ -226,4 +228,70 @@ class PlatformProjectCreateResponse(BaseModel):
     invitation_delivery_status: EmailDeliveryStatus = "NOT_APPLICABLE"
     invitation_delivery_error: str | None = None
     one_time_invitation_url: str | None = None
+
+
+def _require_non_blank_reason(value: str) -> str:
+    stripped = value.strip()
+    if not stripped:
+        raise ValueError("Reason must not be blank.")
+    return stripped
+
+
+class FinanceApproverAssignRequest(BaseModel):
+    """Payload for PLATFORM_ADMINISTRATOR assigning FINANCE_APPROVER on a project."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: uuid.UUID
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, value: str) -> str:
+        return _require_non_blank_reason(value)
+
+
+class FinanceApproverRevokeRequest(BaseModel):
+    """Payload for PLATFORM_ADMINISTRATOR revoking FINANCE_APPROVER on a project."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, value: str) -> str:
+        return _require_non_blank_reason(value)
+
+
+class FinanceApproverRead(BaseModel):
+    """Project-scoped FINANCE_APPROVER membership summary."""
+
+    membership_id: uuid.UUID
+    project_id: uuid.UUID
+    user_id: uuid.UUID
+    user_email: EmailStr
+    user_display_name: str
+    user_is_active: bool
+    role_code: RoleCode
+    is_active: bool
+    assigned_by_user_id: uuid.UUID | None
+    assigned_at: datetime
+    deactivated_at: datetime | None
+    deactivated_by_user_id: uuid.UUID | None
+
+
+class FinanceApproverListResponse(BaseModel):
+    """List of active and historical FINANCE_APPROVER memberships for a project."""
+
+    items: list[FinanceApproverRead]
+    active_count: int
+    total: int
+
+
+class FinanceApproverMutationResponse(BaseModel):
+    """Outcome of assigning, reactivating, or revoking a project FINANCE_APPROVER."""
+
+    assignment: FinanceApproverRead
+    mutation_status: FinanceApproverMutationStatus
 

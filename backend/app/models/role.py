@@ -19,7 +19,7 @@ class Role(UUIDPrimaryKeyMixin, Base):
     __table_args__ = (
         CheckConstraint(
             "code IN ('PROJECT_ADMINISTRATOR', 'CONTRACTOR_SUPERVISOR', "
-            "'FIELD_ENGINEER', 'QUALITY_INSPECTOR')",
+            "'FIELD_ENGINEER', 'QUALITY_INSPECTOR', 'FINANCE_APPROVER')",
             name="valid_role_code",
         ),
     )

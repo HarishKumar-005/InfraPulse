@@ -169,6 +169,44 @@ class MembershipRepository:
         )
         return int(session.scalar(stmt) or 0)
 
+    def has_active_role_for_user(
+        self,
+        session: Session,
+        *,
+        user_id: uuid.UUID,
+        role_code: RoleCode,
+    ) -> bool:
+        """Return True if user holds an active membership with ``role_code`` on any project."""
+        stmt = (
+            select(UserProjectRole.id)
+            .join(UserProjectRole.role)
+            .where(
+                UserProjectRole.user_id == user_id,
+                UserProjectRole.is_active.is_(True),
+                Role.code == role_code.value,
+            )
+            .limit(1)
+        )
+        return session.scalar(stmt) is not None
+
+    def list_active_user_ids_by_role(
+        self,
+        session: Session,
+        *,
+        role_code: RoleCode,
+    ) -> set[uuid.UUID]:
+        """Return user IDs holding an active membership with ``role_code`` on any project."""
+        stmt = (
+            select(UserProjectRole.user_id)
+            .join(UserProjectRole.role)
+            .where(
+                UserProjectRole.is_active.is_(True),
+                Role.code == role_code.value,
+            )
+            .distinct()
+        )
+        return set(session.scalars(stmt))
+
     def create(
         self,
         session: Session,

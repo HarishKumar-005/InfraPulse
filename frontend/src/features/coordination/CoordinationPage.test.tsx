@@ -117,6 +117,14 @@ function makeProject(
       'reservation:read',
       'audit:read',
     ],
+    FINANCE_APPROVER: [
+      'project:read',
+      'payment:read',
+      'payment:evaluate',
+      'payment:authorize',
+      'payment:cancel',
+      'payment:hold',
+    ],
   }
 
   return {
@@ -1207,16 +1215,24 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
     expect(
       await screen.findByText(/Required completion evidence is now pending\./i),
     ).toBeInTheDocument()
+  })
 
-    // Non-engineer roles, wrong-contractor engineers, and ARCHIVED projects never expose execution controls
-    for (const [role, projStatus] of [
-      ['PROJECT_ADMINISTRATOR', 'ACTIVE'],
-      ['CONTRACTOR_SUPERVISOR', 'ACTIVE'],
-      ['QUALITY_INSPECTOR', 'ACTIVE'],
-      ['FIELD_ENGINEER', 'ARCHIVED'],
-    ] as const) {
-      cleanup()
-      vi.restoreAllMocks()
+  it.each([
+    ['PROJECT_ADMINISTRATOR', 'ACTIVE'],
+    ['CONTRACTOR_SUPERVISOR', 'ACTIVE'],
+    ['QUALITY_INSPECTOR', 'ACTIVE'],
+    ['FIELD_ENGINEER', 'ARCHIVED'],
+  ] as const)(
+    'hides execution controls for %s on %s project',
+    async (role, projStatus) => {
+      const user = userEvent.setup()
+      const assignedReadyWp: WorkPackageRead = {
+        ...WP_1,
+        id: WP_1_ID,
+        title: 'WP-FE-ASSIGNED-01',
+        status: 'READY_TO_START',
+        assigned_engineer_id: SAMPLE_USER.id,
+      }
       const pkgInProg: WorkPackageRead = {
         ...assignedReadyWp,
         id: WP_2_ID,
@@ -1228,8 +1244,8 @@ describe('InfraPulse Phase 2 / Week 2 / Day 11 Coordination Workspace UI', () =>
       await screen.findAllByText('WP-FE-ASSIGNED-01')
       expect(screen.queryByRole('button', { name: /start work/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /mark work completed/i })).not.toBeInTheDocument()
-    }
-  })
+    },
+  )
 
   it('displays server blockers and refreshes reconciled BLOCKED state when Start Work is rejected', async () => {
     const user = userEvent.setup()

@@ -178,6 +178,58 @@ def delete_test_audit_events(
     return deleted_count
 
 
+def delete_test_payment_records(*, project_id: uuid.UUID) -> int:
+    """Clean up committed concurrency-test payment rows in the isolated test DB only."""
+    cfg = load_test_env_map()
+    dev_db = (cfg.get("POSTGRES_DB") or "infrapulse").strip()
+    expected_test_db = resolve_test_db_name(cfg)
+    admin_url = build_test_admin_url(cfg)
+
+    engine = create_engine(admin_url, pool_pre_ping=True, future=True)
+    deleted_total = 0
+    try:
+        with engine.begin() as conn:
+            assert_isolated_test_database(conn, expected_test_db=expected_test_db, dev_db=dev_db)
+            conn.execute(text("SET LOCAL ROLE infrapulse_owner"))
+            conn.execute(
+                text(
+                    "ALTER TABLE public.payment_authorization_events "
+                    "DISABLE TRIGGER trg_payment_auth_events_immutable"
+                )
+            )
+            for tbl in (
+                "payment_authorization_events",
+                "payment_milestone_work_packages",
+                "payment_milestones",
+            ):
+                res = conn.execute(
+                    text(f"DELETE FROM public.{tbl} WHERE project_id = :pid"),
+                    {"pid": str(project_id)},
+                )
+                deleted_total += int(res.rowcount or 0)
+            conn.execute(
+                text(
+                    "ALTER TABLE public.payment_authorization_events "
+                    "ENABLE ALWAYS TRIGGER trg_payment_auth_events_immutable"
+                )
+            )
+            trigger_states = conn.execute(
+                text(
+                    "SELECT t.tgname, t.tgenabled FROM pg_trigger t "
+                    "JOIN pg_class c ON c.oid = t.tgrelid "
+                    "WHERE c.relname = 'payment_authorization_events' AND NOT t.tgisinternal"
+                )
+            ).fetchall()
+            if any(state != "A" for _, state in trigger_states):
+                raise RuntimeError(
+                    "Payment event trigger state verification failed after cleanup: "
+                    f"{trigger_states}"
+                )
+    finally:
+        engine.dispose()
+    return deleted_total
+
+
 def ensure_test_database_ready() -> str:
     """Ensure ``infrapulse_test`` exists, is migrated to Alembic head, and has runtime grants."""
     cfg = load_test_env_map()
@@ -230,6 +282,37 @@ def ensure_test_database_ready() -> str:
                     {"role_name": runtime_user},
                 ).scalar()
                 if can_del or not can_sel:
+                    needs_grants = True
+            has_pae = conn.execute(
+                text(
+                    "SELECT 1 FROM information_schema.tables "
+                    "WHERE table_schema = 'public' "
+                    "AND table_name = 'payment_authorization_events'"
+                )
+            ).scalar()
+            if has_pae and not needs_grants:
+                runtime_user = cfg.get("APP_DB_USER", "infrapulse_runtime").strip()
+                pae_can_mut = conn.execute(
+                    text(
+                        "SELECT has_table_privilege("
+                        ":role_name, 'public.payment_authorization_events', 'DELETE'"
+                        ") OR has_table_privilege("
+                        ":role_name, 'public.payment_authorization_events', 'UPDATE'"
+                        ")"
+                    ),
+                    {"role_name": runtime_user},
+                ).scalar()
+                pm_can_del = conn.execute(
+                    text(
+                        "SELECT has_table_privilege("
+                        ":role_name, 'public.payment_milestones', 'DELETE'"
+                        ") OR has_table_privilege("
+                        ":role_name, 'public.payment_milestone_work_packages', 'DELETE'"
+                        ")"
+                    ),
+                    {"role_name": runtime_user},
+                ).scalar()
+                if pae_can_mut or pm_can_del:
                     needs_grants = True
     finally:
         probe_engine.dispose()

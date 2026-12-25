@@ -14,7 +14,7 @@
 | PM-M1 | `alembic upgrade head → downgrade -1 → upgrade head → check` on `infrapulse_migration_test` | Clean round-trip; `spatial_ref_sys` untouched; `alembic check` reports no drift |
 | PM-M2 | Downgrade Migration A while a `FINANCE_APPROVER` membership exists | Fails safely (refuses orphaned role reference) |
 | PM-M3 | `roles` CHECK constraint accepts `FINANCE_APPROVER`, rejects arbitrary role | Accepted / `IntegrityError` |
-| PM-M4 | `payment_milestones` paired amount/currency checks | Rejects `amount <= 0`, `amount` without `currency_code`, `currency_code` without `amount`, lowercase currency |
+| PM-M4 | `payment_milestones` paired amount/currency checks & ISO 4217 allowlist | Rejects `amount <= 0`, `amount` without `currency_code`, `currency_code` without `amount`, lowercase currency, and unknown/obsolete/non-currency 3-letter codes (`ZZZ`, `XXX`, `XTS`, `TRL`, `EEK`); accepts valid maintained ISO 4217 active codes (`INR`, `USD`, etc.) using exact `Decimal` / `NUMERIC(18,2)` |
 | PM-M5 | DB CHECK `authorized_by <> requested_by` | Rejects direct SQL self-authorization |
 | PM-M6 | Partial unique index `uq_pmwp_active_work_package` + `ON DELETE RESTRICT` | Rejects binding same `work_package_id` to two active milestones (`is_active = true`); **allows** re-binding after first milestone is `CANCELLED` (flips `is_active = false`, row retained); deleting a milestone with bindings fails via `ON DELETE RESTRICT` |
 | PM-M7 | `infrapulse_runtime` attempts `UPDATE`/`DELETE`/`TRUNCATE` on `payment_authorization_events` or `DELETE`/`TRUNCATE` on `payment_milestones` / `payment_milestone_work_packages` | Rejected with SQLSTATE `42501` (`ENABLE ALWAYS` triggers & grants intact) |
@@ -37,6 +37,9 @@
 | PM-E11 | Archived project | Read-only; all mutations return `409` (`PROJECT_ARCHIVED`) |
 | PM-E12 | No linked mandatory WPs / attempt optional `is_mandatory=false` link (**Q5.1**) | `HELD` (`NO_LINKED_WORK_PACKAGES`); `is_mandatory=false` rejected (`422` / CHECK constraint) |
 | PM-E13 | WP regresses / un-accepted after milestone already reached `ELIGIBLE` or `AUTHORIZATION_REQUESTED` | `GET` flags `eligibility_stale: true`; calling `request-authorization` or `authorize` revalidates under lock, **commits `HELD` + event rows**, and returns `409` (`MILESTONE_PLACED_ON_HOLD`) |
+| PM-E14 | **Manual Hold Application (`POST .../hold`):** Milestone would otherwise be `ELIGIBLE`; `PA` or `FINANCE_APPROVER` applies manual hold with valid non-blank `reason` | Milestone becomes **`HELD`**; `MANUAL_COMPLIANCE_HOLD` appears in `hold_reason_codes_json`; immutable **`PAYMENT_MANUAL_HOLD_APPLIED`** event recorded (`milestone_id`, `project_id`, `actor_user_id`, `notes`, previous/resulting hold state, UTC `occurred_at`, `request_id`) |
+| PM-E15 | **Manual Hold Clearing (`POST .../hold/clear`):** Milestone has active manual hold; `PA` or `FINANCE_APPROVER` clears hold with valid non-blank `reason` | Previous `PAYMENT_MANUAL_HOLD_APPLIED` event remains intact; **all** eligibility conditions re-evaluated (never auto-sets `ELIGIBLE`); stays **`HELD`** with unmet reasons if any other check fails; becomes **`ELIGIBLE`** only when every condition passes; immutable **`PAYMENT_MANUAL_HOLD_CLEARED`** event recorded |
+| PM-E16 | **Hold During Authorization Request:** Milestone is in `AUTHORIZATION_REQUESTED`; authorized user applies manual hold; `FINANCE_APPROVER` subsequently calls `authorize` | Revalidation under lock `2001 → 2002 → 2004` detects `MANUAL_COMPLIANCE_HOLD`, **blocks authorization**, milestone becomes/remains **`HELD`**, and corresponding immutable event records the transition |
 
 ### 1.3 RBAC, Maker-Checker & Isolation Tests (`test_payment_rbac_api.py`)
 | ID | Scenario | Expected Result |
@@ -44,15 +47,19 @@
 | PM-R1 | Unauthenticated calls to all payment endpoints | `401` |
 | PM-R2 | Non-member / cross-project UUID | `403` / `404` (project existence concealed) |
 | PM-R3 | `FIELD_ENGINEER` calls list/detail/create/authorize | `403` on all endpoints |
-| PM-R4 | `QUALITY_INSPECTOR` reads milestones | `200` (read-only); `403` on create, hold, request-auth, authorize, cancel |
+| PM-R4 | `QUALITY_INSPECTOR` calls payment milestone endpoints | **`403`** by default (**Q1.4** — payment amounts & authorization outcomes hidden from QA) |
 | PM-R5 | `CONTRACTOR_SUPERVISOR` A lists/reads Contractor B's milestone | `403` / filtered out of list |
 | PM-R6 | `CONTRACTOR_SUPERVISOR` A attempts to create/edit/authorize/cancel | `403` |
 | PM-R7 | `PROJECT_ADMINISTRATOR` attempts `request-authorization` or `authorize` | `403` |
 | PM-R8 | `FINANCE_APPROVER` attempts `create`, `edit`, `request-authorization`, or `inspection:decide` | `403` |
-| PM-R9 | `PLATFORM_ADMINISTRATOR` attempts self-assign/self-revoke of `FINANCE_APPROVER`; `PROJECT_ADMINISTRATOR` attempts to assign/revoke `FINANCE_APPROVER` | `403` / `409` explicitly rejected; `PLATFORM_ADMINISTRATOR` assigning a *different* user succeeds |
+| PM-R9 | `PLATFORM_ADMINISTRATOR` attempts self-assign/self-revoke **or** assigning `FINANCE_APPROVER` to another active `PLATFORM_ADMINISTRATOR` **or** granting `PLATFORM_ADMINISTRATOR` to an active `FINANCE_APPROVER`; `PROJECT_ADMINISTRATOR` attempts assign/revoke | `403` / `409` explicitly rejected; `PLATFORM_ADMINISTRATOR` assigning/revoking a *different non-platform-admin* user succeeds (including multiple `FINANCE_APPROVER`s on one project per **Q1.3**) |
 | PM-R10 | Cross-contractor or cross-project `work_package_id` binding | `422` / `404` |
 | PM-R11 | Same user attempts both request and authorize | `403` / `409` (structurally impossible via single-active-role index + explicit check) |
 | PM-R12 | `amount` / `currency_code` never appear in `GET /work-packages`, `GET /ai-screening`, or FE API responses | Verified absent |
+| PM-R13 | `FINANCE_APPROVER` assignment & revocation immutable audit | Emits `FINANCE_APPROVER_ASSIGNED` / `FINANCE_APPROVER_REVOKED` in `audit_events` with `actor_user_id`, `target_user_id`, `project_id`, `action`, mandatory non-blank `reason` (blank rejected `422`), UTC `occurred_at`, and `request_id` |
+| PM-R14 | `FINANCE_APPROVER` least-privilege & unrelated-record denial | Direct reads of project-wide `/work-packages`, `/evidence/{unrelated_id}/content`, `/inspection-decisions`, `/audit-events`, `/contractors`, and unrelated milestone-unlinked records return **`403` / `404`**; linked records succeed only via milestone-scoped DTOs/endpoints |
+| PM-R15 | `PAYMENT_CANCEL` RBAC & post-`AUTHORIZED` guard | `PA` and `FINANCE_APPROVER` can cancel pre-`AUTHORIZED` milestones with mandatory non-blank reason (blank → `422`); cancelling `AUTHORIZED` → `409`; `PLATFORM_ADMINISTRATOR`, `CS`, `FE`, `QI` receive `403`; `FINANCE_APPROVER` still receives `403` on `PAYMENT_MANAGE` (`POST`/`PATCH`/contractual-verification) |
+| PM-R16 | `PAYMENT_HOLD` Manual Hold Permission Enforcement (`/hold` & `/hold/clear`) | `PA` and `FINANCE_APPROVER` can apply and clear manual holds; `PLATFORM_ADMINISTRATOR`, `CS`, `FE`, and `QI` receive `403`; any user without `PAYMENT_HOLD` cannot use either endpoint; empty or whitespace-only `reason` returns `422`; `AUTHORIZED` and `CANCELLED` milestones reject hold mutations with `409`; `FINANCE_APPROVER` still receives `403` for operations requiring `PAYMENT_MANAGE` |
 
 ### 1.4 Idempotency, Concurrency & Audit Tests (`test_payment_concurrency.py`)
 | ID | Scenario | Expected Result |
@@ -71,10 +78,10 @@
 
 | ID | File / Area | Scenario |
 |---|---|---|
-| PM-F1 | `ProjectSubNav` | `Payments` tab visible to `PA`, `CS`, `QI`, `FINANCE_APPROVER`; **hidden** from `FIELD_ENGINEER` |
+| PM-F1 | `ProjectSubNav` | `Payments` tab visible to `PA`, `CS`, `FINANCE_APPROVER`; **hidden** from `FIELD_ENGINEER` and `QUALITY_INSPECTOR` (**Q1.4** default) |
 | PM-F2 | `PaymentsListPage.test.tsx` | Renders non-settlement disclaimer banner; displays `Not configured` when `amount` is `null`; renders `Authorized (Not Settled)` label; zero `Paid`/`Settled`/`Released` copy |
 | PM-F3 | `PaymentMilestoneDetailPage.test.tsx` | Renders structured hold reasons, linked WP human QA decision links, advisory-only geofence warning pill, AI exclusion disclaimer, progressive-disclosure `Technical details` |
-| PM-F4 | Role gating | `Create Milestone` shown only to `PA`; `Request Authorization` only to `CS` (own, `ELIGIBLE`); `Authorize` only to `FINANCE_APPROVER` (`AUTHORIZATION_REQUESTED`); read-only for `QI` |
+| PM-F4 | Role gating | `Create Milestone` shown only to `PA`; `Request Authorization` only to `CS` (own, `ELIGIBLE`); `Authorize` only to `FINANCE_APPROVER` (`AUTHORIZATION_REQUESTED`); `Payments` route blocked for `FE` & `QI` (**Q1.4** default) |
 | PM-F5 | Double-submit & idempotency | Sends stable `Idempotency-Key` header on request/authorize; disables button while pending; displays `409` conflict recovery message |
 | PM-F6 | `FinanceApproverWorkspace.test.tsx` | Lists pending authorizations across assigned projects; empty state clear |
 | PM-F7 | `P1AccessibilityAxe.test.tsx` | Zero critical/serious `axe-core` violations on `/payments` and `/payments/:milestoneId` |
@@ -83,14 +90,15 @@
 
 ## 3. Manual 6-Role Browser E2E Script (Post-Implementation)
 
-1. **`PLATFORM_ADMINISTRATOR`:** Provisions project & verifies self-grant of `FINANCE_APPROVER` is blocked; invites separate `FINANCE_APPROVER` user.
-2. **`PROJECT_ADMINISTRATOR`:** Creates milestone linked to 2 Contractor A Work Packages (1 `ACCEPTED`, 1 `IN_PROGRESS`), leaves `amount = null` (**B2**), confirms `HELD` (`PENDING_HUMAN_ACCEPTANCE`).
-3. **`FIELD_ENGINEER`:** Confirms `Payments` tab hidden and direct route blocked; completes second WP and submits evidence with an `OUTSIDE_ZONE` advisory GPS reading.
-4. **`QUALITY_INSPECTOR`:** Accepts second WP (`human_decisions` = `ACCEPTED`); opens `Payments` read-only and verifies zero approve buttons.
-5. **`PROJECT_ADMINISTRATOR`:** Attests contractual conditions, clicks `Re-evaluate` → confirms **`ELIGIBLE`** with non-blocking advisory geofence warning (**B4**).
-6. **`CONTRACTOR_SUPERVISOR`:** Clicks `Request Authorization` → `AUTHORIZATION_REQUESTED`; verifies Contractor B cannot view it.
-7. **`FINANCE_APPROVER`:** Logs in, reviews linked human decisions & advisory geofence warning, acknowledges if **Q4.1** applies, clicks `Authorize Milestone` → **`AUTHORIZED (Not Settled)`**.
-8. **`PROJECT_ADMINISTRATOR` / `QUALITY_INSPECTOR`:** Verifies full chronological trail in `Audit` and `payment_authorization_events` (IST display, UTC stored).
+1. **`PLATFORM_ADMINISTRATOR`:** Provisions project; verifies self-grant and Platform-Admin-to-Platform-Admin assignment of `FINANCE_APPROVER` are both blocked; invites two eligible non-admin `FINANCE_APPROVER` accounts (**Q1.3**).
+2. **`PROJECT_ADMINISTRATOR`:** Creates milestone linked to 2 Contractor A Work Packages (1 `ACCEPTED`, 1 `IN_PROGRESS`) with **`amount = null`**, **`currency_code = null`**, and **`contract_reference = null`** (authoritative contract value not yet available). Confirms milestone remains **`HELD`** with **`MISSING_CONTRACT_AMOUNT`** and **`PENDING_HUMAN_ACCEPTANCE`** (**B2**, **PM-E10**).
+3. **`FIELD_ENGINEER`:** Confirms `Payments` tab is hidden and direct route returns `403`; completes the second Work Package and submits evidence containing an **`OUTSIDE_ZONE`** advisory GPS reading.
+4. **`QUALITY_INSPECTOR`:** Accepts the second Work Package (`human_decisions` = `ACCEPTED`); confirms `Payments` tab is hidden and direct access returns `403` (**Q1.4** default).
+5. **`PROJECT_ADMINISTRATOR`:** Records contractual verification (`contractual_conditions_met = true`) and re-evaluates eligibility → confirms milestone **remains `HELD` (`MISSING_CONTRACT_AMOUNT`)** because no authoritative amount/currency has been entered yet.
+6. **`PROJECT_ADMINISTRATOR`:** Supplies the actual positive contract `amount`, valid active ISO 4217 `currency_code` (from maintained allowlist), and authoritative `contract_reference` (taken from the approved test contract document — never invented or fabricated) and re-evaluates eligibility → **only now** transitions to **`ELIGIBLE`**, displaying the non-blocking **`OUTSIDE_ZONE` advisory geofence warning** (**B4**).
+7. **`CONTRACTOR_SUPERVISOR`:** Clicks `Request Authorization` → **`AUTHORIZATION_REQUESTED`** (financial terms lock immutably); verifies Contractor B cannot view it.
+8. **`FINANCE_APPROVER`:** Logs in, reviews linked human `ACCEPTED` decisions, frozen evidence snapshots, and the **`OUTSIDE_ZONE` advisory geofence warning**. **Explicitly acknowledges the geofence warning** (mandatory **Q4.1** checkbox — `Authorize` button blocked until checked), clicks `Authorize Milestone` → **`AUTHORIZED (Not Settled)`**. Confirms immutable `payment_authorization_events` row records `geofence_warning_acknowledged = true`, actor ID, UTC timestamp, and warning summary alongside `amount_snapshot`, `currency_code_snapshot`, and `contract_reference_snapshot`.
+9. **`PROJECT_ADMINISTRATOR` / `FINANCE_APPROVER`:** Verifies full chronological trail in `Audit` (PA) and milestone-scoped `payment_authorization_events` (PA / `FINANCE_APPROVER`, IST display, UTC stored).
 
 ---
 

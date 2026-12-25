@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM model registry for InfraPulse (all 17 core tables)."""
+"""SQLAlchemy ORM model registry for InfraPulse (all 25 ORM tables)."""
 from __future__ import annotations
 
 from app.models.activity_compatibility import ActivityCompatibility

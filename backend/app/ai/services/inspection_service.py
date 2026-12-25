@@ -1119,64 +1119,64 @@ class AIInspectionService:
                 photo_guidance=bundle.context.photo_guidance,
             )
 
-            if len(classifier_providers) == 1 and self._classifier_chain_override is None:
-                # Preserve direct single-provider execution semantics for existing unit tests.
-                result = await provider.evaluate(provider_request)
-                result.validate_against_request(provider_request)
-                winning_provider = provider
-            else:
-                provider_by_key = {(p.provider_id, p.model_id): p for p in classifier_providers}
+            provider_by_key = {(p.provider_id, p.model_id): p for p in classifier_providers}
 
-                def _make_cls_invoke(cp: VisionProvider) -> Any:
-                    async def _call() -> VisionInspectionResult:
-                        res = await cp.evaluate(provider_request)
-                        res.validate_against_request(provider_request)
-                        return res
+            def _make_cls_invoke(cp: VisionProvider) -> Any:
+                async def _call() -> VisionInspectionResult:
+                    res = await cp.evaluate(provider_request)
+                    res.validate_against_request(provider_request)
+                    return res
 
-                    return _call
+                return _call
 
-                cls_candidates = [
-                    ModelCandidate(
-                        provider_id=cp.provider_id,
-                        model_id=cp.model_id,
-                        invoke=_make_cls_invoke(cp),
-                        quota_scope_id=settings.resolve_provider_quota_scope(cp.provider_id),
-                    )
-                    for cp in classifier_providers
-                ]
-                cls_budget_tracker = (
-                    self._budget_tracker
-                    if self._budget_tracker is not None
-                    and all(
-                        self._budget_tracker.has_budget(cp.model_id)
-                        for cp in classifier_providers
-                    )
-                    else None
+            cls_estimated_tokens = 1500 * max(1, len(provider_request.images))
+            cls_candidates = [
+                ModelCandidate(
+                    provider_id=cp.provider_id,
+                    model_id=cp.model_id,
+                    invoke=_make_cls_invoke(cp),
+                    estimated_tokens=cls_estimated_tokens,
+                    quota_scope_id=settings.resolve_provider_quota_scope(cp.provider_id),
                 )
-                chain_out = await execute_with_model_chain(
-                    task_type="classification",
-                    candidates=cls_candidates,
-                    circuit_breaker=self._circuit_breaker,
-                    budget_tracker=cls_budget_tracker,
-                    max_attempts_per_model=settings.AI_MODEL_CHAIN_MAX_ATTEMPTS_PER_MODEL,
-                    max_fallbacks=settings.AI_MODEL_CHAIN_MAX_FALLBACKS,
-                    max_total_attempts=settings.AI_MODEL_CHAIN_MAX_TOTAL_ATTEMPTS,
-                    token_extractor=lambda r: (
-                        int(r.usage.total_tokens)
-                        if r.usage and r.usage.total_tokens is not None
-                        else 0
-                    ),
-                )
-                result = chain_out.value
-                classification_attempts = chain_out.attempts
-                winning_provider = provider_by_key.get(
-                    (chain_out.provider_id, chain_out.model_id), provider
-                )
+                for cp in classifier_providers
+            ]
+            # Always route single- and multi-provider Chain A through execute_with_model_chain
+            # so circuit breaking and shared (quota_scope_id, provider_id, model_id) budgets
+            # are never silently bypassed.
+            chain_out = await execute_with_model_chain(
+                task_type="classification",
+                candidates=cls_candidates,
+                circuit_breaker=self._circuit_breaker,
+                budget_tracker=self._budget_tracker,
+                max_attempts_per_model=settings.AI_MODEL_CHAIN_MAX_ATTEMPTS_PER_MODEL,
+                max_fallbacks=settings.AI_MODEL_CHAIN_MAX_FALLBACKS,
+                max_total_attempts=settings.AI_MODEL_CHAIN_MAX_TOTAL_ATTEMPTS,
+                token_extractor=lambda r: (
+                    int(r.usage.total_tokens)
+                    if r.usage and r.usage.total_tokens is not None
+                    else 0
+                ),
+            )
+            result = chain_out.value
+            classification_attempts = chain_out.attempts
+            winning_provider = provider_by_key.get(
+                (chain_out.provider_id, chain_out.model_id), provider
+            )
         except ChainExecutionError as chain_exc:
             raw_err = chain_exc.original_exception
             if isinstance(raw_err, VisionProviderError):
                 app_code, safe_msg, http_status = _map_provider_error(raw_err)
                 err_code = raw_err.code
+            elif isinstance(raw_err, ValueError) and not (
+                chain_exc.last_error is not None
+                and chain_exc.last_error.category == FailureCategory.UNCONFIGURED
+            ):
+                app_code = "AI_PROVIDER_ERROR"
+                err_code = "vision_invalid_response"
+                safe_msg = sanitize_provider_error_message(
+                    f"Provider returned an invalid inspection result: {raw_err}"
+                )
+                http_status = status.HTTP_502_BAD_GATEWAY
             else:
                 err_code = (
                     chain_exc.last_error.category.value

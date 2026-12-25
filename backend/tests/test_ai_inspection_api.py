@@ -19,7 +19,9 @@ from app.ai.providers.base import (
     VisionInspectionResult,
 )
 from app.ai.providers.errors import VisionTimeoutError
+from app.ai.routing.circuit_breaker import LocalUsageBudgetTracker
 from app.api.v1.dependencies import (
+    get_ai_budget_tracker,
     get_evidence_storage,
     get_vision_provider_override,
 )
@@ -392,9 +394,13 @@ def test_ai_screening_api_rbac_persistence_concurrency_and_human_decision_isolat
 
         # 2. API tests with disabled flag vs enabled flag + fake provider
         fake_provider = _ControlledFakeProvider(fail_timeout=False)
+        fake_budget = LocalUsageBudgetTracker(
+            model_budgets={"fake-clef-v1": {"rpm": 100, "tpm": 500_000, "rpd": 1_000}}
+        )
         app = create_app(settings=settings)
         app.dependency_overrides[get_evidence_storage] = lambda: storage
         app.dependency_overrides[get_vision_provider_override] = lambda: fake_provider
+        app.dependency_overrides[get_ai_budget_tracker] = lambda: fake_budget
 
         with TestClient(app) as client:
             qi_hdr = _login(client, qi_email)

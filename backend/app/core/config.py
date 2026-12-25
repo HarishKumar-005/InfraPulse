@@ -49,13 +49,27 @@ class ModelQuotaBudget(BaseModel):
 
 
 def _default_model_quota_budgets() -> dict[str, ModelQuotaBudget]:
-    """Verified AI Studio free-tier defaults for Gemini explanation chain models.
+    """Conservative local RPM/TPM/RPD defaults for built-in Chain A and Chain B models.
+
+    Documented provenance (approximate client-side guardrails; provider responses remain
+    authoritative):
+    - ``gemini-decision-2`` (Chain A): Official Google Gemini Decisions API Free Tier
+      limits (200 RPM / 50,000 TPM / 10,000 RPD per Google AI Studio API project).
+    - ``@cf/cloudflare/clef-flash`` (Chain A): Cloudflare Workers AI documents 500 RPM
+      and a shared free allocation of 10,000 Neurons/day (3,455 Neurons per 1M input
+      tokens, ~2.89M input tokens/day). Cloudflare does NOT publish native TPM or RPD
+      caps; ``tpm=250_000`` and ``rpd=1_000`` are conservative local guardrails derived
+      from that Neurons budget (~1,500–2,000 input tokens/photo).
+    - ``gemini-3.5-flash-lite``, ``gemini-3.1-flash-lite``, ``gemini-3.8-flash`` (Chain B):
+      Verified Google AI Studio free-tier limits.
 
     Lifecycle note:
     - ``gemini-3.1-flash-lite`` is scheduled for shutdown on May 7, 2027 and is
       retained solely as a temporary fallback.
     """
     return {
+        "gemini-decision-2": ModelQuotaBudget(rpm=200, tpm=50_000, rpd=10_000),
+        "@cf/cloudflare/clef-flash": ModelQuotaBudget(rpm=500, tpm=250_000, rpd=1_000),
         "gemini-3.5-flash-lite": ModelQuotaBudget(rpm=15, tpm=250_000, rpd=500),
         "gemini-3.1-flash-lite": ModelQuotaBudget(rpm=15, tpm=250_000, rpd=500),
         "gemini-3.8-flash": ModelQuotaBudget(rpm=5, tpm=250_000, rpd=20),
@@ -334,6 +348,15 @@ class Settings(BaseSettings):
                 cleaned.append(model_id)
         return cleaned
 
+    @field_validator("AUTH_REFRESH_COOKIE_SECURE", mode="before")
+    @classmethod
+    def _clean_optional_cookie_secure(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("GEMINI_HELIUM_RPM", "GEMINI_HELIUM_TPM", "GEMINI_HELIUM_RPD", mode="before")
     @classmethod
     def _clean_optional_helium_int(cls, value: object) -> object:
@@ -375,6 +398,10 @@ class Settings(BaseSettings):
     def effective_explanation_model_chain(self) -> list[str]:
         """Return ordered explanation models including Helium only when explicitly enabled."""
         models = list(self.GEMINI_EXPLANATION_MODEL_CHAIN)
+        if self.AI_INSPECTION_ENABLED:
+            # Fail closed unless active Chain A classifier model(s) have explicit quota config.
+            for model_id in self.active_classifier_models:
+                self.resolve_model_quota_budget(model_id)
         if self.GEMINI_HELIUM_ENABLED:
             helium = self.GEMINI_HELIUM_MODEL.strip()
             if helium and helium not in models:
@@ -423,10 +450,55 @@ class Settings(BaseSettings):
             return self.CLOUDFLARE_QUOTA_SCOPE_ID.strip()
         return f"{pid}-default" if pid else "default"
 
+    def _has_non_placeholder_cloudflare(self) -> bool:
+        account_id = (self.CLOUDFLARE_ACCOUNT_ID or "").strip()
+        token_val = (
+            self.CLOUDFLARE_API_TOKEN.get_secret_value().strip()
+            if self.CLOUDFLARE_API_TOKEN is not None
+            else ""
+        )
+        if not account_id or not token_val:
+            return False
+        la, lt = account_id.lower(), token_val.lower()
+        return not any(
+            la.startswith(p) or lt.startswith(p) for p in PLACEHOLDER_CLOUDFLARE_PREFIXES
+        )
+
+    def _has_non_placeholder_gemini(self) -> bool:
+        key_val = (
+            self.GEMINI_API_KEY.get_secret_value().strip()
+            if self.GEMINI_API_KEY is not None
+            else ""
+        )
+        if not key_val:
+            return False
+        lk = key_val.lower()
+        return not any(lk.startswith(p) for p in PLACEHOLDER_CLOUDFLARE_PREFIXES)
+
+    @property
+    def active_classifier_models(self) -> list[str]:
+        """Return enabled Chain A classifier model IDs requiring explicit quota config."""
+        if not self.AI_INSPECTION_ENABLED:
+            return []
+        models: list[str] = []
+        primary = self.AI_MODEL_ID if self.AI_PROVIDER == "cloudflare" else self.GEMINI_MODEL
+        if primary.strip():
+            models.append(primary.strip())
+        if self.AI_CLASSIFIER_FALLBACK_ENABLED:
+            if self.AI_PROVIDER == "cloudflare" and self._has_non_placeholder_gemini():
+                alt = self.GEMINI_MODEL.strip()
+            elif self.AI_PROVIDER == "gemini" and self._has_non_placeholder_cloudflare():
+                alt = self.AI_MODEL_ID.strip()
+            else:
+                alt = ""
+            if alt and alt not in models:
+                models.append(alt)
+        return models
+
     def resolved_model_quota_budgets(self) -> dict[str, ModelQuotaBudget]:
-        """Return explicit per-model quota map covering chain models and enabled Helium."""
+        """Return explicit per-model quota map covering active Chain A and Chain B models."""
         resolved = dict(self.AI_MODEL_QUOTA_BUDGETS)
-        for model_id in self.effective_explanation_model_chain:
+        for model_id in (*self.active_classifier_models, *self.effective_explanation_model_chain):
             if model_id not in resolved:
                 resolved[model_id] = self.resolve_model_quota_budget(model_id)
         return resolved
@@ -518,6 +590,10 @@ class Settings(BaseSettings):
                     "GEMINI_API_KEY must not use placeholder values when "
                     "AI_INSPECTION_ENABLED is true."
                 )
+        if self.AI_INSPECTION_ENABLED:
+            # Fail closed unless active Chain A classifier model(s) have explicit quota config.
+            for model_id in self.active_classifier_models:
+                self.resolve_model_quota_budget(model_id)
         if self.GEMINI_HELIUM_ENABLED:
             # Fail closed unless Helium has explicit RPM/TPM/RPD limits configured.
             self.resolve_model_quota_budget(self.GEMINI_HELIUM_MODEL)

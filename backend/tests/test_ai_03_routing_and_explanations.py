@@ -1392,3 +1392,430 @@ def test_explanation_prompt_v3_enforces_accuracy_brevity_and_non_verification() 
     # Concise length targets
     assert "target 15-25 words" in instr
     assert "target under 20 words" in instr
+
+
+# ---------------------------------------------------------------------------
+# 7. P0-A: Chain A classifier quota enforcement, single-provider routing & fail-closed
+# ---------------------------------------------------------------------------
+
+
+def _make_chain_a_service_harness(
+    *,
+    project_id: uuid.UUID,
+    provider: Any | None = None,
+    classifier_chain: list[Any] | None = None,
+    circuit_breaker: ModelCircuitBreaker | None = None,
+    budget_tracker: LocalUsageBudgetTracker | None = None,
+) -> tuple[AIInspectionService, uuid.UUID, ProjectAuthContext, Any]:
+    res = DEFAULT_CRITERION_CATALOG.resolve(
+        activity_code="ROAD_RESTORATION",
+        requirement_code="COMPLETED_SURFACE",
+    )
+    ev_id = uuid.uuid4()
+    wp_id = uuid.uuid4()
+    fake_ev = SimpleNamespace(
+        id=ev_id,
+        status="STORED",
+        sha256="b" * 64,
+        requirement_id=uuid.uuid4(),
+        work_package=SimpleNamespace(
+            id=wp_id,
+            project_id=project_id,
+            contractor_id=uuid.uuid4(),
+            assigned_engineer_id=uuid.uuid4(),
+            activity_type=SimpleNamespace(code="ROAD_RESTORATION", name="Road Restoration"),
+        ),
+        requirement=SimpleNamespace(
+            code="COMPLETED_SURFACE",
+            label="Completed Surface",
+            description="Completed road surface.",
+            photo_guidance="Wide view.",
+        ),
+        submission=None,
+    )
+
+    class _MemRepo:
+        def __init__(self) -> None:
+            self.rows: dict[uuid.UUID, AIFinding] = {}
+
+        def allocate_next_evaluation_sequence(self, *_a: Any, **_kw: Any) -> int:
+            return len(self.rows) + 1
+
+        def create_pending_finding(self, *_a: Any, **kw: Any) -> AIFinding:
+            row = AIFinding(
+                id=uuid.uuid4(),
+                evidence_id=kw["evidence_id"],
+                provider_id=kw["provider_id"],
+                model_name=kw["model_name"],
+                preprocessing_version=kw["preprocessing_version"],
+                policy_version=kw["policy_version"],
+                prompt_version=kw["prompt_version"],
+                evaluation_sequence=kw["evaluation_sequence"],
+                request_id=kw["request_id"],
+                evidence_sha256=kw["evidence_sha256"],
+                status=AIExecutionStatus.PENDING.value,
+                started_at=kw["started_at"],
+                created_at=datetime.now(UTC),
+            )
+            self.rows[row.id] = row
+            return row
+
+        def mark_completed(self, *_a: Any, **kw: Any) -> AIFinding:
+            row = self.rows[kw["finding_id"]]
+            row.status = AIExecutionStatus.COMPLETED.value
+            row.provider_id = kw["provider_id"]
+            row.model_name = kw["model_name"]
+            row.model_version = kw["model_version"]
+            row.policy_version = kw["policy_version"]
+            row.prompt_version = kw["prompt_version"]
+            row.criterion_findings_json = kw["criterion_findings_json"]
+            row.latency_ms = kw["latency_ms"]
+            row.usage_json = kw["usage_json"]
+            row.routing_metadata_json = kw.get("routing_metadata_json")
+            row.completed_at = kw["completed_at"]
+            return row
+
+        def mark_failed(self, *_a: Any, **kw: Any) -> AIFinding:
+            row = self.rows[kw["finding_id"]]
+            row.status = AIExecutionStatus.FAILED.value
+            row.error_code = kw["error_code"]
+            row.error_message = kw["error_message"]
+            row.routing_metadata_json = kw.get("routing_metadata_json")
+            row.completed_at = kw["completed_at"]
+            return row
+
+    class _FakePrep:
+        def prepare_for_inspection(self, *_a: Any, **_kw: Any) -> Any:
+            return SimpleNamespace(
+                context=SimpleNamespace(
+                    activity_code="ROAD_RESTORATION",
+                    activity_name="Road Restoration",
+                    requirement_code="COMPLETED_SURFACE",
+                    requirement_label="Completed Surface",
+                    requirement_description="Completed road surface.",
+                    photo_guidance="Wide view.",
+                    policy_version="2026-12-v2",
+                    visual_criteria=tuple(
+                        InspectionCriterionRequest(
+                            criterion_id=c.criterion_id,
+                            name=c.name,
+                            description=c.description,
+                            inspection_guidance=c.inspection_guidance,
+                            allowed_outcomes=(
+                                VisualAssessmentOutcome.VISIBLY_SATISFIED,
+                                VisualAssessmentOutcome.VISIBLE_ISSUE,
+                                VisualAssessmentOutcome.INCONCLUSIVE,
+                                VisualAssessmentOutcome.INSUFFICIENT_EVIDENCE,
+                            ),
+                        )
+                        for c in res.visual_criteria[:2]
+                    ),
+                ),
+                image=SimpleNamespace(
+                    content_type=EvidenceMediaMimeType.JPEG,
+                    image_bytes=_make_jpeg_bytes(),
+                    source_sha256="b" * 64,
+                    derivative_sha256="c" * 64,
+                ),
+            )
+
+    auth = ProjectAuthContext(
+        user_id=uuid.uuid4(),
+        user_email="qa@example.com",
+        user_display_name="QA",
+        project_id=project_id,
+        project_status="ACTIVE",
+        membership_id=uuid.uuid4(),
+        role_code=RoleCode.QUALITY_INSPECTOR,
+        contractor_id=None,
+        permissions=frozenset({Permission.EVIDENCE_READ, Permission.AI_SCREENING_RUN}),
+    )
+    fake_session = SimpleNamespace(commit=lambda: None, rollback=lambda: None)
+    svc = AIInspectionService(
+        storage=SimpleNamespace(),  # type: ignore[arg-type]
+        ai_finding_repo=_MemRepo(),  # type: ignore[arg-type]
+        evidence_repo=SimpleNamespace(
+            get_evidence_for_ai_preparation=lambda *_a, **_kw: fake_ev
+        ),  # type: ignore[arg-type]
+        project_repo=SimpleNamespace(
+            get_by_id=lambda *_a, **_kw: SimpleNamespace(status="ACTIVE")
+        ),  # type: ignore[arg-type]
+        audit_repo=SimpleNamespace(create_event=lambda *_a, **_kw: None),  # type: ignore[arg-type]
+        authz_service=SimpleNamespace(enforce_contractor_scope=lambda *_a, **_kw: None),  # type: ignore[arg-type]
+        preparer=_FakePrep(),  # type: ignore[arg-type]
+        provider=provider,
+        classifier_chain=classifier_chain,
+        circuit_breaker=circuit_breaker,
+        budget_tracker=budget_tracker,
+    )
+    return svc, ev_id, auth, fake_session
+
+
+class _RecordingChainAProvider:
+    def __init__(
+        self,
+        provider_id: str,
+        model_id: str,
+        *,
+        error: Exception | None = None,
+        total_tokens: int = 1200,
+    ) -> None:
+        self.provider_id = provider_id
+        self.model_id = model_id
+        self.prompt_version = "p-test"
+        self.error = error
+        self.total_tokens = total_tokens
+        self.calls = 0
+
+    async def evaluate(self, request: VisionInspectionRequest) -> VisionInspectionResult:
+        self.calls += 1
+        await asyncio.sleep(0.005)
+        if self.error is not None:
+            raise self.error
+        return VisionInspectionResult(
+            correlation_id=request.correlation_id,
+            findings=tuple(
+                CriterionFinding(
+                    criterion_id=c.criterion_id,
+                    outcome=VisualAssessmentOutcome.VISIBLY_SATISFIED,
+                    confidence=0.85,
+                )
+                for c in request.criteria
+            ),
+            provider_id=self.provider_id,
+            model_id=self.model_id,
+            latency_ms=12,
+            usage=ProviderUsageMetadata(
+                input_tokens=self.total_tokens,
+                output_tokens=0,
+                total_tokens=self.total_tokens,
+            ),
+        )
+
+
+def test_chain_a_default_quota_budgets_and_fail_closed_validation() -> None:
+    s = Settings(_env_file=None)
+    gem_cls = s.resolve_model_quota_budget("gemini-decision-2")
+    cf_cls = s.resolve_model_quota_budget("@cf/cloudflare/clef-flash")
+    # Official Google Gemini Decisions API Free Tier
+    assert (gem_cls.rpm, gem_cls.tpm, gem_cls.rpd) == (200, 50_000, 10_000)
+    # Cloudflare Workers AI documented 500 RPM + conservative Neurons-derived guardrails
+    assert (cf_cls.rpm, cf_cls.tpm, cf_cls.rpd) == (500, 250_000, 1_000)
+
+    # Disabled AI inspection does not require active classifier model budget
+    assert s.active_classifier_models == []
+
+    # Enabled AI inspection with custom unlisted classifier model MUST fail closed
+    with pytest.raises(ValidationError, match="Explicit quota configuration"):
+        Settings(
+            _env_file=None,
+            AI_INSPECTION_ENABLED=True,
+            AI_PROVIDER="cloudflare",
+            AI_MODEL_ID="@cf/cloudflare/unlisted-custom",
+            CLOUDFLARE_ACCOUNT_ID="acct-1",
+            CLOUDFLARE_API_TOKEN="tok-1",
+        )
+    with pytest.raises(ValidationError, match="Explicit quota configuration"):
+        Settings(
+            _env_file=None,
+            AI_INSPECTION_ENABLED=True,
+            AI_PROVIDER="gemini",
+            GEMINI_MODEL="gemini-decision-custom-unlisted",
+            GEMINI_API_KEY="AIzaValidTestKey123",
+        )
+    # Invalid negative/zero quota budget fails Pydantic validation
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            AI_MODEL_QUOTA_BUDGETS='{"gemini-decision-2":{"rpm":0,"tpm":50000,"rpd":10000}}',  # type: ignore[arg-type]
+        )
+
+
+def test_single_provider_chain_a_enforces_budget_and_circuit_breaker() -> None:
+    from app.api.v1.error_handlers import AppError
+
+    settings = Settings(
+        _env_file=None,
+        AI_INSPECTION_ENABLED=True,
+        AI_PROVIDER="gemini",
+        GEMINI_MODEL="gemini-decision-2",
+        GEMINI_API_KEY="AIzaValidTestKey123",
+        GEMINI_QUOTA_SCOPE_ID="shared-studio-scope",
+    )
+    proj_id = uuid.uuid4()
+    tracker = LocalUsageBudgetTracker(
+        model_budgets={"gemini-decision-2": {"rpm": 1, "tpm": 50_000, "rpd": 10}}
+    )
+    breaker = ModelCircuitBreaker()
+    cls_provider = _RecordingChainAProvider("google_gemini", "gemini-decision-2")
+    svc, ev_id, auth, session = _make_chain_a_service_harness(
+        project_id=proj_id,
+        provider=cls_provider,
+        circuit_breaker=breaker,
+        budget_tracker=tracker,
+    )
+
+    async def _run() -> None:
+        # First call succeeds and consumes the single RPM slot
+        out = await svc.trigger_screening(session, auth=auth, evidence_id=ev_id, settings=settings)
+        assert out.finding.status == AIExecutionStatus.COMPLETED
+        assert cls_provider.calls == 1
+        assert out.finding.routing_metadata is not None
+        assert len(out.finding.routing_metadata.classification_attempts) == 1
+
+        # Second call on single-provider Chain A MUST be blocked locally (never calls provider)
+        with pytest.raises(AppError) as exc_info:
+            await svc.trigger_screening(session, auth=auth, evidence_id=ev_id, settings=settings)
+        assert exc_info.value.status_code == 503
+        assert cls_provider.calls == 1
+
+    asyncio.run(_run())
+
+
+def test_chain_a_missing_budget_fails_closed_instead_of_bypassing() -> None:
+    from app.api.v1.error_handlers import AppError
+
+    settings = Settings(
+        _env_file=None,
+        AI_INSPECTION_ENABLED=True,
+        AI_PROVIDER="gemini",
+        GEMINI_MODEL="gemini-decision-2",
+        GEMINI_API_KEY="AIzaValidTestKey123",
+    )
+    tracker = LocalUsageBudgetTracker(
+        model_budgets={"gemini-3.5-flash-lite": {"rpm": 15, "tpm": 250_000, "rpd": 500}}
+    )
+    cls_provider = _RecordingChainAProvider("google_gemini", "gemini-decision-2")
+    svc, ev_id, auth, session = _make_chain_a_service_harness(
+        project_id=uuid.uuid4(),
+        provider=cls_provider,
+        budget_tracker=tracker,
+    )
+
+    async def _run() -> None:
+        with pytest.raises(AppError) as exc_info:
+            await svc.trigger_screening(session, auth=auth, evidence_id=ev_id, settings=settings)
+        assert exc_info.value.status_code == 503
+        assert cls_provider.calls == 0
+
+    asyncio.run(_run())
+
+
+def test_chain_a_shared_quota_across_projects_and_concurrent_requests() -> None:
+    from app.api.v1.error_handlers import AppError
+
+    settings = Settings(
+        _env_file=None,
+        AI_INSPECTION_ENABLED=True,
+        AI_PROVIDER="gemini",
+        GEMINI_MODEL="gemini-decision-2",
+        GEMINI_API_KEY="AIzaValidTestKey123",
+        GEMINI_QUOTA_SCOPE_ID="studio-shared-chain-a",
+    )
+    tracker = LocalUsageBudgetTracker(
+        model_budgets={"gemini-decision-2": {"rpm": 3, "tpm": 50_000, "rpd": 100}}
+    )
+    breaker = ModelCircuitBreaker()
+    shared_provider = _RecordingChainAProvider("google_gemini", "gemini-decision-2")
+
+    svc_a, ev_a, auth_a, sess_a = _make_chain_a_service_harness(
+        project_id=uuid.uuid4(),
+        provider=shared_provider,
+        circuit_breaker=breaker,
+        budget_tracker=tracker,
+    )
+    svc_b, ev_b, auth_b, sess_b = _make_chain_a_service_harness(
+        project_id=uuid.uuid4(),
+        provider=shared_provider,
+        circuit_breaker=breaker,
+        budget_tracker=tracker,
+    )
+
+    async def _invoke(svc: AIInspectionService, sess: Any, auth: Any, ev: uuid.UUID) -> str:
+        try:
+            await svc.trigger_screening(sess, auth=auth, evidence_id=ev, settings=settings)
+            return "ok"
+        except AppError:
+            return "blocked"
+
+    async def _run() -> None:
+        # 3 concurrent calls from Project A + 3 from Project B MUST cap at shared RPM=3
+        outcomes = await asyncio.gather(
+            _invoke(svc_a, sess_a, auth_a, ev_a),
+            _invoke(svc_a, sess_a, auth_a, ev_a),
+            _invoke(svc_a, sess_a, auth_a, ev_a),
+            _invoke(svc_b, sess_b, auth_b, ev_b),
+            _invoke(svc_b, sess_b, auth_b, ev_b),
+            _invoke(svc_b, sess_b, auth_b, ev_b),
+        )
+        assert outcomes.count("ok") == 3
+        assert outcomes.count("blocked") == 3
+        assert shared_provider.calls == 3
+
+    asyncio.run(_run())
+
+
+def test_chain_a_failover_and_non_retryable_errors_stop_immediately() -> None:
+    from app.api.v1.error_handlers import AppError
+
+    settings = Settings(
+        _env_file=None,
+        AI_INSPECTION_ENABLED=True,
+        AI_PROVIDER="cloudflare",
+        AI_CLASSIFIER_FALLBACK_ENABLED=True,
+        CLOUDFLARE_ACCOUNT_ID="acct-1",
+        CLOUDFLARE_API_TOKEN="tok-1",
+        GEMINI_API_KEY="AIzaValidTestKey123",
+    )
+    tracker = LocalUsageBudgetTracker(model_budgets=settings.resolved_model_quota_budgets())
+
+    async def _run() -> None:
+        # 1) Retryable 429 on primary fails over to alternate classifier
+        primary_429 = _RecordingChainAProvider(
+            "cloudflare_workers_ai",
+            "@cf/cloudflare/clef-flash",
+            error=VisionRateLimitError("Rate limited", provider_id="cloudflare_workers_ai"),
+        )
+        fallback_ok = _RecordingChainAProvider("google_gemini", "gemini-decision-2")
+        svc_fb, ev_fb, auth_fb, sess_fb = _make_chain_a_service_harness(
+            project_id=uuid.uuid4(),
+            classifier_chain=[primary_429, fallback_ok],
+            circuit_breaker=ModelCircuitBreaker(),
+            budget_tracker=tracker,
+        )
+        out = await svc_fb.trigger_screening(
+            sess_fb, auth=auth_fb, evidence_id=ev_fb, settings=settings
+        )
+        assert out.finding.model_name == "gemini-decision-2"
+        assert primary_429.calls == 1 and fallback_ok.calls == 1
+
+        # 2) Auth, permission, and billing errors MUST stop immediately (no failover)
+        for terminal_err in (
+            VisionAuthenticationError("Bad key", provider_id="cloudflare_workers_ai"),
+            VisionPermissionError("Forbidden", provider_id="cloudflare_workers_ai"),
+            VisionRateLimitError(
+                "billing limit: 0", provider_id="cloudflare_workers_ai", status_code=429
+            ),
+            VisionInvalidRequestError("Invalid image", provider_id="cloudflare_workers_ai"),
+        ):
+            bad_primary = _RecordingChainAProvider(
+                "cloudflare_workers_ai",
+                "@cf/cloudflare/clef-flash",
+                error=terminal_err,
+            )
+            never_called = _RecordingChainAProvider("google_gemini", "gemini-decision-2")
+            svc_t, ev_t, auth_t, sess_t = _make_chain_a_service_harness(
+                project_id=uuid.uuid4(),
+                classifier_chain=[bad_primary, never_called],
+                circuit_breaker=ModelCircuitBreaker(),
+                budget_tracker=tracker,
+            )
+            with pytest.raises(AppError):
+                await svc_t.trigger_screening(
+                    sess_t, auth=auth_t, evidence_id=ev_t, settings=settings
+                )
+            assert bad_primary.calls == 1
+            assert never_called.calls == 0
+
+    asyncio.run(_run())
+

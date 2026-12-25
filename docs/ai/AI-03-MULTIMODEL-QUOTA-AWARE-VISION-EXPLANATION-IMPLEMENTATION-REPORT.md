@@ -7,6 +7,9 @@
 **Migration Revision:** `2d9ef637df79` (parent `4434a4cb32d8`, strictly additive nullable `JSONB` column)  
 **Operational Defaults Preserved:** `AI_INSPECTION_ENABLED=false`, `VISION_ENABLED=false`, `AI_EXPLANATIONS_ENABLED=false`, `GEMINI_HELIUM_ENABLED=false`, `AI_CLASSIFIER_FALLBACK_ENABLED=true`
 
+> [!NOTE]
+> **P0 Baseline Reconciliation Note (2026-12-25):** Early sections of this report document the original AI-03 rollout order (`gemini-3.5-flash-lite → gemini-3.1-flash-lite → gemini-3.8-flash`). The current authoritative runtime default in `backend/app/core/config.py` (per Section 12 below) is **`gemini-3.8-flash → gemini-3.5-flash-lite → gemini-3.1-flash-lite`**. Additionally, P0-A added explicit default Chain A quota budgets (`gemini-decision-2` = `200 RPM / 50,000 TPM / 10,000 RPD` per Google Free Tier; `@cf/cloudflare/clef-flash` = `500 RPM` documented + conservative Neurons-derived `250,000 TPM / 1,000 RPD` local guardrails) and routed single-provider Chain A calls through `execute_with_model_chain` so quota tracking and circuit breaking cannot be silently bypassed.
+
 ---
 
 ## 1. Executive Summary

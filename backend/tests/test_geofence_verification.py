@@ -40,6 +40,7 @@ from app.repositories.geofence_repository import GeofenceRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
 from app.services.evidence_service import EvidenceService
 from app.services.geofence_service import GeofenceService
+from tests.db_cleanup import assert_current_connection_is_test_db
 from tests.test_evidence_storage_and_checklist import InMemoryEvidenceStorage
 
 TEST_PASSWORD = "InfraPulse#Geo03Password!"
@@ -150,6 +151,7 @@ def db_connection() -> Generator[Connection]:
     with engine.connect() as conn:
         tx = conn.begin()
         try:
+            assert_current_connection_is_test_db(conn)
             yield conn
         finally:
             tx.rollback()
@@ -1085,4 +1087,11 @@ def test_direct_service_invalid_location_and_zone_unavailable(
     )
     assert chk_zone_missing is not None
     assert chk_zone_missing.geofence_status == "ZONE_UNAVAILABLE"
-    assert db_session.scalar(select(func.count(EvidenceGeofenceCheck.id))) >= 2
+    assert (
+        db_session.scalar(
+            select(func.count(EvidenceGeofenceCheck.id)).where(
+                EvidenceGeofenceCheck.evidence_id.in_((ev_invalid.id, ev_valid_loc.id))
+            )
+        )
+        == 2
+    )

@@ -1,0 +1,19 @@
+<journey name="04 - Outside Zone Validation">
+  <description>
+    Signed in as Field Engineer, open assignment "03 · Outside zone" (boundary offset ~2.8 km north of the starting location), capture a photo from the same stationary position, submit evidence, and verify the backend-computed geofence result renders as "outside zone" rather than verified inside.
+    Precondition: User has manually signed in as Field Engineer on the USB test app.
+  </description>
+  <actions>
+    <action>Verify that "My Assigned Work" is visible on the screen.</action>
+    <action>Verify that "03 · Outside zone" is visible on the screen.</action>
+    <action>Tap "Upload Evidence" for the "03 · Outside zone" work package.</action>
+    <action>Tap "Capture on site" on the first mandatory evidence requirement.</action>
+    <action>Tap "Start capture session".</action>
+    <action>Wait until the "Take photo" button is enabled on the native camera screen.</action>
+    <action>Tap "Take photo".</action>
+    <action>Verify that "Local draft · Pending verification" is visible on the screen.</action>
+    <action>Tap "Submit evidence".</action>
+    <action>Verify that "Stored · Review required" is visible on the screen.</action>
+    <action>Verify that "outside zone" is visible in the capture summary and "Location verified against assigned zone" is not shown.</action>
+  </actions>
+</journey>

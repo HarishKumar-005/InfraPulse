@@ -40,6 +40,7 @@ EXPECTED_TABLES = frozenset(
         "evidence",
         "evidence_locations",
         "evidence_geofence_checks",
+        "capture_sessions",
         "ai_findings",
         "human_decisions",
         "audit_events",

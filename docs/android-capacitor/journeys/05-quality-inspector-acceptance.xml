@@ -1,0 +1,18 @@
+<journey name="05 - Quality Inspector Acceptance">
+  <description>
+    Signed in as Quality Inspector on the isolated USB test session, open a submitted work package under inspection, review the stored evidence photo and Location &amp; Geofence Verification card, accept completed work via the confirmation dialog, and verify the recorded decision displays "Accepted".
+    Precondition: At least one work package has all mandatory photos submitted and is in UNDER_INSPECTION status. User has manually signed in as Quality Inspector.
+  </description>
+  <actions>
+    <action>Open the work package currently under inspection.</action>
+    <action>Verify that "Evidence Review" is visible on the screen.</action>
+    <action>Verify that "Location &amp; Geofence Verification" is visible on the screen.</action>
+    <action>Verify that "Android native · native review required" and "Device integrity not evaluated" are visible on the screen.</action>
+    <action>Verify that "HUMAN INSPECTION DECISION" is visible on the screen.</action>
+    <action>Tap the "Accept completed work" radio option.</action>
+    <action>Tap "Record inspection decision".</action>
+    <action>Verify that the dialog "Confirm Quality Inspection Decision" is visible on the screen.</action>
+    <action>Tap "Confirm Decision".</action>
+    <action>Verify that "Decision saved:" and "Accepted" are visible on the screen.</action>
+  </actions>
+</journey>

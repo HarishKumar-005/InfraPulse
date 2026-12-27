@@ -1,0 +1,14 @@
+<journey name="01 - Application Launch (USB Test)">
+  <description>
+    Launch the isolated InfraPulse USB Test app (com.infrapulse.field.usb), verify it connects to the local USB HTTPS session without crashing, and verify the sign-in screen renders role selector, passphrase input, disabled Sign in button, and honest Play verification notice.
+  </description>
+  <actions>
+    <action>Launch the app "InfraPulse USB Test" (package com.infrapulse.field.usb).</action>
+    <action>Verify that "INFRAPULSE · USB TEST" is visible on the screen.</action>
+    <action>Verify that "Open a test workspace" or "Test field capture" is visible on the screen.</action>
+    <action>Verify that "Play verification is off." is visible on the screen.</action>
+    <action>Verify that the "Temporary passphrase · 10 to 64 characters" password field is visible on the screen.</action>
+    <action>Verify that the "Sign in" button or "Place test zone and start" button is visible on the screen and disabled while the passphrase is empty.</action>
+    <action>Verify that the status bar time, network, and battery icons are clearly legible against the background.</action>
+  </actions>
+</journey>

@@ -1,0 +1,9 @@
+to run the project
+
+1.change src
+
+2.npm run build
+updates dist/
+
+3.npx cap sync
+copies dist/ into android/

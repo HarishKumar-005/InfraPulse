@@ -22,6 +22,7 @@ from app.db.base import Base, UUIDPrimaryKeyMixin, utc_now
 
 if TYPE_CHECKING:
     from app.models.ai_finding import AIFinding
+    from app.models.capture import CaptureSession
     from app.models.evidence_geofence_check import EvidenceGeofenceCheck
     from app.models.evidence_location import EvidenceLocation
     from app.models.evidence_requirement import EvidenceRequirement
@@ -103,6 +104,7 @@ class Evidence(UUIDPrimaryKeyMixin, Base):
         back_populates="evidence",
         cascade="all, delete-orphan",
     )
+    capture: Mapped[CaptureSession | None] = relationship(viewonly=True, uselist=False)
     location: Mapped[EvidenceLocation | None] = relationship(
         back_populates="evidence",
         uselist=False,

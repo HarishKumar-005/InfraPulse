@@ -1,0 +1,66 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    buildFeatures { buildConfig = true }
+    namespace = "com.infrapulse.field"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.infrapulse.field"
+        minSdkVersion rootProject.ext.minSdkVersion
+        def fieldVersion = providers.gradleProperty("FIELD_VERSION_CODE").orElse("1").get()
+        if (!(fieldVersion ==~ /[1-9][0-9]{0,9}/) || Long.parseLong(fieldVersion) > 2100000000L)
+            throw new GradleException("Invalid FIELD_VERSION_CODE")
+        versionCode Integer.parseInt(fieldVersion)
+        versionName "1.0"
+        def projectNumber = providers.gradleProperty("INTEGRITY_PROJECT_NUMBER").orElse("0").get()
+        if (!(projectNumber ==~ /[0-9]{1,16}/)) throw new GradleException("Invalid Cloud project number")
+        buildConfigField "long", "INTEGRITY_PROJECT_NUMBER", Long.parseLong(projectNumber) + "L"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.camera:camera-camera2:1.7.0"
+    implementation "androidx.camera:camera-lifecycle:1.7.0"
+    implementation "androidx.camera:camera-view:1.7.0"
+    implementation "com.google.android.gms:play-services-location:21.4.0"
+    implementation "com.google.android.play:integrity:1.7.0"
+    testImplementation "org.json:json:20250517"
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

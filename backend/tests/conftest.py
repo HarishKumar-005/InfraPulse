@@ -6,22 +6,34 @@ from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import make_url
 
 from app.core.config import Settings, get_settings
-from app.db.session import get_engine, get_session_factory
+from app.db.session import get_engine, get_session_factory, resolve_database_url
 from app.main import create_app
-from tests.db_cleanup import ensure_test_database_ready, resolve_test_db_name
+from tests.db_cleanup import (
+    ensure_test_database_ready,
+    load_test_env_map,
+    resolve_test_db_name,
+)
 
 
 def pytest_configure(config: pytest.Config) -> None:
     """Bind all backend tests to the isolated disposable ``infrapulse_test`` database."""
     _ = config
     test_db = resolve_test_db_name()
+    dev_db = (load_test_env_map().get("POSTGRES_DB") or "infrapulse").strip()
     os.environ["APP_DB_NAME"] = test_db
     os.environ.pop("DATABASE_URL", None)
     get_settings.cache_clear()
     get_session_factory.cache_clear()
     get_engine.cache_clear()
+    resolved_db = make_url(resolve_database_url()).database
+    if resolved_db != test_db or resolved_db == dev_db or resolved_db == "infrapulse":
+        raise RuntimeError(
+            f"FAIL-CLOSED: Refusing pytest startup against database '{resolved_db}' "
+            f"(expected isolated '{test_db}', dev='{dev_db}')."
+        )
     ensure_test_database_ready()
 
 

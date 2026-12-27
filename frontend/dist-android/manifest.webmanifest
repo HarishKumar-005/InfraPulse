@@ -1,0 +1,9 @@
+{
+  "name": "InfraPulse",
+  "short_name": "InfraPulse",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F5F3",
+  "theme_color": "#172F3D",
+  "icons": [{ "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

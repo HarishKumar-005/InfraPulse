@@ -16,6 +16,7 @@ import type {
   WorkPackageRead,
 } from '../../types/workPackage'
 import { AIScreeningPanel } from './AIScreeningPanel'
+import { CaptureSummary } from './CaptureSummary'
 import { EvidenceLocationSummary } from './EvidenceLocationSummary'
 import {
   auditStatusLabel,
@@ -1075,9 +1076,14 @@ export function HumanInspectionPanel({
                 <h3 className="font-semibold">Location &amp; Geofence Verification</h3>
                 <span className="text-sm text-graphite-700">Separate from AI</span>
               </div>
+              <CaptureSummary item={activeSlide.item} />
               {!activeSlide.item.location && !activeSlide.item.geofence
                 ? <p className="mt-2 text-sm text-graphite-700">Location not provided</p>
-                : <EvidenceLocationSummary location={activeSlide.item.location} geofence={activeSlide.item.geofence} />}
+                : <EvidenceLocationSummary
+                    location={activeSlide.item.location}
+                    geofence={activeSlide.item.geofence}
+                    captureChannel={activeSlide.item.capture?.channel}
+                  />}
               {canReEvaluateGeofence && (activeSlide.item.geofence ||
                 (activeSlide.item.location?.latitude != null && activeSlide.item.location.longitude != null)) && (
                 <Button type="button" variant="secondary" className="mt-3"

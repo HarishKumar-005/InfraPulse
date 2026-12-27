@@ -133,19 +133,47 @@ export function FieldEngineerWorkspace({
   })
 
   const reworkFeedbackByWpId = useMemo(() => {
-    const map = new Map<string, { summary: string; remarks: string | null; inspector: string }>()
+    const map = new Map<
+      string,
+      {
+        state: 'loading' | 'error' | 'loaded'
+        summary?: string
+        remarks?: string | null
+        inspector?: string
+        decidedAt?: string
+        refetch?: () => void
+      }
+    >()
     reworkTasks.forEach(({ wp }, idx) => {
-      const latest = reworkDecisionQueries[idx]?.data?.latest_decision
-      if (!latest || latest.decision !== 'REWORK_REQUIRED') {
+      const q = reworkDecisionQueries[idx]
+      if (!q) return
+      if (q.isPending) {
+        map.set(wp.id, { state: 'loading' })
+        return
+      }
+      if (q.isError) {
+        map.set(wp.id, { state: 'error', refetch: () => void q.refetch() })
+        return
+      }
+      const ordered = [...(q.data?.decisions ?? [])].sort(
+        (a, b) => Date.parse(b.decided_at) - Date.parse(a.decided_at),
+      )
+      const latest =
+        q.data?.latest_decision?.decision === 'REWORK_REQUIRED'
+          ? q.data.latest_decision
+          : ordered.find((d) => d.decision === 'REWORK_REQUIRED')
+      if (!latest) {
         return
       }
       const reasonsText =
         latest.rework_reasons.length > 0 ? latest.rework_reasons.join('; ') : null
       const summary = reasonsText ?? latest.comments ?? 'Quality inspection requested corrections.'
       map.set(wp.id, {
+        state: 'loaded',
         summary,
         remarks: reasonsText && latest.comments ? latest.comments : null,
         inspector: latest.inspector_name,
+        decidedAt: latest.decided_at,
       })
     })
     return map
@@ -335,6 +363,7 @@ export function FieldEngineerWorkspace({
         isRefreshing={isRefreshing}
         onRefresh={() => {
           packageQueries.forEach((q) => void q.refetch())
+          reworkDecisionQueries.forEach((q) => void q.refetch())
         }}
         primaryAction={
           showSingleProjectHubLink ? (
@@ -522,7 +551,24 @@ export function FieldEngineerWorkspace({
 
                     {wp.status === 'REWORK_REQUIRED' && (() => {
                       const feedback = reworkFeedbackByWpId.get(wp.id)
-                      if (!feedback) {
+                      if (feedback?.state === 'loading') {
+                        return (
+                          <p role="status" className="text-[12.5px] text-graphite-700">
+                            Loading latest inspector correction reason...
+                          </p>
+                        )
+                      }
+                      if (feedback?.state === 'error') {
+                        return (
+                          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-control border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-2.5 py-1.5 text-[12.5px] text-hazard-crimson-700">
+                            <span>Unable to load latest correction reason.</span>
+                            <Button type="button" size="compact" variant="danger-outline" onClick={feedback.refetch}>
+                              Retry reason
+                            </Button>
+                          </div>
+                        )
+                      }
+                      if (!feedback || feedback.state !== 'loaded') {
                         return (
                           <p className="text-[12.5px] font-medium text-hazard-crimson-700">
                             Quality inspection requested corrections. Review findings and submit updated evidence.
@@ -532,7 +578,9 @@ export function FieldEngineerWorkspace({
                       return (
                         <div className="rounded-control border border-hazard-crimson-700/40 bg-hazard-crimson-100 px-2.5 py-1.5 text-[12.5px] text-graphite-900">
                           <p className="font-medium text-hazard-crimson-700">
-                            Inspector correction ({feedback.inspector}): {feedback.summary}
+                            Inspector correction ({feedback.inspector}
+                            {feedback.decidedAt ? ` · ${formatAppDateTime(feedback.decidedAt)}` : ''}):{' '}
+                            {feedback.summary}
                           </p>
                           {feedback.remarks && (
                             <p className="mt-0.5 text-[12px] text-graphite-800">

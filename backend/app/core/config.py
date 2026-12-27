@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy import URL
 
 from app.core.timezone import DEFAULT_APP_TIMEZONE, resolve_zoneinfo
+from app.schemas.capture import Policy
 
 _REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
@@ -143,6 +144,7 @@ class Settings(BaseSettings):
     S3_PRESIGNED_URL_TTL_SECONDS: int = 300
 
     # Upload limits
+    FIELD_CAPTURE: Policy = Field(default_factory=Policy)
     MAX_UPLOAD_BYTES: int = 10_485_760
     ALLOWED_IMAGE_TYPES: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["image/jpeg", "image/png"]

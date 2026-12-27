@@ -201,13 +201,14 @@ function WorkPackageWorkspaceInner() {
 
   const latestRework = useMemo(() => {
     if (!reworkDecisionQuery.data || !workPackage) return null
-    if (
-      workPackage.status === 'REWORK_REQUIRED' &&
-      reworkDecisionQuery.data.latest_decision?.decision === 'REWORK_REQUIRED'
-    ) {
+    if (workPackage.status !== 'REWORK_REQUIRED') return null
+    if (reworkDecisionQuery.data.latest_decision?.decision === 'REWORK_REQUIRED') {
       return reworkDecisionQuery.data.latest_decision
     }
-    return null
+    const ordered = [...(reworkDecisionQuery.data.decisions ?? [])].sort(
+      (a, b) => Date.parse(b.decided_at) - Date.parse(a.decided_at),
+    )
+    return ordered.find((d) => d.decision === 'REWORK_REQUIRED') ?? null
   }, [reworkDecisionQuery.data, workPackage])
 
   // Fetch overview checklist summary only when Overview is active and evidence phase has begun.
@@ -602,16 +603,47 @@ function WorkPackageWorkspaceInner() {
           </Alert>
         )}
 
-        {workPackage.status === 'REWORK_REQUIRED' && latestRework && activeTab !== 'evidence' && (
-          <Alert
-            role="status"
-            className="mt-2.5 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12.5px] text-graphite-900"
-          >
-            <span className="font-semibold text-hazard-crimson-700">Corrections required:</span>{' '}
-            {latestRework.rework_reasons.length > 0
-              ? latestRework.rework_reasons.join('; ')
-              : latestRework.comments ?? 'Inspector requested corrections.'}
-          </Alert>
+        {workPackage.status === 'REWORK_REQUIRED' && activeTab !== 'evidence' && (
+          reworkDecisionQuery.isPending ? (
+            <Alert
+              role="status"
+              className="mt-2.5 rounded-control border border-line-200 bg-survey-50 p-2.5 text-[12.5px] text-graphite-700"
+            >
+              Loading latest inspector correction reason...
+            </Alert>
+          ) : reworkDecisionQuery.isError ? (
+            <Alert
+              role="alert"
+              className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12.5px] text-hazard-crimson-700"
+            >
+              <span>Unable to load latest correction reason.</span>
+              <Button
+                type="button"
+                size="compact"
+                variant="danger-outline"
+                onClick={() => void reworkDecisionQuery.refetch()}
+              >
+                Retry reason
+              </Button>
+            </Alert>
+          ) : latestRework ? (
+            <Alert
+              role="status"
+              className="mt-2.5 rounded-control border border-hazard-crimson-700 bg-hazard-crimson-100 p-2.5 text-[12.5px] text-graphite-900"
+            >
+              <span className="font-semibold text-hazard-crimson-700">
+                Corrections required ({latestRework.inspector_name}):
+              </span>{' '}
+              {latestRework.rework_reasons.length > 0
+                ? latestRework.rework_reasons.join('; ')
+                : latestRework.comments ?? 'Inspector requested corrections.'}
+              {latestRework.rework_reasons.length > 0 && latestRework.comments && (
+                <p className="mt-0.5 text-[12px] text-graphite-800">
+                  Remarks: {latestRework.comments}
+                </p>
+              )}
+            </Alert>
+          ) : null
         )}
 
         {/* Task-oriented workspace navigation tabs (WAI-ARIA roving tabindex + wrapping layout without clipping) */}

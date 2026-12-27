@@ -90,6 +90,17 @@ def assert_isolated_test_database(
         )
 
 
+def assert_current_connection_is_test_db(
+    conn: psycopg.Connection[tuple[object, ...]] | object,
+) -> str:
+    """Fail closed unless ``conn`` is connected to the isolated ``_test`` database."""
+    cfg = load_test_env_map()
+    dev_db = (cfg.get("POSTGRES_DB") or "infrapulse").strip()
+    expected_test_db = resolve_test_db_name(cfg)
+    assert_isolated_test_database(conn, expected_test_db=expected_test_db, dev_db=dev_db)
+    return expected_test_db
+
+
 def build_test_admin_url(env_map: dict[str, str] | None = None) -> URL:
     """Construct a PostgreSQL URL for ``TEST_ADMIN_DB_USER`` targeting ``TEST_DB_NAME`` only."""
     cfg = env_map if env_map is not None else load_test_env_map()

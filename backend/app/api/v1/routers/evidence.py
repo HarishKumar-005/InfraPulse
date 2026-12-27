@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from typing import Annotated
 
@@ -40,6 +41,7 @@ from app.api.v1.error_handlers import AppError
 from app.core.config import Settings
 from app.core.permissions import Permission, ProjectAuthContext, RoleCode
 from app.db.session import get_session_factory
+from app.schemas.capture import Receipt, SessionInfo, Start
 from app.schemas.evidence import (
     ActivityEvidenceChecklistConfigResponse,
     EvidenceGeofenceEvaluationResponse,
@@ -55,6 +57,8 @@ from app.schemas.evidence import (
     WorkPackageReopenResponse,
     WorkPackageSubmissionHistoryResponse,
 )
+from app.services.capture_service import Capture, error
+from app.services.capture_upload import submit
 from app.services.checklist_admin_service import ChecklistAdminService
 from app.services.evidence_service import EvidenceService
 from app.services.geofence_service import GeofenceService
@@ -64,6 +68,43 @@ router = APIRouter(
     prefix="/projects/{project_id}",
     tags=["evidence"],
 )
+
+
+def capture_service(
+    work_package_id: Annotated[uuid.UUID, Path()],
+    auth: Annotated[ProjectAuthContext, Depends(require_project_roles(RoleCode.FIELD_ENGINEER))],
+    db: Annotated[Session, Depends(get_db_session)],
+    service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    request_id: Annotated[str | None, Depends(get_request_id)],
+) -> Capture:
+    return Capture(db, auth, work_package_id, settings.FIELD_CAPTURE, request_id, service)
+
+
+@router.post("/work-packages/{work_package_id}/capture-sessions", status_code=201)
+def issue_capture(
+    body: Start,
+    response: Response,
+    capture: Annotated[Capture, Depends(capture_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> SessionInfo:
+    response.headers["Cache-Control"] = "private, no-store"
+    return capture.issue(body, settings.MAX_UPLOAD_BYTES)
+
+
+@router.get("/work-packages/{work_package_id}/capture-sessions/{session_id}")
+def capture_status(
+    session_id: uuid.UUID, response: Response, capture: Annotated[Capture, Depends(capture_service)]
+) -> Receipt:
+    response.headers["Cache-Control"] = "private, no-store"
+    return capture.receipt(session_id)
+
+
+@router.delete("/work-packages/{work_package_id}/capture-sessions/{session_id}")
+def cancel_capture(
+    session_id: uuid.UUID, capture: Annotated[Capture, Depends(capture_service)]
+) -> Receipt:
+    return capture.receipt(session_id, cancel=True)
 
 
 @router.get(
@@ -80,12 +121,17 @@ def get_work_package_evidence_checklist(
     ],
     db: Annotated[Session, Depends(get_db_session)],
     service: Annotated[EvidenceService, Depends(get_evidence_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> WorkPackageEvidenceChecklistResponse:
-    return service.get_checklist(
+    result = service.get_checklist(
         db,
         auth=auth,
         work_package_id=work_package_id,
+        policy=settings.FIELD_CAPTURE,
     )
+    if settings.FIELD_CAPTURE.active(auth.project_id):
+        result.capture_policy = settings.FIELD_CAPTURE.public()
+    return result
 
 
 @router.post(
@@ -107,11 +153,15 @@ async def upload_work_package_evidence(
     requirement_id: Annotated[uuid.UUID, Form(...)],
     file: Annotated[UploadFile, File(...)],
     location_metadata: Annotated[str | None, Form()] = None,
+    capture_envelope: Annotated[str | None, Form()] = None,
+    integrity_token: Annotated[str | None, Form()] = None,
 ) -> EvidenceUploadResponse:
+    digest = hashlib.sha256()
     try:
         raw_bytes = await read_upload_bounded(
             file,
             max_bytes=settings.MAX_UPLOAD_BYTES,
+            on_chunk=digest.update if capture_envelope else None,
         )
     except ImageValidationError as exc:
         raise AppError(
@@ -122,7 +172,27 @@ async def upload_work_package_evidence(
     finally:
         await file.close()
 
-    return await run_in_threadpool(
+    policy = settings.FIELD_CAPTURE
+    if capture_envelope:
+        if location_metadata or not policy.active(auth.project_id):
+            raise error("INVALID_CAPTURE_MODE")
+        capture = Capture(db, auth, work_package_id, policy, request_id, service)
+        result = await run_in_threadpool(
+            submit,
+            capture,
+            requirement_id,
+            raw_bytes,
+            file.content_type,
+            digest.hexdigest(),
+            capture_envelope,
+            integrity_token,
+            settings,
+        )
+        result.checklist.capture_policy = policy.public()
+        return result
+    if integrity_token or (policy.active(auth.project_id) and policy.session_required):
+        raise error("CAPTURE_REQUIRED", "Use Capture on site for this project.")
+    result = await run_in_threadpool(
         service.upload_evidence,
         db,
         auth=auth,
@@ -135,6 +205,9 @@ async def upload_work_package_evidence(
         raw_location_metadata=location_metadata,
         request_id=request_id,
     )
+    if policy.active(auth.project_id):
+        result.checklist.capture_policy = policy.public()
+    return result
 
 
 @router.get(
@@ -243,6 +316,7 @@ async def submit_work_package_for_inspection(
     result = await run_in_threadpool(
         service.submit_for_inspection,
         db,
+        policy=settings.FIELD_CAPTURE,
         auth=auth,
         work_package_id=work_package_id,
         request_id=request_id,

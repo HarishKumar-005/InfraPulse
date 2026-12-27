@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.capture import Assessment
 from app.schemas.inspection import HumanDecisionRead
 from app.schemas.work_package import WorkPackageStatus
 
@@ -307,6 +308,7 @@ class EvidenceItemRead(BaseModel):
     submission_id: uuid.UUID
     work_package_id: uuid.UUID
     requirement_id: uuid.UUID
+    capture: Assessment | None = None
     object_key: str
     original_filename: str
     content_type: EvidenceMediaType
@@ -343,6 +345,7 @@ class WorkPackageEvidenceChecklistResponse(BaseModel):
 
     work_package_id: uuid.UUID
     project_id: uuid.UUID
+    capture_policy: dict[str, object] | None = None
     work_package_status: WorkPackageStatus
     activity_type_id: uuid.UUID
     activity_code: str

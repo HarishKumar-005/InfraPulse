@@ -15,6 +15,9 @@ import type {
 } from '../../types/workPackage'
 import { AIScreeningPanel } from './AIScreeningPanel'
 import { useOptionalDraftNavigationGuard } from './draftNavigationGuardCore'
+import { OnSiteCapture } from './OnSiteCapture'
+import { CaptureSummary } from './CaptureSummary'
+import { sessionRequired } from '../../services/fieldCapture'
 import { EvidenceCaptureComposer } from './EvidenceCaptureComposer'
 import { EvidenceLocationSummary } from './EvidenceLocationSummary'
 import {
@@ -208,16 +211,17 @@ export function EvidenceChecklistPanel({
     if (!isActiveResubmissionCycle) {
       return null
     }
+    const orderedDecisions = [...(decisionData.decisions ?? [])].sort(
+      (a, b) => Date.parse(b.decided_at) - Date.parse(a.decided_at),
+    )
     const supersedeId = checklistForMemo?.supersedes_submission_id
     if (supersedeId) {
-      const matching = [...(decisionData.decisions ?? [])]
-        .reverse()
-        .find((d) => d.decision === 'REWORK_REQUIRED' && d.submission_id === supersedeId)
+      const matching = orderedDecisions.find(
+        (d) => d.decision === 'REWORK_REQUIRED' && d.submission_id === supersedeId,
+      )
       if (matching) return matching
     }
-    const latestRework = [...(decisionData.decisions ?? [])]
-      .reverse()
-      .find((d) => d.decision === 'REWORK_REQUIRED')
+    const latestRework = orderedDecisions.find((d) => d.decision === 'REWORK_REQUIRED')
     return (
       latestRework ??
       (decisionData.latest_decision?.decision === 'REWORK_REQUIRED'
@@ -785,7 +789,14 @@ export function EvidenceChecklistPanel({
                   </Button>
                 </div>
               )}
-              <EvidenceCaptureComposer
+              {checklist?.capture_policy && currentUserId && (
+                <OnSiteCapture key={selectedWorkPackage.id + item.requirement_id + currentUserId}
+                  policy={checklist.capture_policy} project_id={projectId}
+                  work_package_id={selectedWorkPackage.id} requirement_id={item.requirement_id}
+                  user_id={currentUserId} saved={invalidateAfterEvidenceChange}
+                  disabled={uploadMutation.isPending || submitForInspectionMutation.isPending} />
+              )}
+              {(!checklist?.capture_policy || !sessionRequired(checklist.capture_policy)) && <EvidenceCaptureComposer
                 requirementId={item.requirement_id}
                 requirementLabel={item.label}
                 drafts={drafts}
@@ -799,7 +810,7 @@ export function EvidenceChecklistPanel({
                 onUpdateDraftsLocation={handleUpdateDraftsLocation}
                 onRemoveDraft={handleRemoveDraft}
                 onUploadDraft={handleUploadDraft}
-              />
+              />}
             </div>
           ) : (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line-200 pt-2">
@@ -882,8 +893,8 @@ export function EvidenceChecklistPanel({
                   key={ev.id}
                   className="flex flex-col gap-2 rounded-control border border-line-200 bg-survey-50 px-2.5 py-2"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <p className="truncate text-[12.5px] font-semibold text-graphite-900">
                         {ev.original_filename}
                       </p>
@@ -899,7 +910,13 @@ export function EvidenceChecklistPanel({
                           </Badge>
                         )}
                       </div>
-                      <EvidenceLocationSummary location={ev.location} geofence={ev.geofence} compact />
+                      <CaptureSummary item={ev} />
+                      <EvidenceLocationSummary
+                        location={ev.location}
+                        geofence={ev.geofence}
+                        captureChannel={ev.capture?.channel}
+                        compact
+                      />
                       <details className="mt-1 text-xs text-graphite-500">
                         <summary className="cursor-pointer font-medium hover:text-graphite-900">
                           Technical details
@@ -910,7 +927,7 @@ export function EvidenceChecklistPanel({
                         </p>
                       </details>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 sm:justify-end">
                       <Button
                         type="button"
                         onClick={() => void handleOpenPhotoViewer(ev)}
@@ -1402,9 +1419,11 @@ export function EvidenceChecklistPanel({
             <div className="rounded-control border border-line-200 bg-survey-50 p-2.5 tabular-nums-mono text-[12px] text-graphite-700">
               <p className="break-all">SHA-256: {viewerItem.sha256}</p>
               <p className="mt-0.5">Uploaded: {formatAppDateTime(viewerItem.uploaded_at)}</p>
+              <CaptureSummary item={viewerItem} />
               <EvidenceLocationSummary
                 location={viewerItem.location}
                 geofence={viewerItem.geofence}
+                captureChannel={viewerItem.capture?.channel}
                 onReEvaluateGeofence={
                   canReEvaluateGeofence
                     ? () => reEvaluateGeofenceMutation.mutate(viewerItem.id)

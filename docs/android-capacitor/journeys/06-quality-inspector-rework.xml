@@ -1,0 +1,17 @@
+<journey name="06 - Quality Inspector Rework">
+  <description>
+    Signed in as Quality Inspector on the isolated USB test session, open a submitted work package under inspection, select "Request corrections", enter a rework reason, confirm the decision, and verify the recorded decision displays "Corrections required".
+    Precondition: A work package is in UNDER_INSPECTION status and user has manually signed in as Quality Inspector.
+  </description>
+  <actions>
+    <action>Open the work package currently under inspection.</action>
+    <action>Verify that "HUMAN INSPECTION DECISION" is visible on the screen.</action>
+    <action>Tap the "Request corrections" radio option.</action>
+    <action>Verify that "Rework Reason / Defect Findings (Required)" is visible on the screen.</action>
+    <action>Type "USB QA rework check: recapture with clearer lighting." into the rework reason field.</action>
+    <action>Tap "Record inspection decision".</action>
+    <action>Verify that the dialog "Confirm Quality Inspection Decision" is visible on the screen.</action>
+    <action>Tap "Confirm Decision".</action>
+    <action>Verify that "Decision saved:" and "Corrections required" are visible on the screen.</action>
+  </actions>
+</journey>

@@ -1,0 +1,18 @@
+<journey name="09 - Interrupted Upload Recovery">
+  <description>
+    Verify encrypted draft retention and idempotent receipt checking when an upload attempt is interrupted (e.g., tunnel removed or offline mode), confirming the user sees "Connection interrupted. Check the receipt before retrying." and can recover using "Check receipt" and "Submit evidence" after reconnecting without creating duplicate evidence rows.
+    Precondition: User is signed in as Field Engineer on an EVIDENCE_PENDING work package and has completed a native capture showing "Local draft · Pending verification".
+  </description>
+  <actions>
+    <action>Verify that "Local draft · Pending verification" and "Submit evidence" are visible on the screen.</action>
+    <action>Verify that "Check receipt" is visible on the screen.</action>
+    <action>Simulate connection interruption (remove ADB reverse tcp:38443 or toggle Airplane mode) while keeping the app open.</action>
+    <action>Tap "Submit evidence".</action>
+    <action>Verify that the app remains open and displays "Unverified draft · Storage not confirmed" and "Connection interrupted. Check the receipt before retrying.".</action>
+    <action>Restore connectivity (re-apply ADB reverse tcp:38443 or disable Airplane mode).</action>
+    <action>Tap "Check receipt".</action>
+    <action>Verify that the screen shows either "Storage not confirmed. Retry with this draft." or a stored confirmation status if the upload had already landed.</action>
+    <action>If storage was not confirmed, tap "Submit evidence".</action>
+    <action>Verify that "Stored · Review required" is visible on the screen.</action>
+  </actions>
+</journey>

@@ -1,0 +1,14 @@
+# Optional overlay for staging runtimes that use file-based Google ADC.
+# Keep the credential configuration outside the application and build context.
+# Mount any additional identity source required by your federation provider separately.
+services:
+  backend:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/infrapulse/google-adc.json
+    volumes:
+      - type: bind
+        source: ${FIELD_ADC_PATH:?Set the absolute path to the backend-only ADC configuration}
+        target: /run/infrapulse/google-adc.json
+        read_only: true
+        bind:
+          create_host_path: false

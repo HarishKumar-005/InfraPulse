@@ -9,9 +9,14 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "android:pilot": "node scripts/android-pilot.mjs",
+    "android:build": "node scripts/android-build.mjs",
+    "android:sync": "npm run android:build && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1",
     "@geoman-io/leaflet-geoman-free": "^2.20.8",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
@@ -23,6 +28,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "9.2.1",
     "@eslint/js": "^10.0.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

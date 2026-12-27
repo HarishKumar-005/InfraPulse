@@ -6,6 +6,7 @@ import re
 import threading
 import uuid
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import PurePosixPath
@@ -93,7 +94,9 @@ def build_evidence_object_key(
     )
 
 
-async def read_upload_bounded(upload: UploadFile, *, max_bytes: int) -> bytes:
+async def read_upload_bounded(
+    upload: UploadFile, *, max_bytes: int, on_chunk: Callable[[bytes], None] | None = None
+) -> bytes:
     """Stream uploaded file in chunks while enforcing MAX_UPLOAD_BYTES."""
     chunk_size = 64 * 1024
     chunks: list[bytes] = []
@@ -109,6 +112,8 @@ async def read_upload_bounded(upload: UploadFile, *, max_bytes: int) -> bytes:
                 message=f"Uploaded file exceeds maximum allowed size of {max_bytes} bytes.",
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             )
+        if on_chunk:
+            on_chunk(chunk)
         chunks.append(chunk)
 
     raw_bytes = b"".join(chunks)

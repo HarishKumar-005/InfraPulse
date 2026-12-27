@@ -1,0 +1,1 @@
+var e=e=>[`project-audit-events`,e],t=e=>[`payment-milestones`,e],n=(e,t)=>[`payment-milestone-detail`,e,t],r=()=>[`finance-approver-queue`];export{t as i,e as n,n as r,r as t};

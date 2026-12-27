@@ -48,6 +48,7 @@ function geofenceBadgeClasses(status: GeofenceStatus): string {
 export interface EvidenceLocationSummaryProps {
   location: EvidenceLocationRead | null | undefined
   geofence?: EvidenceGeofenceCheckRead | null
+  captureChannel?: 'BROWSER_PWA' | 'NATIVE_ANDROID' | null
   compact?: boolean
   onReEvaluateGeofence?: () => void
   isReEvaluatingGeofence?: boolean
@@ -56,10 +57,12 @@ export interface EvidenceLocationSummaryProps {
 export function EvidenceLocationSummary({
   location,
   geofence = null,
+  captureChannel = null,
   compact = false,
   onReEvaluateGeofence,
   isReEvaluatingGeofence = false,
 }: EvidenceLocationSummaryProps) {
+  const isNativeAndroid = captureChannel === 'NATIVE_ANDROID'
   if (!location && !geofence) {
     if (compact) {
       return null
@@ -157,8 +160,9 @@ export function EvidenceLocationSummary({
           </div>
 
           <p className="mt-1 text-xs text-graphite-700">
-            {locationProvenanceLabel(location.location_provenance)} ·{' '}
-            {captureMethodLabel(location.capture_method)}
+            {isNativeAndroid
+              ? 'Capture-time device fix (native Android camera) · Native Android camera'
+              : `${locationProvenanceLabel(location.location_provenance)} · ${captureMethodLabel(location.capture_method)}`}
           </p>
 
           <dl className="mt-1.5 grid grid-cols-1 gap-x-3 gap-y-1 rounded-control border border-line-200 bg-survey-50 p-2 sm:grid-cols-2">
@@ -221,8 +225,9 @@ export function EvidenceLocationSummary({
           </dl>
 
           <p className="mt-1.5 text-xs text-advisory-indigo-700">
-            Browser location is self-reported metadata stored separately from EXIF-stripped image
-            bytes; not cryptographic proof of physical presence.
+            {isNativeAndroid
+              ? 'Device-reported location metadata stored separately from EXIF-stripped image bytes; not cryptographic proof of physical presence.'
+              : 'Browser location is self-reported metadata stored separately from EXIF-stripped image bytes; not cryptographic proof of physical presence.'}
           </p>
           <TechnicalDetails label="Technical location details" className="mt-1.5">
             <p className="tabular-nums-mono text-xs text-graphite-700">

@@ -40,6 +40,7 @@ from app.repositories.evidence_repository import EvidenceRepository
 from app.repositories.work_zone_repository import WorkZoneRepository
 from app.services.authorization_service import AuthorizationService
 from app.services.evidence_service import EvidenceService
+from tests.db_cleanup import assert_current_connection_is_test_db
 from tests.test_evidence_storage_and_checklist import InMemoryEvidenceStorage
 
 TEST_PASSWORD = "InfraPulse#Geo02Password!"
@@ -91,6 +92,7 @@ def db_connection() -> Generator[Connection]:
     with engine.connect() as conn:
         tx = conn.begin()
         try:
+            assert_current_connection_is_test_db(conn)
             yield conn
         finally:
             tx.rollback()
@@ -891,8 +893,22 @@ def test_invalid_location_metadata_rejected_before_storage(
     assert r_bad.status_code == 422, f"{label}: {r_bad.text}"
     assert r_bad.json()["error"]["code"] == "INVALID_LOCATION_METADATA"
     assert len(mem_storage.objects) == 0
-    assert db_session.scalar(select(func.count(Evidence.id))) == 0
-    assert db_session.scalar(select(func.count(EvidenceLocation.id))) == 0
+    assert (
+        db_session.scalar(
+            select(func.count(Evidence.id)).where(Evidence.work_package_id == wp.id)
+        )
+        == 0
+    )
+    assert (
+        db_session.scalar(
+            select(func.count(EvidenceLocation.id)).where(
+                EvidenceLocation.evidence_id.in_(
+                    select(Evidence.id).where(Evidence.work_package_id == wp.id)
+                )
+            )
+        )
+        == 0
+    )
 
 
 def test_location_write_failure_rolls_back_evidence_and_cleans_up_storage(
@@ -950,5 +966,19 @@ def test_location_write_failure_rolls_back_evidence_and_cleans_up_storage(
         )
 
     assert len(mem_storage.objects) == 0
-    assert db_session.scalar(select(func.count(Evidence.id))) == 0
-    assert db_session.scalar(select(func.count(EvidenceLocation.id))) == 0
+    assert (
+        db_session.scalar(
+            select(func.count(Evidence.id)).where(Evidence.work_package_id == wp.id)
+        )
+        == 0
+    )
+    assert (
+        db_session.scalar(
+            select(func.count(EvidenceLocation.id)).where(
+                EvidenceLocation.evidence_id.in_(
+                    select(Evidence.id).where(Evidence.work_package_id == wp.id)
+                )
+            )
+        )
+        == 0
+    )

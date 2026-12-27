@@ -109,6 +109,8 @@ services:
       MAX_IMAGE_HEIGHT: ${MAX_IMAGE_HEIGHT:-4096}
       MAX_IMAGE_PIXELS: ${MAX_IMAGE_PIXELS:-16777216}
       GEOFENCE_MAX_ACCURACY_M: ${GEOFENCE_MAX_ACCURACY_M:-100.0}
+      # Optional JSON policy. Omit to preserve the existing evidence workflow.
+      FIELD_CAPTURE:
       VISION_ENABLED: ${VISION_ENABLED:-false}
       VISION_MODEL_PATH: ${VISION_MODEL_PATH:-models/yolox_s_pothole.onnx}
       VISION_MODEL_NAME: ${VISION_MODEL_NAME:-yolox-s-pothole}

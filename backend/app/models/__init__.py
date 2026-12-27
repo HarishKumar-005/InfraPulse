@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM model registry (34 tables: 25 P0 + 3 Payment Phase 1 + 6 Payment Phase 2)."""
+"""SQLAlchemy ORM registry (25 P0, 9 payment and 1 field capture table)."""
 from __future__ import annotations
 
 from app.models.activity_compatibility import ActivityCompatibility
@@ -6,6 +6,7 @@ from app.models.activity_type import ActivityType
 from app.models.ai_finding import AIFinding
 from app.models.audit_event import AuditEvent
 from app.models.auth_refresh_session import AuthRefreshSession
+from app.models.capture import CaptureSession
 from app.models.contractor import Contractor
 from app.models.contractor_provider_onboarding import ContractorProviderOnboarding
 from app.models.evidence import Evidence
@@ -42,6 +43,7 @@ __all__ = [
     "ActivityType",
     "AuditEvent",
     "AuthRefreshSession",
+    "CaptureSession",
     "Contractor",
     "ContractorProviderOnboarding",
     "Evidence",

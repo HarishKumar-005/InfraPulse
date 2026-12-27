@@ -1,4 +1,5 @@
 """Domain service for evidence checklists, private S3 storage, integrity, and inspection gating."""
+
 from __future__ import annotations
 
 import hashlib
@@ -35,6 +36,7 @@ from app.repositories.human_decision_repository import HumanDecisionRepository
 from app.repositories.project_contractor_repository import ProjectContractorRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.work_package_repository import WorkPackageRepository
+from app.schemas.capture import Assessment, Envelope, Policy
 from app.schemas.evidence import (
     EvidenceCaptureMethod,
     EvidenceChecklistItemRead,
@@ -61,6 +63,8 @@ from app.schemas.evidence import (
 from app.schemas.inspection import HumanDecisionOutcome, HumanDecisionRead
 from app.schemas.work_package import WorkPackageStatus
 from app.services.authorization_service import AuthorizationService
+from app.services.capture_checks import assess
+from app.services.capture_service import Capture
 from app.services.evidence_location_validator import parse_and_validate_location_metadata
 from app.services.geofence_service import GeofenceService
 from app.services.zone_resolver_service import coerce_zone_mode
@@ -266,6 +270,7 @@ class EvidenceService:
             submission_id=ev.submission_id,
             work_package_id=ev.work_package_id,
             requirement_id=ev.requirement_id,
+            capture=Assessment.model_validate(ev.capture.assessment) if ev.capture else None,
             object_key=ev.object_key,
             original_filename=ev.original_filename,
             content_type=cls._coerce_media_type(ev.content_type),
@@ -380,6 +385,7 @@ class EvidenceService:
         *,
         wp: WorkPackage,
         submission: EvidenceSubmission | None,
+        policy: Policy | None = None,
     ) -> WorkPackageEvidenceChecklistResponse:
         specs, is_snapshot = resolve_submission_checklist_specs(
             session,
@@ -435,6 +441,19 @@ class EvidenceService:
                     )
                     spec_ids.add(ev_req.id)
 
+        eligible = None
+        if (
+            policy
+            and policy.active(wp.project_id)
+            and policy.session_required
+            and submission
+            and submission.status == "DRAFT"
+        ):
+            eligible = {
+                ev.id
+                for ev in stored_items
+                if ev.capture and ev.capture.policy == policy.model_dump()
+            }
         checklist_items: list[EvidenceChecklistItemRead] = []
         mandatory_total = 0
         mandatory_satisfied = 0
@@ -442,7 +461,7 @@ class EvidenceService:
 
         for spec in specs:
             ev_list = grouped.get(spec.requirement_id, [])
-            satisfied = len(ev_list) > 0
+            satisfied = any(eligible is None or item.id in eligible for item in ev_list)
             if spec.is_required:
                 mandatory_total += 1
                 if satisfied:
@@ -468,9 +487,7 @@ class EvidenceService:
 
         is_configured = mandatory_total > 0
         completeness_percent = (
-            int(round((mandatory_satisfied / mandatory_total) * 100))
-            if mandatory_total > 0
-            else 0
+            int(round((mandatory_satisfied / mandatory_total) * 100)) if mandatory_total > 0 else 0
         )
         is_complete = is_configured and mandatory_satisfied == mandatory_total
 
@@ -547,6 +564,7 @@ class EvidenceService:
         *,
         auth: ProjectAuthContext,
         work_package_id: uuid.UUID,
+        policy: Policy | None = None,
     ) -> WorkPackageEvidenceChecklistResponse:
         """Read applicable requirements and persisted completion state without mutating data."""
         wp = self._authorize_work_package(
@@ -555,7 +573,32 @@ class EvidenceService:
             work_package_id=work_package_id,
         )
         sub = self._resolve_active_submission(session, wp=wp)
-        return self._build_checklist_response(session, wp=wp, submission=sub)
+        return self._build_checklist_response(session, wp=wp, submission=sub, policy=policy)
+
+    def check_capture_access(
+        self, db: Session, auth: ProjectAuthContext, wp_id: uuid.UUID
+    ) -> WorkPackage:
+        self._require_active_field_engineer(db, auth=auth)
+        return self._authorize_work_package(db, auth=auth, work_package_id=wp_id)
+
+    def capture_scope(
+        self, db: Session, auth: ProjectAuthContext, wp_id: uuid.UUID, requirement: uuid.UUID
+    ) -> WorkPackage:
+        self._require_writable_project(db, auth.project_id)
+        wp = self.check_capture_access(db, auth, wp_id)
+        if wp.status != "EVIDENCE_PENDING":
+            raise AppError(
+                code="INVALID_WORK_PACKAGE_STATE",
+                message="Evidence must be pending.",
+                status_code=409,
+            )
+        self._require_applicable_requirement(
+            db,
+            requirement_id=requirement,
+            project_id=wp.project_id,
+            activity_type_id=wp.activity_type_id,
+        )
+        return wp
 
     def upload_evidence(
         self,
@@ -570,6 +613,7 @@ class EvidenceService:
         settings: Settings,
         raw_location_metadata: str | None = None,
         request_id: str | None = None,
+        capture: tuple[Capture, Envelope] | None = None,
     ) -> EvidenceUploadResponse:
         """Validate, normalize, hash, store to private SeaweedFS, and record metadata atomically."""
         # Pre-flight validation before CPU-bound image decoding (no advisory write lock held yet)
@@ -600,6 +644,9 @@ class EvidenceService:
             raw_location_metadata,
             server_now=utc_now(),
         )
+
+        if capture:
+            session.rollback()  # End the read-only preflight before image processing.
 
         # Decode, verify magic bytes/dimensions/MIME, EXIF-transpose, strip metadata, SHA-256 hash
         try:
@@ -660,6 +707,13 @@ class EvidenceService:
         )
         req_id = req.id
         req_code = req.code
+        if capture:
+            flow, envelope = capture
+            row = flow.recheck(envelope, wp)
+            result = assess(session, row, envelope, flow.policy)
+            row.assessment = result.model_dump()
+            if result.assurance == "REJECTED":
+                flow.reject(row, result.reasons[0])
 
         now = utc_now()
         submission = self._evidence_repo.get_draft_submission_for_work_package(
@@ -730,6 +784,11 @@ class EvidenceService:
                 uploaded_by=auth.user_id,
                 uploaded_at=now,
             )
+            if capture:
+                row.evidence_id = evidence_id
+                row.decided_at = utc_now()
+                row.status = "REVIEW_REQUIRED" if result.review_required else "VERIFIED"
+                flow.audit(row)
             if validated_location is not None:
                 self._evidence_repo.create_evidence_location(
                     session,
@@ -860,6 +919,7 @@ class EvidenceService:
             session,
             wp=final_wp if final_wp is not None else wp,
             submission=final_sub if final_sub is not None else submission,
+            policy=settings.FIELD_CAPTURE,
         )
         return EvidenceUploadResponse(evidence=evidence_dto, checklist=checklist)
 
@@ -939,6 +999,7 @@ class EvidenceService:
         auth: ProjectAuthContext,
         work_package_id: uuid.UUID,
         request_id: str | None = None,
+        policy: Policy | None = None,
     ) -> WorkPackageInspectionSubmissionResponse:
         """Verify mandatory checklist and S3 integrity, then move to UNDER_INSPECTION."""
         acquire_project_advisory_lock(
@@ -1036,6 +1097,13 @@ class EvidenceService:
         items_by_req: dict[uuid.UUID, list[Evidence]] = defaultdict(list)
         for ev in stored_items:
             if ev.work_package_id == wp_id and ev.status == "STORED":
+                if (
+                    policy
+                    and policy.active(auth.project_id)
+                    and policy.session_required
+                    and (not ev.capture or ev.capture.policy != policy.model_dump())
+                ):
+                    continue
                 items_by_req[ev.requirement_id].append(ev)
 
         missing_reqs = [req for req in mandatory_reqs if not items_by_req.get(req.id)]
@@ -1254,6 +1322,9 @@ class EvidenceService:
                         submission_id=ev.submission_id,
                         work_package_id=ev.work_package_id,
                         requirement_id=ev.requirement_id,
+                        capture=(
+                            Assessment.model_validate(ev.capture.assessment) if ev.capture else None
+                        ),
                         object_key=ev.object_key,
                         original_filename=ev.original_filename,
                         content_type=self._coerce_media_type(ev.content_type),
@@ -1355,17 +1426,13 @@ class EvidenceService:
             work_package_id=wp.id,
             allowed_actions=allowed_actions,
         )
-        sub_num_by_id: dict[uuid.UUID, int] = {
-            sub.id: sub.submission_number for sub in submissions
-        }
+        sub_num_by_id: dict[uuid.UUID, int] = {sub.id: sub.submission_number for sub in submissions}
         sortable_entries: list[tuple[tuple[object, int, str], InspectionTimelineEntryRead]] = []
 
         for sub in submissions:
             stored_count = sum(1 for item in sub.evidence_items if item.status == "STORED")
             submitter_name = (
-                sub.submitter.display_name
-                if getattr(sub, "submitter", None) is not None
-                else None
+                sub.submitter.display_name if getattr(sub, "submitter", None) is not None else None
             )
             if sub.supersedes_submission_id is not None:
                 prev_num = sub_num_by_id.get(sub.supersedes_submission_id)
@@ -1416,15 +1483,9 @@ class EvidenceService:
                     else None
                 )
                 is_rework = hd.decision == "REWORK_REQUIRED"
-                reasons = [
-                    str(r).strip() for r in (hd.rework_reasons_json or []) if str(r).strip()
-                ]
+                reasons = [str(r).strip() for r in (hd.rework_reasons_json or []) if str(r).strip()]
                 if sub.submission_number > 1:
-                    hd_stage = (
-                        "REINSPECTION_REWORK_REQUESTED"
-                        if is_rework
-                        else "FINAL_ACCEPTANCE"
-                    )
+                    hd_stage = "REINSPECTION_REWORK_REQUESTED" if is_rework else "FINAL_ACCEPTANCE"
                     hd_title = (
                         f"Reinspection Decision (Submission #{sub.submission_number}): "
                         f"{hd.decision}"
@@ -1432,8 +1493,7 @@ class EvidenceService:
                 else:
                     hd_stage = "REWORK_REQUESTED" if is_rework else "FINAL_ACCEPTANCE"
                     hd_title = (
-                        f"Inspection Decision (Submission #{sub.submission_number}): "
-                        f"{hd.decision}"
+                        f"Inspection Decision (Submission #{sub.submission_number}): {hd.decision}"
                     )
                 sortable_entries.append(
                     (
@@ -1504,9 +1564,7 @@ class EvidenceService:
                     ev_uuid = None
 
             rec_kind: InspectionTimelineRecordKind = (
-                "WORK_PACKAGE_OPERATION"
-                if ev.action in operation_actions
-                else "AUDIT_EVENT"
+                "WORK_PACKAGE_OPERATION" if ev.action in operation_actions else "AUDIT_EVENT"
             )
             rank = 0 if rec_kind == "WORK_PACKAGE_OPERATION" else 2
             req_code = safe_details.get("requirement_code")
@@ -1643,9 +1701,7 @@ class EvidenceService:
                     and rework_decision is not None
                     and rework_decision.decision == "REWORK_REQUIRED"
                 ):
-                    checklist = self._build_checklist_response(
-                        session, wp=wp, submission=draft_sub
-                    )
+                    checklist = self._build_checklist_response(session, wp=wp, submission=draft_sub)
                     prev_id = prev_sub.id
                     prev_num = prev_sub.submission_number
                     prev_status = self._coerce_sub_status(prev_sub.status)

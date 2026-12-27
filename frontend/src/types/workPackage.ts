@@ -253,6 +253,7 @@ export interface EvidenceGeofenceEvaluationResponse {
 }
 
 export interface EvidenceItemRead {
+  capture?: import('../services/fieldCapture').Assessment | null
   id: string
   submission_id: string
   work_package_id: string
@@ -289,6 +290,7 @@ export interface EvidenceChecklistItemRead {
 }
 
 export interface WorkPackageEvidenceChecklistResponse {
+  capture_policy?: import('../services/fieldCapture').Policy | null
   work_package_id: string
   project_id: string
   work_package_status: WorkPackageStatus

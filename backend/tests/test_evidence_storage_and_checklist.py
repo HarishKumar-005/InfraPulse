@@ -58,8 +58,9 @@ from app.storage.seaweedfs_s3 import (
     StorageObjectNotFoundError,
     StorageOperationError,
     StorageUnavailableError,
+    resolve_s3_connection_params,
 )
-from tests.db_cleanup import delete_test_audit_events
+from tests.db_cleanup import assert_current_connection_is_test_db, delete_test_audit_events
 
 POLY_ZONE = {
     "type": "Polygon",
@@ -165,6 +166,7 @@ def db_connection() -> Generator[Connection]:
     with engine.connect() as conn:
         tx = conn.begin()
         try:
+            assert_current_connection_is_test_db(conn)
             yield conn
         finally:
             tx.rollback()
@@ -695,7 +697,12 @@ def test_evidence_upload_download_authz_compensation_and_integrity_failures(
         files={"file": ("p.jpg", jpg_bytes, "image/jpeg")},
     )
     assert r_down.status_code == 503 and r_down.json()["error"]["code"] == "STORAGE_UNAVAILABLE"
-    assert db_session.scalar(select(func.count(Evidence.id))) == 0
+    assert (
+        db_session.scalar(
+            select(func.count(Evidence.id)).where(Evidence.work_package_id == wp_ep.id)
+        )
+        == 0
+    )
 
     mem_storage.fail_put = StorageBucketMissingError("Missing bucket")
     r_nobucket = api_client.post(
@@ -734,7 +741,12 @@ def test_evidence_upload_download_authz_compensation_and_integrity_failures(
             settings=day14_settings,
         )
     assert len(mem_storage.objects) == 0
-    assert db_session.scalar(select(func.count(Evidence.id))) == 0
+    assert (
+        db_session.scalar(
+            select(func.count(Evidence.id)).where(Evidence.work_package_id == wp_ep.id)
+        )
+        == 0
+    )
 
     # Also verify safe logging when compensating deletion itself fails
     mem_storage.fail_delete = StorageOperationError("Cleanup delete failed")
@@ -1078,7 +1090,16 @@ def test_checklist_completion_gate_idempotency_and_failure_modes(
         == 1
     )
     # Scope boundaries: zero AI findings or human decisions fabricated
-    assert db_session.scalar(select(func.count(AIFinding.id))) == 0
+    assert (
+        db_session.scalar(
+            select(func.count(AIFinding.id)).where(
+                AIFinding.evidence_id.in_(
+                    select(Evidence.id).where(Evidence.work_package_id == wp_restore.id)
+                )
+            )
+        )
+        == 0
+    )
     assert (
         db_session.scalar(
             select(func.count(HumanDecision.id)).where(
@@ -1240,7 +1261,8 @@ def test_concurrent_evidence_upload_vs_submit_and_live_seaweedfs_roundtrip(
 
         # Verify bucket stays private (unauthenticated direct HTTP fetch fails with 401/403!)
         test_key = created_object_keys[0]
-        direct_s3_url = f"http://localhost:8333/{live_storage.bucket_name}/{test_key}"
+        endpoint = resolve_s3_connection_params(day14_settings)[0].rstrip("/")
+        direct_s3_url = f"{endpoint}/{live_storage.bucket_name}/{test_key}"
         with pytest.raises(urllib.error.HTTPError) as http_exc:
             urllib.request.urlopen(direct_s3_url, timeout=5)
         assert http_exc.value.code in (401, 403)

@@ -1,0 +1,21 @@
+<journey name="08 - Repeated Camera Capture and Lifecycle Regression">
+  <description>
+    Exercise repeated native CameraX open/cancel cycles, backgrounding during active capture (onStop abort contract), and orientation/rotation config handling without crashes, black previews, or stuck CAMERA_BUSY errors.
+    Precondition: User is signed in as Field Engineer on an EVIDENCE_PENDING work package with Camera and Precise location granted.
+  </description>
+  <actions>
+    <action>Tap "Capture on site" on a mandatory evidence requirement.</action>
+    <action>Tap "Start capture session".</action>
+    <action>Verify that the native camera preview opens cleanly.</action>
+    <action>Tap "Cancel".</action>
+    <action>Verify that the app returns to the Evidence tab with "Start capture session" enabled again.</action>
+    <action>Tap "Start capture session".</action>
+    <action>Verify that the native camera preview opens a second time without showing "Camera busy.".</action>
+    <action>Press the Home button to send the app to the background.</action>
+    <action>Reopen "InfraPulse USB Test" from the launcher or Recents.</action>
+    <action>Verify that the app did not crash and safely interrupted the active capture (showing "Capture interrupted. Start again." or returning to the Evidence tab).</action>
+    <action>Tap "Start capture session" a third time.</action>
+    <action>Verify that the native camera preview opens cleanly again.</action>
+    <action>Tap "Cancel".</action>
+  </actions>
+</journey>

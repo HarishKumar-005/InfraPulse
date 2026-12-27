@@ -1,0 +1,20 @@
+<journey name="03 - Static Zone Capture">
+  <description>
+    Signed in as Field Engineer, open assignment "02 · Static zone", capture a native CameraX evidence photo against the static zone boundary, submit it, and verify stored capture summary marks Android native, review required, and device integrity not evaluated.
+    Precondition: User has manually signed in as Field Engineer on the USB test app.
+  </description>
+  <actions>
+    <action>Verify that "My Assigned Work" is visible on the screen.</action>
+    <action>Verify that "02 · Static zone" is visible on the screen.</action>
+    <action>Tap "Upload Evidence" for the "02 · Static zone" work package.</action>
+    <action>Tap "Capture on site" on the first mandatory evidence requirement.</action>
+    <action>Tap "Start capture session".</action>
+    <action>Wait until the "Take photo" button is enabled on the native camera screen.</action>
+    <action>Tap "Take photo".</action>
+    <action>Verify that "Local draft · Pending verification" and "Submit evidence" are visible on the screen.</action>
+    <action>Tap "Submit evidence".</action>
+    <action>Verify that "Stored · Review required" is visible on the screen.</action>
+    <action>Verify that "Android native · native review required" is visible on the screen.</action>
+    <action>Verify that "Device integrity not evaluated" is visible on the screen.</action>
+  </actions>
+</journey>

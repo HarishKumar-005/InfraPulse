@@ -4,6 +4,7 @@ frontend/node_modules/
 dist/
 frontend/dist/
 frontend/dist-ssr/
+frontend/dist-android/
 
 # Python
 .venv/
@@ -19,8 +20,20 @@ __pycache__/
 .env
 .env.*
 !.env.example
+.neon
 *.pem
 *.key
+*.jks
+*.keystore
+
+# Backups & database dumps
+backups/
+*.dump
+*.dump.enc
+*.sql
+*.bak
+*.tar.gz
+*.tar.gz.enc
 
 # Logs
 *.log

@@ -5,7 +5,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -106,7 +106,16 @@ class Settings(BaseSettings):
     FRONTEND_BASE_URL: str = "http://localhost:5173"
     API_BASE_URL: str = "http://localhost:8000/api/v1"
 
-    # Database (runtime application role only — never bootstrap superuser or migrator)
+    # Database provider & pooling (explicit 'local' vs 'neon')
+    DB_PROVIDER: Literal["local", "neon"] = "local"
+    DATABASE_URL_UNPOOLED: str = ""
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=50)
+    DB_MAX_OVERFLOW: int = Field(default=5, ge=0, le=50)
+    DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=120)
+    DB_POOL_RECYCLE_SECONDS: int = Field(default=300, ge=30, le=3600)
+    DB_CONNECT_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
+
+    # Database (local runtime application role — ignored when DB_PROVIDER='neon')
     APP_DB_HOST: str | None = None
     APP_DB_PORT: int = Field(default=5432, ge=1, le=65535)
     APP_DB_NAME: str | None = None
@@ -135,13 +144,22 @@ class Settings(BaseSettings):
     ARGON2_TIME_COST: int = Field(default=3, ge=1)
     ARGON2_MEMORY_COST: int = Field(default=65536, ge=8192)
 
-    # SeaweedFS / S3
+    # Private S3-compatible evidence storage ('local_s3' SeaweedFS vs 'neon_s3' Neon Object Storage)
+    STORAGE_PROVIDER: Literal["local_s3", "neon_s3"] = "local_s3"
     S3_ENDPOINT_URL: str = "http://localhost:8333"
     S3_REGION: str = "us-east-1"
     S3_BUCKET: str = "infrapulse-evidence"
     S3_ACCESS_KEY_ID: str = "infrapulse-local-key"
     S3_SECRET_ACCESS_KEY: str = "infrapulse-local-secret"
     S3_PRESIGNED_URL_TTL_SECONDS: int = 300
+    S3_REQUEST_CHECKSUM_CALCULATION: Literal["when_supported", "when_required"] | None = None
+    S3_RESPONSE_CHECKSUM_VALIDATION: Literal["when_supported", "when_required"] | None = None
+
+    # Neon Object Storage (backend-only AWS_* env vars; used only when STORAGE_PROVIDER='neon_s3')
+    AWS_ENDPOINT_URL_S3: str = ""
+    AWS_REGION: str = ""
+    AWS_ACCESS_KEY_ID: SecretStr | None = None
+    AWS_SECRET_ACCESS_KEY: SecretStr | None = None
 
     # Upload limits
     FIELD_CAPTURE: Policy = Field(default_factory=Policy)
@@ -536,7 +554,26 @@ class Settings(BaseSettings):
             return SecretStr(stripped) if stripped else None
         raise ValueError("PAYMENT_WEBHOOK_SECRET must be a string or SecretStr.")
 
-    @field_validator("CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY", mode="before")
+    @field_validator(
+        "S3_REQUEST_CHECKSUM_CALCULATION",
+        "S3_RESPONSE_CHECKSUM_VALIDATION",
+        mode="before",
+    )
+    @classmethod
+    def _clean_optional_checksum_mode(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator(
+        "CLOUDFLARE_API_TOKEN",
+        "GEMINI_API_KEY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        mode="before",
+    )
     @classmethod
     def _clean_secret_ai_token(cls, value: object) -> SecretStr | None:
         if value is None:
@@ -547,24 +584,139 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             stripped = value.strip()
             return SecretStr(stripped) if stripped else None
-        raise ValueError("AI API token/key must be a string or SecretStr.")
+        raise ValueError("Secret credential value must be a string or SecretStr.")
+
+    @staticmethod
+    def _validate_neon_postgres_url(
+        raw_url: str,
+        *,
+        label: str,
+        require_pooler: bool,
+        forbid_pooler: bool,
+        forbid_owner_user: bool = False,
+    ) -> str:
+        cleaned = raw_url.strip()
+        if not cleaned:
+            raise ValueError(f"{label} must be configured when DB_PROVIDER='neon'.")
+        if cleaned.startswith("postgres://"):
+            cleaned = "postgresql+psycopg://" + cleaned[len("postgres://") :]
+        elif cleaned.startswith("postgresql://"):
+            cleaned = "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme != "postgresql+psycopg" or not host:
+            raise ValueError(f"{label} must be a valid PostgreSQL URL for DB_PROVIDER='neon'.")
+        if host in ("localhost", "127.0.0.1", "db"):
+            raise ValueError(
+                f"{label} must not target local host '{host}' when DB_PROVIDER='neon'."
+            )
+        if require_pooler and "-pooler" not in host:
+            raise ValueError(
+                f"{label} must use the Neon pooled hostname ('-pooler') in production runtime."
+            )
+        if forbid_pooler and "-pooler" in host:
+            raise ValueError(
+                f"{label} must use the Neon direct hostname (without '-pooler')."
+            )
+        if forbid_owner_user and (parsed.username or "").lower() == "neondb_owner":
+            raise ValueError(
+                f"{label} must use a least-privilege runtime role, not 'neondb_owner'."
+            )
+        params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+        sslmode = params.get("sslmode", "").lower()
+        if sslmode in ("disable", "allow", "prefer"):
+            raise ValueError(
+                f"{label} uses insecure sslmode='{sslmode}'; TLS ('sslmode=require') is required."
+            )
+        if not sslmode:
+            params["sslmode"] = "require"
+            cleaned = urlunparse(parsed._replace(query=urlencode(params)))
+        return cleaned
 
     def model_post_init(self, __context: object) -> None:
-        if not self.DATABASE_URL.strip():
-            if self.APP_DB_USER and self.APP_DB_PASSWORD:
-                db_name = (self.APP_DB_NAME or self.POSTGRES_DB or "infrapulse").strip()
-                db_host = (self.APP_DB_HOST or "localhost").strip()
-                self.DATABASE_URL = URL.create(
-                    "postgresql+psycopg",
-                    username=self.APP_DB_USER.strip(),
-                    password=self.APP_DB_PASSWORD,
-                    host=db_host,
-                    port=self.APP_DB_PORT,
-                    database=db_name,
-                ).render_as_string(hide_password=False)
+        if self.DB_PROVIDER == "neon":
+            self.DATABASE_URL = self._validate_neon_postgres_url(
+                self.DATABASE_URL,
+                label="DATABASE_URL",
+                require_pooler=(self.APP_ENV == "production"),
+                forbid_pooler=False,
+                forbid_owner_user=(self.APP_ENV == "production"),
+            )
+            if self.DATABASE_URL_UNPOOLED.strip():
+                self.DATABASE_URL_UNPOOLED = self._validate_neon_postgres_url(
+                    self.DATABASE_URL_UNPOOLED,
+                    label="DATABASE_URL_UNPOOLED",
+                    require_pooler=False,
+                    forbid_pooler=True,
+                )
+        else:
+            raw_db_url = self.DATABASE_URL.strip()
+            raw_host = (urlparse(raw_db_url).hostname or "").lower() if raw_db_url else ""
+            is_neon_host = raw_host.endswith(".neon.tech")
+            if is_neon_host and self.APP_DB_USER and self.APP_DB_PASSWORD:
+                # Ignore .env-pulled Neon DATABASE_URL when explicitly running DB_PROVIDER='local'.
+                raw_db_url = ""
+            elif is_neon_host:
+                raise ValueError(
+                    "Refusing a '*.neon.tech' DATABASE_URL when DB_PROVIDER='local'. "
+                    "Set DB_PROVIDER='neon' explicitly for hosted Neon connections."
+                )
+            if not raw_db_url:
+                if self.APP_DB_USER and self.APP_DB_PASSWORD:
+                    db_name = (self.APP_DB_NAME or self.POSTGRES_DB or "infrapulse").strip()
+                    db_host = (self.APP_DB_HOST or "localhost").strip()
+                    self.DATABASE_URL = URL.create(
+                        "postgresql+psycopg",
+                        username=self.APP_DB_USER.strip(),
+                        password=self.APP_DB_PASSWORD,
+                        host=db_host,
+                        port=self.APP_DB_PORT,
+                        database=db_name,
+                    ).render_as_string(hide_password=False)
+                else:
+                    self.DATABASE_URL = (
+                        "postgresql+psycopg://infrapulse_runtime:local_dev_password@localhost:5432/infrapulse"
+                    )
             else:
-                self.DATABASE_URL = (
-                    "postgresql+psycopg://infrapulse_runtime:local_dev_password@localhost:5432/infrapulse"
+                self.DATABASE_URL = raw_db_url
+
+        if self.STORAGE_PROVIDER == "neon_s3":
+            s3_endpoint = (self.AWS_ENDPOINT_URL_S3 or "").strip()
+            if not s3_endpoint and self.S3_ENDPOINT_URL.strip().startswith("https://"):
+                s3_endpoint = self.S3_ENDPOINT_URL.strip()
+            parsed_s3 = urlparse(s3_endpoint)
+            s3_host = (parsed_s3.hostname or "").lower()
+            if parsed_s3.scheme != "https" or not s3_host:
+                raise ValueError(
+                    "AWS_ENDPOINT_URL_S3 must be an HTTPS URL when STORAGE_PROVIDER='neon_s3'."
+                )
+            if s3_host in ("localhost", "127.0.0.1", "seaweedfs"):
+                raise ValueError(
+                    "Refusing local storage endpoint when STORAGE_PROVIDER='neon_s3'."
+                )
+            if not (self.AWS_REGION or self.S3_REGION or "").strip():
+                raise ValueError("AWS_REGION must be configured when STORAGE_PROVIDER='neon_s3'.")
+            if not self.S3_BUCKET.strip():
+                raise ValueError("S3_BUCKET must be configured when STORAGE_PROVIDER='neon_s3'.")
+            aws_ak = (
+                self.AWS_ACCESS_KEY_ID.get_secret_value().strip()
+                if self.AWS_ACCESS_KEY_ID is not None
+                else ""
+            )
+            aws_sk = (
+                self.AWS_SECRET_ACCESS_KEY.get_secret_value().strip()
+                if self.AWS_SECRET_ACCESS_KEY is not None
+                else ""
+            )
+            if not aws_ak or not aws_sk:
+                raise ValueError(
+                    "AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set when "
+                    "STORAGE_PROVIDER='neon_s3'."
+                )
+            if aws_ak == "infrapulse-local-key" or aws_sk == "infrapulse-local-secret":
+                raise ValueError(
+                    "Local placeholder S3 credentials are forbidden when "
+                    "STORAGE_PROVIDER='neon_s3'."
                 )
         if self.APP_ENV in ("staging", "production"):
             lowered = self.JWT_SECRET_KEY.lower()

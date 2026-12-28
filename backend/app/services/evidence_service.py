@@ -73,11 +73,14 @@ from app.storage.image_processor import (
     build_evidence_object_key,
     validate_and_normalize_image,
 )
-from app.storage.seaweedfs_s3 import (
+from app.storage.s3_compatible_storage import (
     EvidenceObjectStorage,
+    StorageAuthError,
     StorageBucketMissingError,
     StorageError,
     StorageObjectNotFoundError,
+    StorageQuotaExceededError,
+    StorageThrottledError,
     StorageUnavailableError,
 )
 
@@ -752,6 +755,33 @@ class EvidenceService:
                 message="Private evidence storage bucket is not provisioned.",
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             ) from exc
+        except StorageQuotaExceededError as exc:
+            session.rollback()
+            raise AppError(
+                code="STORAGE_QUOTA_EXCEEDED",
+                message=(
+                    "Private evidence storage quota has been exceeded. "
+                    "Your local draft is preserved; please retry after quota reset or upgrade."
+                ),
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        except StorageThrottledError as exc:
+            session.rollback()
+            raise AppError(
+                code="STORAGE_THROTTLED",
+                message=(
+                    "Evidence object storage is temporarily throttled. "
+                    "Your local draft is preserved; please retry shortly."
+                ),
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        except StorageAuthError as exc:
+            session.rollback()
+            raise AppError(
+                code="STORAGE_AUTH_FAILED",
+                message="Private evidence storage credentials are invalid or expired.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
         except StorageUnavailableError as exc:
             session.rollback()
             raise AppError(
@@ -964,6 +994,24 @@ class EvidenceService:
                 message="Stored evidence binary was not found in private storage.",
                 status_code=status.HTTP_502_BAD_GATEWAY,
             ) from exc
+        except StorageQuotaExceededError as exc:
+            raise AppError(
+                code="STORAGE_QUOTA_EXCEEDED",
+                message="Private evidence storage quota has been exceeded.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        except StorageThrottledError as exc:
+            raise AppError(
+                code="STORAGE_THROTTLED",
+                message="Evidence object storage is temporarily throttled; please retry shortly.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        except StorageAuthError as exc:
+            raise AppError(
+                code="STORAGE_AUTH_FAILED",
+                message="Private evidence storage credentials are invalid or expired.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
         except StorageUnavailableError as exc:
             raise AppError(
                 code="STORAGE_UNAVAILABLE",
@@ -1161,6 +1209,29 @@ class EvidenceService:
                             "requirement_id": str(ev.requirement_id),
                         }
                     ],
+                ) from exc
+            except StorageQuotaExceededError as exc:
+                session.rollback()
+                raise AppError(
+                    code="STORAGE_QUOTA_EXCEEDED",
+                    message="Private evidence storage quota has been exceeded.",
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                ) from exc
+            except StorageThrottledError as exc:
+                session.rollback()
+                raise AppError(
+                    code="STORAGE_THROTTLED",
+                    message=(
+                        "Evidence object storage is temporarily throttled; please retry shortly."
+                    ),
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                ) from exc
+            except StorageAuthError as exc:
+                session.rollback()
+                raise AppError(
+                    code="STORAGE_AUTH_FAILED",
+                    message="Private evidence storage credentials are invalid or expired.",
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 ) from exc
             except StorageUnavailableError as exc:
                 session.rollback()

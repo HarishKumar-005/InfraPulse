@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.neon
 backend/.venv
 backend/.venv-py314-backup*
 **/__pycache__
@@ -10,6 +11,16 @@ backend/.venv-py314-backup*
 **/.ruff_cache
 frontend/node_modules
 frontend/dist
+frontend/dist-android
+backups
+*.dump
+*.dump.enc
+*.sql
+*.bak
+*.tar.gz
+*.tar.gz.enc
+*.jks
+*.keystore
 models/*.onnx
 postgres_data
 seaweedfs_data

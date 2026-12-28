@@ -45,7 +45,7 @@ from app.services.static_zone_service import StaticZoneService
 from app.services.work_execution_service import WorkExecutionService
 from app.services.work_request_service import WorkRequestService
 from app.services.work_zone_service import WorkZoneService
-from app.storage.seaweedfs_s3 import EvidenceObjectStorage, SeaweedFSStorageClient
+from app.storage.s3_compatible_storage import EvidenceObjectStorage, S3CompatibleStorageClient
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -121,8 +121,8 @@ def get_work_execution_service() -> WorkExecutionService:
 def get_evidence_storage(
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> EvidenceObjectStorage:
-    """Provide private SeaweedFS S3 object storage client."""
-    return SeaweedFSStorageClient(settings)
+    """Provide private S3-compatible object storage client."""
+    return S3CompatibleStorageClient(settings)
 
 
 def get_evidence_service(

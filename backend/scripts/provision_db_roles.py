@@ -292,6 +292,7 @@ def apply_database_ownership_and_grants(
             "payment_execution_outbox",
             "payment_webhook_receipts",
             "payment_reconciliation_records",
+            "capture_sessions",
         ):
             cur.execute(
                 sql.SQL("GRANT SELECT, INSERT, UPDATE ON TABLE public.{} TO {}").format(

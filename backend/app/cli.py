@@ -20,7 +20,7 @@ from app.services.demo_seed_service import (
 from app.services.membership_service import MembershipService
 from app.services.platform_admin_service import PlatformAdminService
 from app.services.project_service import ProjectService
-from app.storage.seaweedfs_s3 import SeaweedFSStorageClient, StorageError
+from app.storage.s3_compatible_storage import S3CompatibleStorageClient, StorageError
 
 
 def _run_create_user() -> int:
@@ -111,9 +111,9 @@ def _run_assign_project_role(
 
 def _run_init_storage() -> int:
     settings = get_settings()
-    storage = SeaweedFSStorageClient(settings)
+    storage = S3CompatibleStorageClient(settings)
     try:
-        storage.ensure_bucket_exists()
+        storage.ensure_bucket_exists(allow_create=(settings.STORAGE_PROVIDER != "neon_s3"))
     except StorageError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

@@ -7,9 +7,11 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import request_id_ctx
+from app.db.session import is_database_quota_error
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +125,27 @@ def register_exception_handlers(app: FastAPI) -> None:
             code="VALIDATION_ERROR",
             message="Request validation failed.",
             details=details,
+        )
+
+    @app.exception_handler(DBAPIError)
+    async def handle_dbapi_error(request: Request, exc: DBAPIError) -> JSONResponse:
+        if is_database_quota_error(exc):
+            logger.error("Database quota or compute allowance exceeded (SQLSTATE 53000).")
+            return _error_response(
+                request=request,
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                code="DATABASE_QUOTA_EXCEEDED",
+                message=(
+                    "Database service is temporarily paused because its quota or compute "
+                    "allowance was exceeded. Your local draft is preserved; please retry later."
+                ),
+            )
+        logger.exception("Unhandled database error", exc_info=exc)
+        return _error_response(
+            request=request,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            code="INTERNAL_ERROR",
+            message="An unexpected internal error occurred.",
         )
 
     @app.exception_handler(Exception)

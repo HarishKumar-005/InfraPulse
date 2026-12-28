@@ -1,0 +1,83 @@
+# Render Blueprint for InfraPulse FastAPI Backend (Singapore).
+# IMPORTANT: Do NOT deploy paid compute without explicit owner approval.
+# Recommended production plan: 'standard' (1 CPU / 2 GB RAM, ~$25/mo in Hobby workspace)
+# matching Neon Singapore (aws-ap-southeast-1). Avoid 'free' for live production (sleeps
+# after 15 min idle, 512 MB RAM).
+#
+# Never place real secrets in this file; all secret values use `sync: false` and must be
+# entered directly in Render Dashboard Environment Settings.
+
+services:
+  - type: web
+    name: infrapulse-api
+    runtime: docker
+    region: singapore
+    plan: standard
+    dockerfilePath: ./infrastructure/docker/backend.Dockerfile
+    dockerContext: .
+    healthCheckPath: /readyz
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_LOG_LEVEL
+        value: INFO
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: DB_PROVIDER
+        value: neon
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_POOL_TIMEOUT_SECONDS
+        value: "30"
+      - key: DB_POOL_RECYCLE_SECONDS
+        value: "300"
+      - key: DB_CONNECT_TIMEOUT_SECONDS
+        value: "10"
+      # Pooled Neon URL using least-privilege infrapulse_runtime (contains -pooler)
+      - key: DATABASE_URL
+        sync: false
+      - key: STORAGE_PROVIDER
+        value: neon_s3
+      - key: S3_BUCKET
+        value: uploads
+      - key: AWS_REGION
+        value: ap-southeast-1
+      # Branch-scoped Neon Object Storage endpoint & credentials (storage:read + storage:write)
+      - key: AWS_ENDPOINT_URL_S3
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      # Exact trusted origins only, e.g. https://field.api.yourdomain.com
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: API_BASE_URL
+        sync: false
+      # >= 32-char cryptographically random secret
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: AUTH_REFRESH_COOKIE_SAMESITE
+        value: lax
+      - key: AUTH_REFRESH_COOKIE_SECURE
+        value: "true"
+      # Optional AI & payment flags stay safely disabled by default
+      - key: VISION_ENABLED
+        value: "false"
+      - key: AI_INSPECTION_ENABLED
+        value: "false"
+      - key: AI_EXPLANATIONS_ENABLED
+        value: "false"
+      - key: PAYMENT_PROVIDER_MODE
+        value: disabled
+      - key: DEMO_SEED_ENABLED
+        value: "false"
+      - key: SMTP_ENABLED
+        value: "false"
+      - key: MAX_UPLOAD_BYTES
+        value: "10485760"

@@ -6,6 +6,7 @@ import socket
 import sys
 from logging.config import fileConfig
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from alembic import context
 from dotenv import dotenv_values
@@ -54,13 +55,49 @@ def include_object(
     return True
 
 
-def get_database_url() -> str:
-    """Resolve Alembic migration URL via ALEMBIC_DATABASE_URL or MIGRATOR_DB_* credentials.
+def _normalize_neon_direct_url(raw_url: str, *, label: str) -> str:
+    cleaned = raw_url.strip()
+    if not cleaned:
+        raise RuntimeError(f"{label} must be set for direct Neon migrations.")
+    if cleaned.startswith("postgres://"):
+        cleaned = "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    elif cleaned.startswith("postgresql://"):
+        cleaned = "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    parsed = urlparse(cleaned)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "postgresql+psycopg" or not host:
+        raise RuntimeError(f"{label} must be a valid PostgreSQL connection URL.")
+    if "-pooler" in host:
+        raise RuntimeError(
+            f"Refusing pooled (-pooler) endpoint in {label}; Alembic requires a direct connection."
+        )
+    if host in ("localhost", "127.0.0.1", "db"):
+        raise RuntimeError(f"Refusing local host '{host}' in {label} while DB_PROVIDER='neon'.")
+    params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    sslmode = params.get("sslmode", "").lower()
+    if sslmode in ("disable", "allow", "prefer"):
+        raise RuntimeError(
+            f"Insecure sslmode='{sslmode}' in {label}; TLS ('sslmode=require') is required."
+        )
+    if not sslmode:
+        params["sslmode"] = "require"
+        cleaned = urlunparse(parsed._replace(query=urlencode(params)))
+    return cleaned
 
-    Never uses the runtime ``APP_DB_USER`` (which lacks DDL/ownership privileges).
+
+def get_database_url() -> str:
+    """Resolve Alembic migration URL explicitly per provider.
+
+    - ``ALEMBIC_DATABASE_URL``: explicit operator override (rejects ``-pooler`` on Neon).
+    - ``DB_PROVIDER='neon'``: strictly uses direct ``DATABASE_URL_UNPOOLED`` (never pooled
+      ``DATABASE_URL`` or local ``MIGRATOR_DB_*``).
+    - ``DB_PROVIDER='local'``: uses ``MIGRATOR_DB_*`` or local ``resolve_database_url()``.
     """
     override = os.getenv("ALEMBIC_DATABASE_URL", "").strip()
     if override:
+        override_host = (urlparse(override).hostname or "").lower()
+        if override_host.endswith(".neon.tech"):
+            return _normalize_neon_direct_url(override, label="ALEMBIC_DATABASE_URL")
         parsed = make_url(override)
         if parsed.host == "db":
             try:
@@ -74,6 +111,11 @@ def get_database_url() -> str:
     dotenv_vals = dotenv_values(dotenv_path) if dotenv_path.is_file() else {}
     env_map = {k: str(v) for k, v in dotenv_vals.items() if v is not None}
     env_map.update(os.environ)
+
+    db_provider = env_map.get("DB_PROVIDER", "local").strip().lower()
+    if db_provider == "neon":
+        unpooled = env_map.get("DATABASE_URL_UNPOOLED", "").strip()
+        return _normalize_neon_direct_url(unpooled, label="DATABASE_URL_UNPOOLED")
 
     migrator_user = env_map.get("MIGRATOR_DB_USER", "").strip()
     migrator_pw = env_map.get("MIGRATOR_DB_PASSWORD", "")

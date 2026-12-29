@@ -1,7 +1,8 @@
 import { BookingStrip } from './BookingStrip'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Alert, Badge, Button, Dialog, Input } from '../../components/ui/Primitives'
+import { DateTimePicker } from '../../components/ui/DateTimePicker'
+import { Alert, Badge, Button, Dialog } from '../../components/ui/Primitives'
 import { ApiError } from '../../services/apiClient'
 import { workPackageApi } from '../../services/workPackageApi'
 import type {
@@ -307,7 +308,7 @@ function ReserveExistingSlotFormBody({
       )}
 
       <form onSubmit={handleSubmit} noValidate aria-labelledby={titleId} className="space-y-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3">
           <div>
             <label
               htmlFor={`${formId}-start`}
@@ -315,19 +316,17 @@ function ReserveExistingSlotFormBody({
             >
               Planned start (IST) <span aria-hidden="true">*</span>
             </label>
-            <Input
+            <DateTimePicker
               ref={startRef}
               id={`${formId}-start`}
               name="planned_start_at"
-              type="datetime-local"
               value={plannedStart}
-              onChange={(e) => {
-                setPlannedStart(e.target.value)
+              onValueChange={(next) => {
+                setPlannedStart(next)
                 setFieldErrors((prev) => ({ ...prev, plannedStart: undefined }))
               }}
-              aria-invalid={fieldErrors.plannedStart ? 'true' : 'false'}
-              aria-describedby={fieldErrors.plannedStart ? `${formId}-start-err` : undefined}
-              className="mt-1 min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[13.5px] text-graphite-900"
+              invalid={Boolean(fieldErrors.plannedStart)}
+              describedBy={fieldErrors.plannedStart ? `${formId}-start-err` : undefined}
             />
             {fieldErrors.plannedStart && (
               <p id={`${formId}-start-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -343,19 +342,18 @@ function ReserveExistingSlotFormBody({
             >
               Planned end (IST) <span aria-hidden="true">*</span>
             </label>
-            <Input
+            <DateTimePicker
               ref={endRef}
               id={`${formId}-end`}
               name="planned_end_at"
-              type="datetime-local"
               value={plannedEnd}
-              onChange={(e) => {
-                setPlannedEnd(e.target.value)
+              quickDurationFrom={plannedStart}
+              onValueChange={(next) => {
+                setPlannedEnd(next)
                 setFieldErrors((prev) => ({ ...prev, plannedEnd: undefined }))
               }}
-              aria-invalid={fieldErrors.plannedEnd ? 'true' : 'false'}
-              aria-describedby={fieldErrors.plannedEnd ? `${formId}-end-err` : undefined}
-              className="mt-1 min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 text-[13.5px] text-graphite-900"
+              invalid={Boolean(fieldErrors.plannedEnd)}
+              describedBy={fieldErrors.plannedEnd ? `${formId}-end-err` : undefined}
             />
             {fieldErrors.plannedEnd && (
               <p id={`${formId}-end-err`} className="mt-1 text-[12px] text-hazard-crimson-700">

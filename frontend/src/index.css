@@ -49,6 +49,7 @@
 
 @layer base {
   html {
+    color-scheme: light;
     min-height: 100dvh;
     width: 100%;
     margin: 0;
@@ -315,6 +316,22 @@
   }
   .ui-field:focus {
     border-color: var(--color-survey-blue-700);
+  }
+  input[type="datetime-local"].ui-field,
+  input[type="date"].ui-field,
+  input[type="time"].ui-field {
+    color-scheme: light;
+  }
+  input[type="datetime-local"].ui-field::-webkit-calendar-picker-indicator,
+  input[type="date"].ui-field::-webkit-calendar-picker-indicator,
+  input[type="time"].ui-field::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.8;
+  }
+  input[type="datetime-local"].ui-field::-webkit-calendar-picker-indicator:hover,
+  input[type="date"].ui-field::-webkit-calendar-picker-indicator:hover,
+  input[type="time"].ui-field::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
   }
   .ui-field[aria-invalid="true"] {
     border-color: var(--color-hazard-crimson-700);

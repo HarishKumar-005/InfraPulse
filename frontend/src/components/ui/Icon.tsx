@@ -100,6 +100,12 @@ const paths: Record<string, string | string[]> = {
     'M16 17l5-5-5-5',
     'M21 12H9',
   ],
+  calendar: [
+    'M8 2v4',
+    'M16 2v4',
+    'M3 10h18',
+    'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+  ],
 }
 
 export type IconName =
@@ -134,6 +140,7 @@ export type IconName =
   | 'eyeOff'
   | 'mapPin'
   | 'logOut'
+  | 'calendar'
 
 export function Icon({
   name,

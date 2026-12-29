@@ -1,4 +1,5 @@
 import { BookingStrip } from './BookingStrip'
+import { DateTimePicker } from '../../components/ui/DateTimePicker'
 import { Alert, Button, Input, Select, Textarea } from '../../components/ui/Primitives'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
@@ -590,15 +591,13 @@ export function WorkRequestFormPanel({
             >
               Planned start (IST — Asia/Kolkata → UTC) <span aria-hidden="true">*</span>
             </label>
-            <Input
+            <DateTimePicker
               ref={startRef}
               id={`${formId}-start`}
               name="planned_start"
-              type="datetime-local"
               required
               value={plannedStart}
-              onChange={(e) => {
-                const next = e.target.value
+              onValueChange={(next) => {
                 setPlannedStart(next)
                 if (touched.plannedStart || fieldErrors.plannedStart || touched.plannedEnd) {
                   setFieldErrors((prev) => ({
@@ -611,9 +610,8 @@ export function WorkRequestFormPanel({
                 }
               }}
               onBlur={() => handleBlur('plannedStart')}
-              aria-invalid={fieldErrors.plannedStart ? 'true' : 'false'}
-              aria-describedby={fieldErrors.plannedStart ? `${formId}-start-err` : undefined}
-              className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+              invalid={Boolean(fieldErrors.plannedStart)}
+              describedBy={fieldErrors.plannedStart ? `${formId}-start-err` : undefined}
             />
             {fieldErrors.plannedStart && (
               <p id={`${formId}-start-err`} className="mt-1 text-[12px] text-hazard-crimson-700">
@@ -629,15 +627,14 @@ export function WorkRequestFormPanel({
             >
               Planned end (IST — Asia/Kolkata → UTC) <span aria-hidden="true">*</span>
             </label>
-            <Input
+            <DateTimePicker
               ref={endRef}
               id={`${formId}-end`}
               name="planned_end"
-              type="datetime-local"
               required
               value={plannedEnd}
-              onChange={(e) => {
-                const next = e.target.value
+              quickDurationFrom={plannedStart}
+              onValueChange={(next) => {
                 setPlannedEnd(next)
                 if (touched.plannedEnd || fieldErrors.plannedEnd) {
                   setFieldErrors((prev) => ({
@@ -647,9 +644,8 @@ export function WorkRequestFormPanel({
                 }
               }}
               onBlur={() => handleBlur('plannedEnd')}
-              aria-invalid={fieldErrors.plannedEnd ? 'true' : 'false'}
-              aria-describedby={fieldErrors.plannedEnd ? `${formId}-end-err` : undefined}
-              className="mt-1 block min-h-11 w-full rounded-control border border-line-300 bg-drafting-0 px-3 py-2 text-[14px] text-graphite-900"
+              invalid={Boolean(fieldErrors.plannedEnd)}
+              describedBy={fieldErrors.plannedEnd ? `${formId}-end-err` : undefined}
             />
             {fieldErrors.plannedEnd && (
               <p id={`${formId}-end-err`} className="mt-1 text-[12px] text-hazard-crimson-700">

@@ -124,19 +124,29 @@ class RefreshSessionService:
     def enforce_same_origin_csrf(self, request: Request, *, settings: Settings) -> None:
         """Validate Origin/Referer/Sec-Fetch-Site on cookie-authenticated auth endpoints."""
         sec_fetch_site = (request.headers.get("sec-fetch-site") or "").strip().lower()
+        explicit_allowed = set(settings.allowed_csrf_origins)
+        origin_header = request.headers.get("origin")
         if sec_fetch_site == "cross-site":
-            raise AppError(
-                code="CSRF_VALIDATION_FAILED",
-                message="Cross-site refresh requests are not permitted.",
-                status_code=status.HTTP_403_FORBIDDEN,
+            normalized_cross_site_origin = _normalize_origin(origin_header)
+            allow_cross_site = (
+                settings.AUTH_REFRESH_COOKIE_SAMESITE == "none"
+                and settings.refresh_cookie_secure
+                and normalized_cross_site_origin is not None
+                and normalized_cross_site_origin in explicit_allowed
             )
+            if not allow_cross_site:
+                raise AppError(
+                    code="CSRF_VALIDATION_FAILED",
+                    message="Cross-site refresh requests are not permitted.",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+            return
 
-        allowed = set(settings.allowed_csrf_origins)
+        allowed = set(explicit_allowed)
         req_origin = _normalize_origin(str(request.base_url))
         if req_origin:
             allowed.add(req_origin)
 
-        origin_header = request.headers.get("origin")
         if origin_header is not None:
             normalized_origin = _normalize_origin(origin_header)
             if normalized_origin is None or normalized_origin not in allowed:

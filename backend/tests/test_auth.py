@@ -638,3 +638,110 @@ def test_refresh_enforces_csrf_expiry_inactive_user_and_logout_revocation(
         ).status_code
         == 401
     )
+
+
+def test_cross_site_refresh_allowed_only_for_explicit_origin_when_samesite_none_secure() -> None:
+    """Allow cross-site refresh strictly when SameSite=none, Secure=true, and Origin matches."""
+    from starlette.requests import Request
+
+    from app.api.v1.error_handlers import AppError
+    from app.services.refresh_session_service import RefreshSessionService
+
+    service = RefreshSessionService()
+
+    def _make_request(headers: dict[str, str]) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "https",
+                "server": ("infrapulse-api.onrender.com", 443),
+                "path": "/api/v1/auth/refresh",
+                "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+            }
+        )
+
+    none_secure_settings = Settings(
+        _env_file=None,
+        APP_ENV="production",
+        DB_PROVIDER="local",
+        STORAGE_PROVIDER="local_s3",
+        JWT_SECRET_KEY="x" * 40,
+        CORS_ORIGINS=["https://infrapulse-web.onrender.com"],
+        FRONTEND_BASE_URL="https://infrapulse-web.onrender.com",
+        AUTH_REFRESH_COOKIE_SAMESITE="none",
+        AUTH_REFRESH_COOKIE_SECURE=True,
+    )
+    # Allowed: explicit allowlisted Origin + SameSite=none + Secure=true
+    service.enforce_same_origin_csrf(
+        _make_request(
+            {
+                "Sec-Fetch-Site": "cross-site",
+                "Origin": "https://infrapulse-web.onrender.com",
+            }
+        ),
+        settings=none_secure_settings,
+    )
+
+    # Blocked: evil Origin, null Origin, missing Origin (even with allowlisted Referer), API origin
+    for bad_headers in (
+        {"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example.com"},
+        {"Sec-Fetch-Site": "cross-site", "Origin": "null"},
+        {"Sec-Fetch-Site": "cross-site", "Referer": "https://infrapulse-web.onrender.com/login"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "cross-site", "Origin": "https://infrapulse-api.onrender.com"},
+    ):
+        with pytest.raises(AppError) as exc_info:
+            service.enforce_same_origin_csrf(
+                _make_request(bad_headers),
+                settings=none_secure_settings,
+            )
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.code == "CSRF_VALIDATION_FAILED"
+
+    # Blocked when SameSite=lax even if Origin is allowlisted
+    lax_settings = Settings(
+        _env_file=None,
+        APP_ENV="production",
+        DB_PROVIDER="local",
+        STORAGE_PROVIDER="local_s3",
+        JWT_SECRET_KEY="x" * 40,
+        CORS_ORIGINS=["https://infrapulse-web.onrender.com"],
+        FRONTEND_BASE_URL="https://infrapulse-web.onrender.com",
+        AUTH_REFRESH_COOKIE_SAMESITE="lax",
+        AUTH_REFRESH_COOKIE_SECURE=True,
+    )
+    with pytest.raises(AppError) as exc_info:
+        service.enforce_same_origin_csrf(
+            _make_request(
+                {
+                    "Sec-Fetch-Site": "cross-site",
+                    "Origin": "https://infrapulse-web.onrender.com",
+                }
+            ),
+            settings=lax_settings,
+        )
+    assert exc_info.value.status_code == 403
+
+    # Blocked when Secure=false even if SameSite=none and Origin is allowlisted
+    insecure_settings = Settings(
+        _env_file=None,
+        APP_ENV="development",
+        DB_PROVIDER="local",
+        STORAGE_PROVIDER="local_s3",
+        CORS_ORIGINS=["https://infrapulse-web.onrender.com"],
+        FRONTEND_BASE_URL="https://infrapulse-web.onrender.com",
+        AUTH_REFRESH_COOKIE_SAMESITE="none",
+        AUTH_REFRESH_COOKIE_SECURE=False,
+    )
+    with pytest.raises(AppError) as exc_info:
+        service.enforce_same_origin_csrf(
+            _make_request(
+                {
+                    "Sec-Fetch-Site": "cross-site",
+                    "Origin": "https://infrapulse-web.onrender.com",
+                }
+            ),
+            settings=insecure_settings,
+        )
+    assert exc_info.value.status_code == 403

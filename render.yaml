@@ -1,8 +1,8 @@
 # Render Blueprint for InfraPulse FastAPI Backend (Singapore).
-# IMPORTANT: Do NOT deploy paid compute without explicit owner approval.
-# Recommended production plan: 'standard' (1 CPU / 2 GB RAM, ~$25/mo in Hobby workspace)
-# matching Neon Singapore (aws-ap-southeast-1). Avoid 'free' for live production (sleeps
-# after 15 min idle, 512 MB RAM).
+# Configured on 'free' for $0 best-effort demo/pilot (0.1 CPU / 512 MB RAM; sleeps after
+# 15 min idle, ~50-60s wake). If using a keep-alive monitor during demos, ping /health ONLY
+# (NEVER /readyz, or Neon Free will exhaust its 100 CU-hrs/mo quota).
+# For dependable always-on production, upgrade plan to 'standard' (1 CPU / 2 GB RAM, ~$25/mo).
 #
 # Never place real secrets in this file; all secret values use `sync: false` and must be
 # entered directly in Render Dashboard Environment Settings.
@@ -12,7 +12,7 @@ services:
     name: infrapulse-api
     runtime: docker
     region: singapore
-    plan: standard
+    plan: free
     dockerfilePath: ./infrastructure/docker/backend.Dockerfile
     dockerContext: .
     healthCheckPath: /readyz

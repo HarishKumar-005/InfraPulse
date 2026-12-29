@@ -4,6 +4,9 @@
 # (NEVER /readyz, or Neon Free will exhaust its 100 CU-hrs/mo quota).
 # For dependable always-on production, upgrade plan to 'standard' (1 CPU / 2 GB RAM, ~$25/mo).
 #
+# healthCheckPath uses /health (liveness only) so Render's probe never keeps Neon awake
+# during idle windows or burns S3 head_bucket calls; verify /readyz manually after deploy.
+#
 # Never place real secrets in this file; all secret values use `sync: false` and must be
 # entered directly in Render Dashboard Environment Settings.
 
@@ -15,8 +18,8 @@ services:
     plan: free
     dockerfilePath: ./infrastructure/docker/backend.Dockerfile
     dockerContext: .
-    healthCheckPath: /readyz
-    autoDeploy: false
+    healthCheckPath: /health
+    autoDeployTrigger: off
     envVars:
       - key: APP_ENV
         value: production
